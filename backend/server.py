@@ -1051,10 +1051,6 @@ font-size:18px;text-decoration:none}} .btn small{{display:block;font-weight:600;
     return HTMLResponse(body)
 
 
-@app.api_route("/", methods=["GET", "HEAD"], response_class=HTMLResponse)
-async def root_download_page():
-    # The published domain root has no web app (mobile only) — show the download page for shared links.
-    return await download_page()
 
 
 @api.api_route("/app", methods=["GET", "HEAD"])
@@ -1062,7 +1058,7 @@ async def direct_download():
     """Short WhatsApp-friendly link: goes straight to the Android install file when it exists, else the page."""
     from fastapi.responses import RedirectResponse
     android = os.environ.get("ANDROID_DOWNLOAD_URL", "").strip()
-    return RedirectResponse(android or "/api/baixar", status_code=302)
+    return RedirectResponse(android or "/", status_code=302)
 
 
 app.include_router(api)
@@ -1088,3 +1084,22 @@ async def shutdown_db_client():
         with suppress(asyncio.CancelledError):
             await task
     client.close()
+
+
+# ---------------------------------------------------------------- web version of the game (published link)
+# The published domain root serves the exported Expo web build, so a shared link opens the game in the
+# browser with Google sign-in — no install needed. Registered last so every /api route wins.
+WEB_DIST = (ROOT_DIR / "web_dist").resolve()
+
+
+@app.api_route("/{path:path}", methods=["GET", "HEAD"], include_in_schema=False)
+async def web_app(path: str):
+    from fastapi.responses import FileResponse
+    if path.startswith("api/") or path == "api":
+        raise HTTPException(404, "Not Found")
+    if not (WEB_DIST / "index.html").exists():
+        return await download_page()
+    target = (WEB_DIST / path).resolve()
+    if path and target.is_file() and WEB_DIST in target.parents:
+        return FileResponse(target)
+    return FileResponse(WEB_DIST / "index.html", headers={"Cache-Control": "no-cache"})

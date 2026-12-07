@@ -1,7 +1,9 @@
 import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
 
-const BASE = `${process.env.EXPO_PUBLIC_BACKEND_URL}/api`;
+// Web build served by our own backend (published link) uses same-origin; native/preview use the env URL.
+const ORIGIN = process.env.EXPO_PUBLIC_BACKEND_URL || (Platform.OS === "web" ? window.location.origin : "");
+const BASE = `${ORIGIN}/api`;
 const KEY = "session_token";
 let token: string | null = null;
 let onUnauthorized: (() => void) | null = null;

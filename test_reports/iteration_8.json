@@ -1,0 +1,28 @@
+{
+  "summary": "Tested the Expo web build served by the backend catch-all route. Backend: 17/17 pytest pass against localhost:8001: GET/HEAD / returns index.html; all JS bundles return 200; the MaterialDesignIcons ttf returns 200; /room/ABC falls back to index.html with no-cache; favicon 200; /api/nope and /api return 404 JSON; /api/auth/me 401 without a token and 200 with test_token_1; /api/app returns 302 to /; /api/baixar 200; path traversal attempts are blocked; POST / returns 405. Frontend (Playwright at 390x844 on localhost:8001): the login screen renders with google-login-button and the icon font loaded. Tapping it went to https://auth.emergentagent.com/oauth/?redirect=http%3A%2F%2Flocalhost%3A8001%2F. With localStorage session_token=test_token_1 the lobby loads (balance 3, user Tester), and every API call goes to the same origin localhost:8001/api with status 200. The Torneios tab works (/tournaments, 18 cards) and survives a reload. The share button on the web build shares window.location.origin + '/'. Preview (Metro) on the external URL still works: lobby, tournaments and share text with the preview URL. The web bundle contains no hardcoded preview URL, and backend/web_dist is not git-ignored, so it will deploy.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [
+      {"flow": "Share on desktop browsers without navigator.share (e.g. Firefox desktop, Chrome on Linux)", "issue": "On these browsers react-native-web Share.share rejects. share.ts swallows the rejection with .catch(() => undefined), so tapping share does nothing and the user gets no feedback. Optional fallback: navigator.clipboard.writeText plus a toast. Reference: /app/frontend/src/share.ts:8", "affected_testIDs": ["lobby-share-app"]}
+    ],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_web_build_serving.py", "/app/test_reports/pytest/pytest_web_build.xml"],
+  "action_items": [
+    "Optional: when navigator.share is unavailable on web, copy the link to the clipboard and show a toast.",
+    "Re-run the expo web export into /app/backend/web_dist (with EXPO_PUBLIC_BACKEND_URL empty) after any frontend change. The served web build is a static snapshot and will otherwise go stale.",
+    "The user must redeploy production so that https://truco-poker.emergent.host/ serves the web build."
+  ],
+  "critical_code_review_comments": [
+    "The catch-all web_app route is registered after include_router, so /api routes win. Its api/ guard returns a JSON 404. The resolve() + parents check blocks path traversal.",
+    "web_app falls back to download_page() when web_dist/index.html is missing. This is a sensible safety net."
+  ],
+  "updated_files": ["/app/backend/tests/test_web_build_serving.py"],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "seed_data_creation": "Ran seed_test_users.py (test_token_1..4, test_token_promoter). No new data created.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Test the web build on http://localhost:8001, because the preview external root goes to Metro. The only icon font is MaterialDesignIcons. Leftover TEST_ tournaments from earlier iterations show in the Torneios list."
+}

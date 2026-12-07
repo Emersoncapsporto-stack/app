@@ -1,8 +1,19 @@
-import { Share } from "react-native";
+import { Platform, Share } from "react-native";
 
-// Short public link: opens the Android install file directly when available, otherwise the download page.
-const APP_URL = `${process.env.EXPO_PUBLIC_BACKEND_URL}/api/app`;
+// Main published address: opens the game in the browser with Google sign-in (no install needed).
+const ORIGIN = process.env.EXPO_PUBLIC_BACKEND_URL || (Platform.OS === "web" ? window.location.origin : "");
+const APP_URL = `${ORIGIN}/`;
 
-export function shareApp(message = "Bora jogar Truco e Poker comigo no app Truco/Poker!") {
-  return Share.share({ message: `${message}\n\nBaixe o app: ${APP_URL}` }).catch(() => undefined);
+export async function shareApp(message = "Bora jogar Truco e Poker comigo no app Truco/Poker!") {
+  const text = `${message}\n\nEntre com sua conta Google e jogue: ${APP_URL}`;
+  if (Platform.OS === "web") {
+    const nav: any = typeof navigator !== "undefined" ? navigator : null;
+    if (nav?.share) return nav.share({ text }).catch(() => undefined);
+    if (nav?.clipboard) {
+      await nav.clipboard.writeText(text).catch(() => undefined);
+      window.alert("Convite copiado! Cole no WhatsApp para enviar.");
+    }
+    return;
+  }
+  return Share.share({ message: text }).catch(() => undefined);
 }

@@ -80,3 +80,5 @@ memory/test_credentials.md
 
 # Mobile development
 android-sdk/
+# exported web build served by backend (fonts/images live under assets/node_modules)
+!backend/web_dist/assets/node_modules/
