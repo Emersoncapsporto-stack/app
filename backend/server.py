@@ -1057,6 +1057,14 @@ async def root_download_page():
     return await download_page()
 
 
+@api.api_route("/app", methods=["GET", "HEAD"])
+async def direct_download():
+    """Short WhatsApp-friendly link: goes straight to the Android install file when it exists, else the page."""
+    from fastapi.responses import RedirectResponse
+    android = os.environ.get("ANDROID_DOWNLOAD_URL", "").strip()
+    return RedirectResponse(android or "/api/baixar", status_code=302)
+
+
 app.include_router(api)
 app.add_middleware(CORSMiddleware, allow_credentials=True, allow_origins=["*"], allow_methods=["*"],
                    allow_headers=["*"])

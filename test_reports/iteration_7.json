@@ -1,0 +1,21 @@
+{
+  "summary": "Backend-only test of WhatsApp short link /api/app. 12/12 pytest pass (tests/test_download_page.py extended with 5 new tests). GET/HEAD /api/app -> 302 Location /api/baixar (env unset), follow -> 200 text/html PT-BR download page, no auth needed (bad bearer ignored), works with WhatsApp UA. TestClient with monkeypatched ANDROID_DOWNLOAD_URL -> Location equals trimmed URL; whitespace-only env falls back to /api/baixar. /api/baixar and backend / still 200. share.ts shares ${EXPO_PUBLIC_BACKEND_URL}/api/app and is used by index, profile, room, tournament screens.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": [], "react_native_issues": []},
+  "test_report_links": ["/app/backend/tests/test_download_page.py", "/app/test_reports/pytest/pytest_results_iter7.xml"],
+  "action_items": [
+    "Republish so production serves /api/app (old build does not have it).",
+    "Optional: set ANDROID_DOWNLOAD_URL (direct APK link) in prod env so the link downloads directly; until then it lands on the Expo Go page."
+  ],
+  "critical_code_review_comments": [
+    "Relative Location '/api/baixar' is fine (browsers/WhatsApp resolve it); an absolute URL would be marginally more robust for link-preview crawlers.",
+    "RedirectResponse imported inside function - move to top-level imports (cosmetic).",
+    "@app.on_event is deprecated in FastAPI (use lifespan) - non-blocking."
+  ],
+  "updated_files": ["/app/backend/tests/test_download_page.py"],
+  "success_rate": {"backend": "100%", "frontend": "N/A (not requested; share.ts statically verified)"},
+  "seed_data_creation": "None",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "test_download_page.py covers /api/baixar, /, and /api/app (live + TestClient monkeypatch of ANDROID_DOWNLOAD_URL). Run with EXPO_PUBLIC_BACKEND_URL exported from frontend/.env."
+}
