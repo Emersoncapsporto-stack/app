@@ -1,0 +1,161 @@
+{
+  "app_name": "Poker & Truco VIP",
+  "personality": "7 Dark-First Utility DARK with Casino Luxe elements",
+  "personality_one_liner": "A secure, tactical, high-performance command center for real-time multiplayer card gaming.",
+  "color": {
+    "surface": "#121212",
+    "onSurface": "#F5F5F5",
+    "surfaceSecondary": "#1C1C1C",
+    "onSurfaceSecondary": "#E0E0E0",
+    "surfaceTertiary": "#262626",
+    "onSurfaceTertiary": "#CCCCCC",
+    "surfaceInverse": "#FFFFFF",
+    "onSurfaceInverse": "#121212",
+    "brand": "#F5A623",
+    "onBrand": "#121212",
+    "brandPrimary": "#D08600",
+    "onBrandPrimary": "#FFFFFF",
+    "brandSecondary": "#0E8345",
+    "onBrandSecondary": "#FFFFFF",
+    "brandTertiary": "#332410",
+    "onBrandTertiary": "#F5A623",
+    "success": "#22C55E",
+    "onSuccess": "#000000",
+    "warning": "#F5A623",
+    "onWarning": "#000000",
+    "error": "#EF4444",
+    "onError": "#FFFFFF",
+    "info": "#3B82F6",
+    "onInfo": "#FFFFFF",
+    "border": "#2C2C2C",
+    "borderStrong": "#404040",
+    "divider": "#262626",
+    "muted": "#737373",
+    "tableFelt": "#0E3B25",
+    "cardBack": "#991B1B",
+    "cardFront": "#FFFFFF"
+  },
+  "typography": {
+    "displayFontFamily": "Barlow Condensed",
+    "textFontFamily": "Satoshi",
+    "scale": {
+      "sm": 12,
+      "base": 14,
+      "lg": 16,
+      "xl": 20,
+      "2xl": 24
+    }
+  },
+  "spacing": {
+    "rule": "Generous hit targets for gameplay buttons, tight spacing for player metrics.",
+    "xs": 4,
+    "sm": 8,
+    "md": 12,
+    "lg": 16,
+    "xl": 24,
+    "2xl": 32,
+    "3xl": 48
+  },
+  "radius_tokens": {
+    "sm": 6,
+    "md": 12,
+    "lg": 20,
+    "pill": 999
+  },
+  "shadow_tier": "0",
+  "navigation": "bottom_tabs",
+  "icon_set": "Phosphor",
+  "glassmorphism": {
+    "enabled": "false",
+    "do's": [
+      "Use dark solid elevated surfaces instead to keep performance high"
+    ],
+    "dont's": [
+      "Do not use blur for tables, performance is critical for live game"
+    ]
+  },
+  "platform_libraries": {
+    "glass": {
+      "ios": "expo-glass-effect",
+      "android": "expo-blur",
+      "low_end_android_fallback": "solid surfaceSecondary"
+    },
+    "image": "expo-image",
+    "blur": "expo-blur",
+    "bottom_sheet": "@gorhom/bottom-sheet",
+    "animation": "react-native-reanimated",
+    "gesture": "react-native-gesture-handler"
+  },
+  "screens": [
+    {
+      "name": "Login",
+      "purpose": "Secure authentication using Google Login.",
+      "states": {
+        "loading": "Centered brand spinner",
+        "empty": "N/A",
+        "error": "Google auth failed message"
+      },
+      "layout": "Center content. Large App Logo. Google sign-in button at the bottom."
+    },
+    {
+      "name": "Lobby",
+      "purpose": "Game selection, room management, and wallet balance display.",
+      "states": {
+        "loading": "Skeleton cards for game modes",
+        "empty": "No active rooms found",
+        "error": "Connection error banner"
+      },
+      "layout": "Top: Balance and Profile. Center: Large Game Mode cards (Truco, Poker) using tableFelt textures. Bottom: Sticky Create/Join private room buttons."
+    },
+    {
+      "name": "TrucoTable",
+      "purpose": "4-player real-time Truco Paulista/Mineiro gameplay.",
+      "states": {
+        "loading": "Waiting for players (spinner at seats)",
+        "empty": "N/A",
+        "error": "Disconnected overlay"
+      },
+      "layout": "Portrait layout. Top: Opponent 1. Sides: Opponents 2 & 3. Bottom: My hole cards. Center: Played cards & Current Score to 12. Bottom sticky: Actions (Play, Truco, 6, 9, 12)."
+    },
+    {
+      "name": "PokerTable",
+      "purpose": "6-player Texas Hold'em/Omaha table.",
+      "states": {
+        "loading": "Loading table state",
+        "empty": "Waiting for players to sit",
+        "error": "Reconnecting indicator"
+      },
+      "layout": "Portrait layout. Center: Community cards & Pot. Periphery: 5 Opponent avatars with chip counts and timers. Bottom: Hole cards and slider + preset action buttons (Fold, Check, Call, Raise)."
+    },
+    {
+      "name": "PromoterPanel",
+      "purpose": "Panel for adding/removing chips and viewing ledger history.",
+      "states": {
+        "loading": "Fetching user list",
+        "empty": "No transaction history",
+        "error": "Failed to update balance"
+      },
+      "layout": "Top: Search user by ID. Center: Transaction ledger history list. Bottom-sheet: Form to add/remove chips."
+    }
+  ],
+  "images": {
+    "lobby_hero": {
+      "url": "https://images.unsplash.com/photo-1617783919078-b4d1cffde0b5?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1MTN8MHwxfHNlYXJjaHwxfHxwbGF5aW5nJTIwY2FyZHMlMjBkYXJrJTIwYmFja2dyb3VuZHxlbnwwfHx8fDE3OTY2NzQ2OTR8MA&ixlib=rb-4.1.0&q=85",
+      "dark": "https://images.unsplash.com/photo-1617783919078-b4d1cffde0b5?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1MTN8MHwxfHNlYXJjaHwxfHxwbGF5aW5nJTIwY2FyZHMlMjBkYXJrJTIwYmFja2dyb3VuZHxlbnwwfHx8fDE3OTY2NzQ2OTR8MA&ixlib=rb-4.1.0&q=85",
+      "alt": "Playing cards on dark background"
+    },
+    "table_felt_texture": {
+      "url": "https://images.unsplash.com/photo-1629197520635-16570fbd0bb3?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NTYxODh8MHwxfHNlYXJjaHwxfHxkYXJrJTIwZ3JlZW4lMjBmZWx0JTIwdGV4dHVyZXxlbnwwfHx8fDE3OTY2NzQ2OTR8MA&ixlib=rb-4.1.0&q=85",
+      "dark": "https://images.unsplash.com/photo-1629197520635-16570fbd0bb3?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NTYxODh8MHwxfHNlYXJjaHwxfHxkYXJrJTIwZ3JlZW4lMjBmZWx0JTIwdGV4dHVyZXxlbnwwfHx8fDE3OTY2NzQ2OTR8MA&ixlib=rb-4.1.0&q=85",
+      "alt": "Dark green casino felt texture"
+    }
+  },
+  "instructions_to_main_agent": [
+    "Strictly follow the '7 Dark-First Utility' principles: maximize glanceability, ensure high contrast for live game states.",
+    "Use portrait mode exclusively for tables based on web research showing 83% preference for one-handed play. Stack the game layout accordingly.",
+    "For the Poker and Truco action buttons, ensure they are situated in the thumb zone at the bottom of the screen. Incorporate preset buttons and sliders for precise betting.",
+    "Performance is critical. Do not use glassmorphism overlays on the live table to maintain 60FPS; use solid 'surfaceSecondary' instead.",
+    "Implement haptics for all betting actions and table turns using predefined haptics block.",
+    "Incorporate distinct 'tableFelt' (#0E3B25) and 'cardBack' (#991B1B) token colors specifically for game tables, ensuring authentic casino feel while matching the strict dark mode standard."
+  ]
+}

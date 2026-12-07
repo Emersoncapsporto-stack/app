@@ -1,0 +1,38 @@
+{
+  "summary": "Retested the iteration-2 fixes and ran the regression suite (35 tests, -n 0). Result: 34/35 passed. REGRESSION found: the new same-hand elimination sort ranks players who LEFT by chips contributed (blinds), not by when they left. This breaks test_poker_flow_rebuy_addon_leave_payout, which passed in iteration 2, and pays the wrong player. A second HIGH bug: if the winner of the deciding hand leaves during hand_over (the 5s gap), the busted loser is crowned champion. Verified fixes: stuck t_35f932ad9e/KXKRAE is finished; a tournament where everyone leaves now finishes and pays via the sweeper; rebuy while all-in mid-hand returns 400 'Aguarde o fim da mão para recomprar'; hands_to_next=5 on hand 1 with hands_per_level=5; player redirected to '/' from /promoter and /tournament/new, and the promoter can deep-link to both; 'Vez de Tester 3' shows the full name; the truco tournament header shows 'Torneio <name>'; the finished poker table hides pot and bets; the 'VAGAS (2-6)' label does not wrap.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "poker_tournament_break (server.py:657-658) via POST /api/rooms/{code}/leave", "issue": "REGRESSION: the sort key (0 if left else 1, contrib, left_at) ranks leavers by chips put in this hand (SB 10 / BB 20) before left_at. Players who leave in the same hand get places by blind position, not leave order. Repro in pytest: P3 left at t, P2 left at t+1s. Got places P3=2, P2=3, so the 30% prize went to P3; expected P2=2. Seen again in a manual run: leave order T1, T2, T3 gave T3=1, T1=2, T2=3. Fix: for left seats sort by left_at only, e.g. key=lambda s: (0, s.get('left_at', 0)) if s.get('left') else (1, contrib.get(...)).", "priority": "HIGH"},
+      {"endpoint": "POST /api/rooms/{code}/leave during phase hand_over (tournament poker)", "issue": "The winner of the deciding hand who leaves within the 5s hand_over gap loses the title. leave sets stack=0 and left=True. The break then ranks left seats below busted ones, so the busted loser becomes 1st and takes the prize. Repro: tests/winner_leave_check.py, 2 players, all-in. Tester 2 won with 800 chips and left at once. Result: place 1 = Tester 1 (busted), prize 20. Fix: record the stack at leave time (e.g. left_stack). If a leaver still had chips when leaving outside a live hand, rank them above same-break busted players (or make them champion when nobody else is alive).", "priority": "HIGH"}
+    ],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "PokerTable finished state", "issue": "Pot and bets are hidden, but the street label still says 'PRÉ-FLOP' and the empty board slots and opponents' card backs still show after 'Torneio encerrado!'. Reference: src/components/poker-table.tsx:77-91", "testID": "poker-street", "priority": "LOW"},
+      {"component": "SeatTag names", "issue": "Seat tags and the hand result line still show only the first name (name.split(' ')[0]), so every seat reads 'Tester' and the result reads 'Tester ganhou'. Only 'Vez de' shows the full name. Reference: src/components/table-bits.tsx:28, poker-table.tsx:124", "testID": "poker-seat-*", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_games_api.py", "/app/backend/tests/test_tournaments_api.py", "/app/backend/tests/rebuy_check.py", "/app/backend/tests/winner_leave_check.py", "/app/backend/tests/ui_setup_check.py", "/app/test_reports/pytest/pytest_results_iter3.xml"],
+  "action_items": [
+    "HIGH: server.py:658 - sort left seats by left_at only (later leaver ranks higher). Keep contrib ordering only for busted seats that did not leave. Rerun test_poker_flow_rebuy_addon_leave_payout.",
+    "HIGH: a tournament winner who leaves during hand_over must keep 1st place. Store the stack at leave time and rank leavers who still had chips above busted players in the same break. Verify with tests/winner_leave_check.py (expects PASS).",
+    "LOW: hide the street label, empty board and opponents' hole cards when room.status==='finished' in poker-table.tsx.",
+    "LOW: show full names (or disambiguate) in SeatTag (table-bits.tsx:28) and in the hand result line (poker-table.tsx:124).",
+    "LOW: promoter.tsx fires /promoter/users and /promoter/transactions queries before the role check redirects. Gate them with enabled: me?.role === 'promoter' to avoid 403 calls for players."
+  ],
+  "critical_code_review_comments": [
+    "server.py:657 comment says 'fewer chips at hand start' but uses state.players[i].total, the chips contributed this hand. That equals the starting stack only for busted all-in players. For leavers it is just blinds or bets.",
+    "leave() zeroes the stack even when the phase is hand_over/finished, so the hand winner's chips vanish. This is the root cause of the winner-leave bug."
+  ],
+  "updated_files": ["/app/backend/tests/winner_leave_check.py (new)", "/app/backend/tests/ui_setup_check.py (new)"],
+  "success_rate": {"backend": "34/35 pytest (97%); 2 HIGH ranking bugs", "frontend": "~85% (all retested fixes pass except the finished-table street/cards leftover)"},
+  "seed_data_creation": "Ran seed_test_users.py. Created tournaments TEST_rebuy (t_6e4ffafdb4), TEST_winner_leave, TEST_ui_truco (t_6eab013b38, entry 0) and TEST_ui_poker (t_1da1df1245, entry 0), plus the pytest TEST_ tournaments. All are finished. Test players paid only the small entry fees. The promoter's balance was not touched.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run pytest -n 0 on test_games_api.py + test_tournaments_api.py (~2:45). Run tests/winner_leave_check.py; it should print PASS. Web auth: open the page, set localStorage session_token, then navigate. Use requests from bash for side API calls.",
+  "rca_of_issue": "Same-hand elimination ordering in poker_tournament_break: sort tuple (left_flag, contrib, left_at). contrib dominates left_at, so leave order is ignored. The winner-leave case: leave() sets stack=0 and left=True even when no hand is live. The break then sees no alive seats and ranks left seats below busted ones."
+}

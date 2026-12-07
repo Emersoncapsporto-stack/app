@@ -1,0 +1,49 @@
+{
+  "summary": "Iteration 2 (tournaments + sole promoter). Backend: updated test_games_api.py to use test_token_promoter (16/16 pass) + new test_tournaments_api.py (19/19 pass): sole promoter 403s, /promoter/role removed, all create validations, register/unregister/cancel refunds + pool math, poker tourney (start, add-on once, rebuy refused with chips, leave=elimination w/o cashout, sweeper finishes it with no polling, 70/30 payout incl. remainder), truco 3-player bracket with bye + forfeit + next round + payouts, truco 2x2 duplas payout split per team member, sweeper advancing a room read directly from DB. Manual scripts verified blinds rise per hands_per_level (20->30->40) and rebuy positive path. Iteration-1 fixes re-verified via API (no orphan rooms on insufficient balance/buy-in; 422 -> readable message in UI). Frontend (390x844): Torneios tab list, promoter Criar -> form (rebuy/add-on toggles, split presets, backend validation errors shown), detail (prize pool, premiação, register/unregister, Iniciar/Cancelar promoter-only), Ir para minha mesa, poker tournament bar + Add-on button (works, disappears after use), eliminated/finished overlay + Ver resultado -> results, truco bracket (bye 'Passe direto', AO VIVO), leave confirm text, 'Voltar ao torneio' -> next round, final results. Found 2 backend bugs (1 HIGH) + several minor UI issues. No deprecated Expo packages detected.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "poker tournament break (server.py poker_tournament_break ~L641-672) / POST /api/rooms/{code}/leave", "issue": "If ALL remaining players leave (e.g. last 2 players both tap Sair, or the winner leaves before the 5s break) alive==0, so `len(alive) == 1` is never true: tournament stays 'running' forever, prize pool never paid, room stays status 'playing' (phase waiting) and the sweeper ticks it forever. Places ARE assigned (e.g. {'user_test3': 1, ...}) but pay_tournament is never called. Repro: python /app/backend/tests/rebuy_check.py (stuck example left in DB: tid t_35f932ad9e / room KXKRAE, pool 50 test chips). Fix: when len(alive) == 0 (or no non-out seats) finish with existing places and call pay_tournament; also consider not zeroing the stack of a leaving player who is the last one alive.", "priority": "HIGH"}
+    ],
+    "minor": [
+      {"endpoint": "POST /api/rooms/{code}/rebuy", "issue": "Rebuy accepted while the player is ALL-IN in a live hand (stack 0, not folded) — player can rebuy before knowing if they win the pot (verified: 200, pending_add 400). Check should reject when g.phase=='playing' and the seat is in the hand and not folded (only allow when actually busted)."},
+      {"endpoint": "poker_tournament_break", "issue": "Players busted in the same hand get places by seat order, not by chip count at hand start (standard rule)."},
+      {"endpoint": "POST /api/tournaments/{tid}/start (poker)", "issue": "tinfo.hands_to_next off-by-one on the very first hand: computed after poker.start_hand (hand_no=1) so shows hpl-1, later hands use the pre-increment hand_no (inclusive count)."},
+      {"endpoint": "POST /api/tournaments", "issue": "Promoter bonus is added to prize_pool but never debited from the promoter wallet (chips created from nothing). OK if intended for fictitious chips — confirm with user."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Route guards /promoter and /tournament/new", "issue": "Player (test_token_3) can open /promoter (shows panel, 'Carregando...' then 'Nenhum jogador encontrado' with no 403 message) and /tournament/new full form (submit gets 403). Backend enforces, but UI should redirect/show 'Acesso restrito'.", "testID": "new-tournament-button", "priority": "LOW"},
+      {"component": "Poker table after tournament finished", "issue": "Shows stale 'PRÉ-FLOP', 'Pote: 30' and opponent bet chip although pot was already awarded and tournament is over.", "testID": "poker-tournament-finished", "priority": "LOW"},
+      {"component": "Seat names", "issue": "Seats show only first word of name ('Tester' for Tester 1..4) so 'Vez de Tester' is ambiguous when players share first name.", "testID": "poker-turn-indicator", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "tournament/new (truco)", "issues": ["Label 'JOGADORES (MÁX 32)' wraps to 2 lines in the 3-column row, pushing its input ~12px lower than INSCRIÇÃO/SEU BÔNUS inputs (misaligned)", "Empty Jogadores field gives generic 'Valor inválido: verifique os campos' — validate client-side with field-specific message"]},
+      {"screen": "room (truco tournament)", "issues": ["Header subtitle shows 'aposta 0' for tournament matches; show tournament name/round instead"]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_games_api.py", "/app/backend/tests/test_tournaments_api.py", "/app/backend/tests/rebuy_check.py", "/app/backend/tests/blinds_check.py", "/app/test_reports/pytest/pytest_tournaments.xml"],
+  "action_items": [
+    "HIGH: poker_tournament_break — handle len(alive)==0 (everyone left) by finishing + paying with recorded places (and mark room finished); otherwise tournament hangs forever. Then clean stuck test tournament t_35f932ad9e / room KXKRAE.",
+    "Reject /rooms/{code}/rebuy while the player is all-in in a live (phase 'playing', not folded) hand.",
+    "Order same-hand eliminations by starting stack; fix first-hand hands_to_next off-by-one.",
+    "Add role guards for /promoter and /tournament/new screens.",
+    "Clear pot/street/bets display on finished tournament table; show tournament info instead of 'aposta 0' on truco tournament rooms; show full player names (or disambiguate).",
+    "Fix 'JOGADORES (MÁX 32)' label wrap/misalignment in new tournament form."
+  ],
+  "critical_code_review_comments": [
+    "server.py is 982 lines (>700) — split tournaments, rooms, wallet/promoter into routers/modules.",
+    "@app.on_event startup/shutdown is deprecated in FastAPI — use lifespan.",
+    "room_lock _locks dict grows unbounded and is process-local (unsafe with >1 worker); sweeper loads every playing room sequentially every 3s (fine for friends/family scale).",
+    "Unregister/cancel call credit() even when entry_fee == 0 (possible 0-amount refund transactions)."
+  ],
+  "updated_files": ["/app/backend/tests/test_games_api.py (promoter calls -> test_token_promoter, role test replaced by 'role endpoint removed' test)", "/app/backend/tests/test_tournaments_api.py (new)", "/app/backend/tests/rebuy_check.py (new, manual repro)", "/app/backend/tests/blinds_check.py (new, manual)"],
+  "success_rate": {"backend": "100% of 35 pytest tests pass; 2 additional bugs found via manual scripts (1 HIGH)", "frontend": "~92% (all tournament flows work; minor UI issues)"},
+  "seed_data_creation": "Ran seed_test_users.py. Created TEST_* tournaments; deleted 9 of them (+ their finished rooms) by tid. Left stuck TEST_rebuy (t_35f932ad9e, room KXKRAE) for reproduction. Real promoter balance untouched (100). Test players credited via promoter/adjust (TEST_fund) only if balance <5000.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run pytest with -n 0: test_games_api.py + test_tournaments_api.py (~2 min). Web auth: open page, set localStorage session_token, then reload (setting before first load fails). urllib from browser tool gets 403 from Cloudflare — use curl/requests from bash for side API calls. Truco timeout 40s, poker 30s, hand_over->next hand 5s, sweeper 3s.",
+  "rca_of_issue": "Stuck tournament: leave_room sets stack=0 & left=True for leaving player even if he is the last one with chips; poker_tournament_break computes alive=[] and only finishes when len(alive)==1, returning 'go' -> poker.start_hand finds <2 eligible -> phase 'waiting' forever while room.status stays 'playing'."
+}

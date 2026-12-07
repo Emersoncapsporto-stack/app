@@ -1,0 +1,22 @@
+# Truco/Poker — PRD
+
+## Original problem statement (PT-BR)
+Crie um aplicativo de jogatina de poker e truco dentro da plataforma, com dinheiro fictício adicionado e extraído por um promotor externo. App para jogar com amigos e familiares. Seguro, com dealer e embaralhamento automático. Próximo ao app Truco Vamos.
+Follow-ups: único promotor = emersonmegane77@gmail.com; torneios (poker com rebuy/add-on e truco mata-mata) com valores definidos pelo promotor; publicar nas lojas com nome "Truco/Poker".
+
+## User choices
+Google login (Emergent) · only real-time multiplayer (private rooms by code) · Truco Paulista + Mineiro · Texas Hold'em + Omaha PL · promoter panel with history · prize split defined at creation · prize = entries + optional promoter bonus · "bem seguro".
+
+## Architecture
+- Backend FastAPI + MongoDB: server.py (auth, wallet ledger, promoter, rooms, tournaments, background sweeper), truco.py, poker.py (server-authoritative engines, CSPRNG shuffle, hidden cards, turn timeouts).
+- Promoter fixed by env PROMOTER_EMAILS (enforced on every request + startup).
+- Frontend Expo Router: login, tabs (Jogar, Torneios, Carteira, Perfil), room/[code] (truco/poker tables), promoter, tournament/new, tournament/[tid]. Real-time via 1s polling.
+
+## Implemented (Dec 2026)
+- MVP: login, wallet/ledger, promoter credit/debit, truco 2/4 players with truco/seis/nove/doze, poker cash tables with side pots, auto dealer.
+- Iteration 2-3: sole promoter, tournaments (poker single table ≤6 with blind levels, rebuy, add-on; truco knockout 1x1/2x2 with byes), payouts by %, background dealer sweeper, ranking fixes, UI fixes. 35/35 backend tests pass.
+- App display name "Truco/Poker".
+
+## Backlog
+- P1: WebSocket real-time; chat/emotes at table; multi-table poker tournaments (>6).
+- P2: Mão de onze decision, truco "encoberta"; tournament scheduling; stats/ranking.

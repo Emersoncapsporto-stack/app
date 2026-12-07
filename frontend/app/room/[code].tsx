@@ -1,0 +1,189 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import React, { useState } from "react";
+import { ActivityIndicator, Modal, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { api, fmt } from "@/src/api";
+import { useAuth } from "@/src/auth";
+import { PokerTable } from "@/src/components/poker-table";
+import { TrucoTable } from "@/src/components/truco-table";
+import { Avatar, Button, ErrorText, Icon, tap } from "@/src/components/ui";
+import { colors, radius, spacing } from "@/src/theme";
+
+const LABEL: Record<string, string> = { paulista: "Truco Paulista", mineiro: "Truco Mineiro", holdem: "Texas Hold'em", omaha: "Omaha PL" };
+
+export default function RoomScreen() {
+  const { code } = useLocalSearchParams<{ code: string }>();
+  const insets = useSafeAreaInsets();
+  const router = useRouter();
+  const qc = useQueryClient();
+  const { user, refresh } = useAuth();
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [confirmLeave, setConfirmLeave] = useState(false);
+  const [buyIn, setBuyIn] = useState("");
+  const key = ["room", code];
+  const q = useQuery({ queryKey: key, queryFn: () => api(`/rooms/${code}`), refetchInterval: 1000 });
+  const room = q.data;
+
+  const call = async (path: string, body: any = {}) => {
+    setBusy(true);
+    setErr(null);
+    try {
+      const r = await api(`/rooms/${code}${path}`, { body });
+      if (r?.code) qc.setQueryData(key, r);
+      return r;
+    } catch (e: any) {
+      setErr(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const act = (action: string, extra: any = {}) => {
+    tap();
+    call("/action", { action, ...extra });
+  };
+  const leave = async () => {
+    setConfirmLeave(false);
+    await call("/leave");
+    refresh();
+    goBack();
+  };
+  const goBack = () => (router.canGoBack() ? router.back() : router.replace("/"));
+
+  if (!room) {
+    return (
+      <View style={[styles.root, styles.centered]}>
+        {q.error ? <ErrorText message={(q.error as Error).message} testID="room-load-error" /> : <ActivityIndicator color={colors.brand} size="large" />}
+        {q.error ? <Button testID="room-back-button" label="Voltar" variant="ghost" onPress={goBack} style={{ marginTop: spacing.lg }} /> : null}
+      </View>
+    );
+  }
+  const seated = room.my_seat !== null;
+  const isHost = room.host_id === user?.user_id;
+  const showLobby = room.status === "waiting" || (!seated && !room.tournament);
+  const backToTournament = () => router.replace(`/tournament/${room.tournament}`);
+
+  return (
+    <View style={styles.root} testID="room-screen">
+      <View style={[styles.header, { paddingTop: insets.top + spacing.xs }]}>
+        <Pressable testID="room-back" onPress={goBack} hitSlop={10} style={styles.iconBtn}>
+          <Icon name="arrow-left" size={24} color={colors.onSurface} />
+        </Pressable>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.title}>{LABEL[room.variant]}</Text>
+          <Text style={styles.sub} testID="room-code">
+            Mesa {room.code} · {room.tournament ? `Torneio ${room.tinfo?.name ?? ""}` : room.game === "truco" ? `aposta ${fmt(room.stake)}` : `blinds ${fmt(room.state?.sb)}/${fmt(room.stake)}`}
+          </Text>
+        </View>
+        <Pressable testID="room-share" hitSlop={10} style={styles.iconBtn}
+          onPress={() => Share.share({ message: `Venha jogar ${LABEL[room.variant]} comigo! Código da mesa: ${room.code}` })}>
+          <Icon name="share-variant" size={22} color={colors.onSurface} />
+        </Pressable>
+        {seated ? (
+          <Pressable testID="room-leave" hitSlop={10} style={styles.iconBtn} onPress={() => setConfirmLeave(true)}>
+            <Icon name="exit-run" size={22} color={colors.error} />
+          </Pressable>
+        ) : null}
+      </View>
+      {err ? <View style={{ paddingHorizontal: spacing.lg }}><ErrorText message={err} testID="room-error" /></View> : null}
+
+      {showLobby ? (
+        <ScrollView contentContainerStyle={[styles.lobby, { paddingBottom: insets.bottom + spacing.xl }]}>
+          <View style={styles.codeCard}>
+            <Text style={styles.codeLabel}>Código da mesa</Text>
+            <Text style={styles.code} selectable testID="room-code-big">{room.code}</Text>
+            <Text style={styles.sub}>Compartilhe com amigos e família para entrarem.</Text>
+          </View>
+          <Text style={styles.section}>Jogadores ({room.seats.filter(Boolean).length}/{room.max_players})</Text>
+          {room.seats.map((s: any, i: number) => (
+            <View key={i} style={styles.seatRow} testID={`lobby-seat-${i}`}>
+              <Avatar name={s?.name ?? "?"} picture={s?.picture} size={36} />
+              <Text style={[styles.seatName, !s && { color: colors.muted }]}>
+                {s ? s.name : "Aguardando jogador..."}{s?.user_id === room.host_id ? " (anfitrião)" : ""}
+              </Text>
+              {room.game === "truco" && room.max_players === 4 ? (
+                <Text style={styles.team}>{i % 2 === 0 ? "Dupla A" : "Dupla B"}</Text>
+              ) : s?.stack !== undefined && s?.stack !== null ? (
+                <Text style={styles.team}>{fmt(s.stack)}</Text>
+              ) : null}
+            </View>
+          ))}
+          {!seated ? (
+            room.game === "poker" ? (
+              <View style={{ gap: spacing.sm }}>
+                <Text style={styles.section}>Buy-in ({fmt(room.min_buy_in)} – {fmt(room.max_buy_in)}) · saldo {fmt(user?.balance)}</Text>
+                <TextInput testID="room-buyin-input" value={buyIn} onChangeText={(t) => setBuyIn(t.replace(/\D/g, ""))}
+                  placeholder={String(room.min_buy_in)} placeholderTextColor={colors.muted} keyboardType="number-pad" style={styles.input} />
+                <Button testID="room-join-button" label="Sentar à mesa" icon="seat" loading={busy}
+                  onPress={async () => { await call("/join", { buy_in: Number(buyIn) || room.min_buy_in }); refresh(); }} />
+              </View>
+            ) : (
+              <Button testID="room-join-button" label="Entrar na mesa" icon="login" loading={busy} onPress={() => call("/join")} />
+            )
+          ) : isHost ? (
+            <Button testID="room-start-button" label={room.game === "truco" ? "Iniciar partida" : "Iniciar mesa"} icon="play" loading={busy}
+              disabled={room.game === "truco" ? room.seats.some((s: any) => !s) : room.seats.filter(Boolean).length < 2}
+              onPress={async () => { await call("/start"); refresh(); }} />
+          ) : (
+            <Text style={styles.waitText} testID="room-waiting-host">Aguardando o anfitrião iniciar...</Text>
+          )}
+          <View style={styles.secure}>
+            <Icon name="shield-lock" size={16} color={colors.success} />
+            <Text style={styles.secureText}>Dealer automático no servidor · embaralhamento criptográfico · cartas ocultas</Text>
+          </View>
+        </ScrollView>
+      ) : room.game === "truco" ? (
+        <TrucoTable room={room} act={act} busy={busy} bottomInset={insets.bottom}
+          onRematch={room.tournament ? backToTournament : () => call("/rematch")} />
+      ) : (
+        <PokerTable room={room} act={act} busy={busy} bottomInset={insets.bottom}
+          onRebuy={() => call("/rebuy")} onAddon={() => call("/addon")} onBackToTournament={backToTournament} />
+      )}
+
+      <Modal visible={confirmLeave} transparent animationType="fade" onRequestClose={() => setConfirmLeave(false)}>
+        <View style={styles.backdrop}>
+          <View style={styles.dialog} testID="leave-dialog">
+            <Text style={styles.dialogTitle}>Sair da mesa?</Text>
+            <Text style={styles.waitText}>
+              {room.tournament && room.status === "playing"
+                ? "Sair agora conta como desistência do torneio: você será eliminado."
+                : room.game === "truco" && room.status === "playing"
+                ? "Sair agora conta como abandono: sua dupla perde a aposta."
+                : room.game === "poker" ? "Suas fichas da mesa voltam para sua carteira. Se estiver numa mão, você desiste dela." : "Você sairá da sala."}
+            </Text>
+            <View style={{ flexDirection: "row", gap: spacing.sm }}>
+              <Button testID="leave-cancel" label="Ficar" variant="ghost" onPress={() => setConfirmLeave(false)} style={{ flex: 1 }} />
+              <Button testID="leave-confirm" label="Sair" variant="danger" onPress={leave} style={{ flex: 1 }} />
+            </View>
+          </View>
+        </View>
+      </Modal>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.surface },
+  centered: { alignItems: "center", justifyContent: "center", padding: spacing.xl },
+  header: { flexDirection: "row", alignItems: "center", gap: spacing.xs, paddingHorizontal: spacing.sm, paddingBottom: spacing.sm, borderBottomWidth: 1, borderBottomColor: colors.border },
+  iconBtn: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
+  title: { color: colors.onSurface, fontSize: 17, fontWeight: "900" },
+  sub: { color: colors.muted, fontSize: 12 },
+  lobby: { padding: spacing.lg, gap: spacing.md },
+  codeCard: { backgroundColor: colors.tableFelt, borderRadius: radius.lg, padding: spacing.xl, alignItems: "center", gap: 4, borderWidth: 1, borderColor: colors.brandSecondary },
+  codeLabel: { color: colors.onSurfaceTertiary, fontSize: 12, fontWeight: "800", letterSpacing: 1.5, textTransform: "uppercase" },
+  code: { color: colors.brand, fontSize: 44, fontWeight: "900", letterSpacing: 8 },
+  section: { color: colors.muted, fontSize: 12, fontWeight: "800", letterSpacing: 1.2, textTransform: "uppercase" },
+  seatRow: { flexDirection: "row", alignItems: "center", gap: spacing.md, backgroundColor: colors.surfaceSecondary, padding: spacing.md, borderRadius: radius.md },
+  seatName: { flex: 1, color: colors.onSurface, fontWeight: "700" },
+  team: { color: colors.brand, fontWeight: "800", fontSize: 12 },
+  input: { height: 48, backgroundColor: colors.surfaceSecondary, borderRadius: radius.md, paddingHorizontal: spacing.lg, color: colors.onSurface, fontSize: 18, fontWeight: "700", borderWidth: 1, borderColor: colors.border },
+  waitText: { color: colors.onSurfaceTertiary, textAlign: "center", fontSize: 14 },
+  secure: { flexDirection: "row", gap: spacing.sm, alignItems: "center", justifyContent: "center", marginTop: spacing.sm },
+  secureText: { color: colors.muted, fontSize: 12, flexShrink: 1 },
+  backdrop: { flex: 1, backgroundColor: colors.overlay, justifyContent: "center", padding: spacing.xl },
+  dialog: { backgroundColor: colors.surfaceSecondary, borderRadius: radius.lg, padding: spacing.xl, gap: spacing.lg },
+  dialogTitle: { color: colors.onSurface, fontSize: 20, fontWeight: "900" },
+});

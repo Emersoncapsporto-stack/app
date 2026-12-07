@@ -1,0 +1,45 @@
+{
+  "summary": "Backend: 16/16 pytest pass (auth, promoter CRUD/role/403, wallet ledger, truco 2p/4p start rules, hidden hands, truco->6->9->12 ladder, run, forfeit-on-leave payout, game to 12 + pot payout + rematch, poker buy-in limits, heads-up blinds/turn order/min-raise/flop/fold, auto next hand ~5s, leave=cashout + host transfer, omaha pot-limit max raise, 3-way all-in side pots with chip conservation). Frontend (390x844): login, lobby, create-room modal (truco+poker, buy-in validation), waiting room, start, truco table (truco/seis/dez flow, accept, play card, last trick), poker table (stepper +/-/presets, raise, call/check, flop, showdown reveal, timeout auto-fold), leave dialogs, wallet, profile, promoter search/credit/history all work. Found 1 nav bug (fixed), orphan rooms bug, join-button overflow, generic 422 error.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/rooms", "issue": "The room is inserted before _join runs. If the host's join fails (not enough balance, buy-in out of range), an empty orphan room stays in the DB with status 'waiting'. 10 such rooms exist now. Leaving a waiting truco room as the last player also leaves an empty 'waiting' room."},
+      {"endpoint": "GET /api/rooms/{code} (tick)", "issue": "The auto-dealer and turn timeouts only run when someone polls the room. A room where everyone closed the app stays 'playing' forever and the truco stakes stay locked (e.g. pre-existing AVUMKY). Consider a background sweeper."},
+      {"endpoint": "truco engine", "issue": "Paulista mão de onze and Mineiro mão de dez are a fixed value with no choice. Real rules let the team at 11/10 decide to play or run (opponents get 1 pt in Paulista, 2 in Mineiro)."},
+      {"endpoint": "poker engine", "issue": "An all-in raise smaller than the minimum raise resets 'acted' for everyone, which reopens betting. Standard rules do not reopen. A busted player (stack 0) stays seated with no rebuy option."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Lobby join-by-code row", "issue": "The ENTRAR button overflows the right edge at 390px (box x=290, w=113.5 → ends at 403.5px). The TextInput with flex:1 needs minWidth:0 or the button needs less padding.", "testID": "join-room-button", "priority": "MEDIUM"},
+      {"component": "Room leave/back on a deep link", "issue": "FIXED: after opening /room/CODE directly (shared link) there is no history, so router.back() did nothing and the user stayed on the room screen after leaving. Now uses canGoBack() ? back() : replace('/').", "testID": "leave-confirm", "priority": "HIGH"},
+      {"component": "Promoter adjust sheet", "issue": "An amount over 10,000,000 gets a 422 from the backend and the UI shows the generic 'Algo deu errado'. src/api.ts only handles a string detail. Add client-side max validation or map 422 detail arrays to a message.", "testID": "adjust-error", "priority": "LOW"},
+      {"component": "Create room modal", "issue": "The buy-in error ('Buy-in deve ser entre...') stays visible after the user types a valid value. Clear it on change.", "testID": "create-room-error", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Truco table", "issues": ["The 'Manilhas fixas' text in the bottom-left of the felt is clipped by the rounded table corner.", "The opponent seat chip truncates 'Adversário · 3 cartas' to '3 ...'.", "The pending banner shows the caller's name even when the caller is the current user. Should say 'Você pediu'."]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_games_api.py", "/app/test_reports/pytest/pytest_results.xml"],
+  "action_items": [
+    "In POST /rooms, validate balance and buy-in before db.rooms.insert_one (or delete the room if _join raises). Delete or mark finished any room left with no seated players.",
+    "Fix the lobby join row overflow at 390px (codeInput minWidth:0 / smaller button padding).",
+    "Map 422 validation errors to a readable message in src/api.ts, and add a max-amount check in the promoter sheet.",
+    "Clear create-room-error when the buy-in input changes.",
+    "Optional: background sweeper for abandoned rooms; mão de onze/dez play-or-run choice; incomplete all-in raise should not reopen action; rebuy for busted poker players.",
+    "Design: fix the clipped manilha label and the truncated opponent chip; use 'Você' for the self truco banner."
+  ],
+  "critical_code_review_comments": [
+    "server.py create_room: insert-then-join leaves orphan rooms when join fails.",
+    "room_lock is in-process asyncio.Lock. It is fine for a single uvicorn worker but will not serialize across multiple workers or replicas.",
+    "Debit is atomic ($gte filter), so there is no double-spend. Hidden hands are verified: no 'hands' key and opponents' hole cards are null until showdown."
+  ],
+  "updated_files": ["/app/frontend/app/room/[code].tsx (goBack fallback for leave/back on deep links)", "/app/backend/tests/test_games_api.py (new)"],
+  "success_rate": {"backend": "100% (16/16)", "frontend": "~90% (all flows work; layout issues listed)"},
+  "seed_data_creation": "Ran seed_test_users.py. The fund fixture credits 20000 (note TEST_fund) to any test user below 20000. Credited 100 to user_test3 and 123 to user_test4 (TEST_ui credit). Created test rooms with codes from the API; all test players left them. Pre-existing rooms AVUMKY/GMSGQT were not touched. NOTE: during the run another promoter account 'Pavilhão Nove' was concurrently crediting/debiting Tester 1/3 balances (drained to 0). That was not done by this agent.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run pytest with -n 0 (shared balances): cd /app/backend && python -m pytest tests/test_games_api.py -n 0. The URL comes from EXPO_PUBLIC_BACKEND_URL in frontend/.env (there is no EXPO_BACKEND_URL key). For poker UI tests, run a background bot (call/check every 1s) for the opponent token. Otherwise the 30s turn timeout auto-folds it. The create-room modal slides in; wait ~1s before interacting."
+}
