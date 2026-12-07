@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useState } from "react";
-import { ActivityIndicator, Modal, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { api, fmt } from "@/src/api";
@@ -9,6 +9,7 @@ import { useAuth } from "@/src/auth";
 import { PokerTable } from "@/src/components/poker-table";
 import { TrucoTable } from "@/src/components/truco-table";
 import { Avatar, Button, ErrorText, Icon, tap } from "@/src/components/ui";
+import { shareApp } from "@/src/share";
 import { colors, radius, spacing } from "@/src/theme";
 
 const LABEL: Record<string, string> = { paulista: "Truco Paulista", mineiro: "Truco Mineiro", holdem: "Texas Hold'em", omaha: "Omaha PL" };
@@ -78,7 +79,7 @@ export default function RoomScreen() {
           </Text>
         </View>
         <Pressable testID="room-share" hitSlop={10} style={styles.iconBtn}
-          onPress={() => Share.share({ message: `Venha jogar ${LABEL[room.variant]} comigo! Código da mesa: ${room.code}` })}>
+          onPress={() => shareApp(`Venha jogar ${LABEL[room.variant]} comigo! Código da mesa: ${room.code}`)}>
           <Icon name="share-variant" size={22} color={colors.onSurface} />
         </Pressable>
         {seated ? (

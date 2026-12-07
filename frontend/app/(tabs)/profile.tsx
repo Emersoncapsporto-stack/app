@@ -7,6 +7,7 @@ import { fmt } from "@/src/api";
 import { useAuth } from "@/src/auth";
 import { Avatar, Button, Icon } from "@/src/components/ui";
 import { usesNativeTabs } from "@/src/navigation";
+import { shareApp } from "@/src/share";
 import { colors, radius, spacing } from "@/src/theme";
 
 export default function Profile() {
@@ -39,6 +40,7 @@ export default function Profile() {
         <Text style={styles.infoLabel}>Saldo</Text>
         <Text style={styles.infoValue}>{fmt(user.balance)} fichas</Text>
       </View>
+      <Button testID="profile-share-app" label="Compartilhar o app" icon="share-variant" variant="secondary" onPress={() => shareApp()} />
       {user.role === "promoter" ? (
         <Button testID="open-promoter-panel" label="Painel do promotor" icon="shield-crown" onPress={() => router.push("/promoter")} />
       ) : null}

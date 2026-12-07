@@ -1,12 +1,13 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, Share, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { api, fmt } from "@/src/api";
 import { useAuth } from "@/src/auth";
 import { Avatar, Button, ErrorText, Icon } from "@/src/components/ui";
+import { shareApp } from "@/src/share";
 import { colors, radius, spacing } from "@/src/theme";
 import { T_LABEL, T_STATUS } from "@/src/labels";
 
@@ -62,7 +63,7 @@ export default function TournamentDetail() {
         </Pressable>
         <Text style={[styles.title, { flex: 1 }]} numberOfLines={1}>{t.name}</Text>
         <Pressable testID="tournament-share" hitSlop={12} style={styles.iconBtn}
-          onPress={() => Share.share({ message: `Participe do torneio "${t.name}" (${T_LABEL[t.variant]}) no Truco & Poker VIP! Prêmio: ${fmt(t.prize_pool)} fichas.` })}>
+          onPress={() => shareApp(`Participe do torneio "${t.name}" (${T_LABEL[t.variant]}) no Truco/Poker! Prêmio: ${fmt(t.prize_pool)} fichas.`)}>
           <Icon name="share-variant" size={22} color={colors.onSurface} />
         </Pressable>
       </View>

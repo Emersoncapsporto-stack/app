@@ -10,6 +10,7 @@ import { useAuth } from "@/src/auth";
 import { CreateRoomModal } from "@/src/components/create-room-modal";
 import { Avatar, Button, ChipBalance, ErrorText, Icon, tap } from "@/src/components/ui";
 import { usesNativeTabs } from "@/src/navigation";
+import { shareApp } from "@/src/share";
 import { colors, radius, spacing } from "@/src/theme";
 
 const LABEL: Record<string, string> = { paulista: "Paulista", mineiro: "Mineiro", holdem: "Hold'em", omaha: "Omaha" };
@@ -59,7 +60,13 @@ export default function Lobby() {
             <Text style={styles.name} numberOfLines={1} testID="lobby-user-name">{user?.name?.split(" ")[0]}</Text>
           </View>
         </View>
-        <ChipBalance value={fmt(user?.balance)} testID="lobby-balance" />
+        <View style={styles.row}>
+          <ChipBalance value={fmt(user?.balance)} testID="lobby-balance" />
+          <Pressable testID="lobby-share-app" accessibilityLabel="Compartilhar app" hitSlop={8} onPress={() => { tap(); shareApp(); }}
+            style={styles.shareBtn}>
+            <Icon name="share-variant" size={22} color={colors.brand} />
+          </Pressable>
+        </View>
       </View>
       <KeyboardAwareScrollView
         bottomOffset={24}
@@ -140,6 +147,7 @@ export default function Lobby() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.surface },
+  shareBtn: { width: 44, height: 44, borderRadius: radius.pill, alignItems: "center", justifyContent: "center", backgroundColor: colors.surfaceSecondary },
   header: {
     paddingHorizontal: spacing.lg,
     paddingBottom: spacing.md,
