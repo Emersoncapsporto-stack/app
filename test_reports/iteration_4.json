@@ -1,0 +1,40 @@
+{
+  "summary": "Tested room chat, emoji reactions and the offensive-word filter, both backend and frontend. Backend: all 12 chat API tests pass. That covers persistence, whitespace collapse, all 14 allowed emojis, 400 for a disallowed emoji, 400 for an offensive message (which is not stored), the 4 required normal phrases being accepted, 120-character limit (422), empty message (422) and whitespace-only message (400), invalid kind (422), 1 msg/s limit (429), spectator (403), no auth (401), unknown room (404), and the 40-message cap. Moderation unit checks: 31 of 34 pass. The filter misses 'f.o.d.a' and blocks 2 normal sentences. Frontend (390x844) works on truco YUNCHL and poker GMSGQT: chat button 44x44, unread badge appears when the other player sends and clears when the sheet opens, the sheet shows 14 emojis and 7 phrases in one horizontal row, emoji and phrase sending work, typed text sends and the input clears, a blocked message shows room-chat-error and keeps the text, rapid taps show the 429 message, bubbles appear and disappear after about 4s on both tables, and spectators see the history plus 'Só quem está sentado à mesa pode conversar.' with no input. No deprecated Expo packages found in the chat code.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "moderation.is_offensive", "issue": "Short words written spaced out or with punctuation get through: 'p o r r a', 'm e r d a', 'p u t a', 'f o d a', 'f.o.d.a', 'v s f', 'pu-ta', 'mer da'. Cause: the joined-letters check only uses ROOTS (long roots), and porra, merda, puta, foda and vsf are only in WORDS. Also missed: the common spellings 'fuder' and 'vai se fuder', plus 'krlh'."},
+      {"endpoint": "moderation.is_offensive", "issue": "Normal sentences get blocked because the joined-letters ROOTS check runs across word boundaries: 'Cara, lhe devo uma' becomes 'caralhe' and matches 'caralh'. Same for 'vou tomar no cuidado' (matches 'tomarnocu') and 'Arromba da porta' (matches 'arrombad'). 'retardado' (also means 'delayed') and 'bicha'/'bunda' are blocked as whole words, which may be too strict for a family app."},
+      {"endpoint": "POST /api/rooms/{code}/chat", "issue": "The rate limit is kept in an in-memory dict (_last_chat). It is never cleaned up, resets when the server restarts, and is not shared if there are several workers."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "room/[code] truco", "issues": ["chat-bubbles (top = insets.top + 64) sit on top of the truco scoreboard and hide the NÓS score and MÃO VALE for about 4s on every message. Consider placing them lower, over the green table area."]},
+      {"screen": "room/[code] spectator (full room that is already playing)", "issues": ["Spectator (tester3) sees the waiting-lobby layout with an 'ENTRAR NA MESA' button even though the room is 2/2 and in play. This behaviour existed before and is not part of the chat feature."]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_chat_api.py", "/app/test_reports/pytest/pytest_chat.xml"],
+  "action_items": [
+    "moderation.py: also check the joined letters of each run of single-letter tokens against WORDS (e.g. 'p o r r a' joins to 'porra'). Join tokens that are split only by punctuation ('pu-ta', 'f.o.d.a'). Add fuder/fudeu/krlh.",
+    "moderation.py: stop the cross-word ROOTS false positives. Run the joined-letters check only on runs of short (1-2 character) tokens, or require each root to match within a single token or a run of single letters. Then 'Cara, lhe' and 'tomar no cuidado' pass.",
+    "Optional: decide whether retardado, bicha and bunda should be blocked.",
+    "room-chat.tsx: decide 'mine' by user_id rather than seat. Today, if a player leaves and someone else takes that seat, the old messages show as 'Você' for the new player.",
+    "Optional: move ChatBubbles lower in truco so they do not cover the scoreboard."
+  ],
+  "critical_code_review_comments": [
+    "server.py room_chat runs the rate-limit and moderation checks before loading the room. This is fine, but a spectator who sends an offensive word gets 400 rather than 403.",
+    "room-chat.tsx: unread count uses seenId plus findIndex. If the seen message has dropped out of the last-40 window, every message counts as unread. That is acceptable, since it only happens after 40 or more new messages.",
+    "GET /api/rooms/{code} returns chat to spectators too (read-only history). This matches the UI."
+  ],
+  "updated_files": ["/app/backend/tests/test_chat_api.py"],
+  "success_rate": {"backend": "API 12/12 (100%); moderation unit 31/34 (91%)", "frontend": "100% of the chat flows tested"},
+  "seed_data_creation": "Created truco rooms 65T8H9 and YUNCHL (stake 1, tester1 + tester2). Both players left and the rooms are finished. Chat messages prefixed TEST_ in those rooms, plus 2 emoji messages from tester1 in poker room GMSGQT (chat messages cannot be deleted).",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run with: cd /app/backend && python -m pytest tests/test_chat_api.py -n 0 (pytest.ini forces xdist; use -n 0). The moderation parametrized cases in that file show the known gaps. Web auth: open the page, set localStorage session_token, call page.reload(), then goto /room/{code}. Without the reload the app shows the login screen. Use page.request.post for side API calls inside browser scripts.",
+  "rca_of_issue": "The moderation misses and false positives both come from the 'compact' check: every token is joined into one string and searched only for ROOTS. Short words in WORDS are never checked against the joined string, and long roots match across word boundaries."
+}

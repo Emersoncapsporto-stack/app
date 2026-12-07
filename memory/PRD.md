@@ -17,6 +17,7 @@ Google login (Emergent) · only real-time multiplayer (private rooms by code) ·
 - Iteration 2-3: sole promoter, tournaments (poker single table ≤6 with blind levels, rebuy, add-on; truco knockout 1x1/2x2 with byes), payouts by %, background dealer sweeper, ranking fixes, UI fixes. 35/35 backend tests pass.
 - App display name "Truco/Poker".
 - Share shortcut: lobby header icon + profile "Compartilhar o app"; room/tournament shares include app link (EXPO_PUBLIC_SHARE_URL).
+- Table chat: text, 14 quick emojis, quick phrases per game, floating bubbles, unread badge; offensive-word filter (moderation.py: accents/leet/spaced-out evasions), 1 msg/s rate limit, seated players only. Truco spectators see the table read-only.
 
 ## Backlog
 - P1: WebSocket real-time; chat/emotes at table; multi-table poker tournaments (>6).

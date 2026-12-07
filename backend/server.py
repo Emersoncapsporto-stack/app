@@ -19,6 +19,7 @@ from pymongo import ASCENDING, DESCENDING, IndexModel, ReturnDocument
 from starlette.middleware.cors import CORSMiddleware
 
 import poker
+from moderation import is_offensive
 import truco
 
 ROOT_DIR = Path(__file__).parent
@@ -267,6 +268,7 @@ def room_view(room, user_id):
                     if s else None for s in room["seats"]]
     out["my_seat"] = seat
     out["server_time"] = datetime.now(timezone.utc).timestamp()
+    out["chat"] = room.get("chat", [])[-40:]
     if room["game"] == "truco":
         out["state"] = truco.view(room.get("state"), seat) if room.get("state") else None
         out["pot"] = room["stake"] * room["max_players"] if room["status"] != "waiting" else 0
@@ -476,6 +478,44 @@ async def room_action(code: str, body: ActionIn, user=Depends(get_user)):
     return room_view(room, user["user_id"])
 
 
+
+
+CHAT_EMOJIS = {"😂", "😎", "😡", "😱", "👏", "🔥", "🙏", "😭", "🤔", "💪", "🃏", "🍀", "😏", "🤡"}
+_last_chat: dict[str, float] = {}
+
+
+class ChatIn(BaseModel):
+    kind: Literal["text", "emoji"]
+    text: str = Field(min_length=1, max_length=120)
+
+
+@api.post("/rooms/{code}/chat")
+async def room_chat(code: str, body: ChatIn, user=Depends(get_user)):
+    code = code.upper()
+    text = " ".join(body.text.split())
+    if body.kind == "emoji" and text not in CHAT_EMOJIS:
+        raise HTTPException(400, "Emoji inválido")
+    if not text:
+        raise HTTPException(400, "Mensagem vazia")
+    if body.kind == "text" and is_offensive(text):
+        raise HTTPException(400, "Mensagem bloqueada: linguagem ofensiva não é permitida")
+    now = time.time()
+    if now - _last_chat.get(user["user_id"], 0) < 1.0:
+        raise HTTPException(429, "Calma! Aguarde um segundo entre mensagens")
+    async with room_lock(code):
+        room = await load_room(code)
+        seat = seat_of(room, user["user_id"])
+        if seat is None:
+            raise HTTPException(403, "Só quem está na mesa pode conversar")
+        if len(_last_chat) > 5000:
+            _last_chat.clear()
+        _last_chat[user["user_id"]] = now
+        chat = room.get("chat", [])
+        chat.append({"id": uuid.uuid4().hex[:10], "seat": seat, "user_id": user["user_id"],
+                     "name": room["seats"][seat]["name"], "kind": body.kind, "text": text, "ts": now})
+        room["chat"] = chat[-40:]
+        await save_room(room)
+    return room_view(room, user["user_id"])
 
 
 @api.post("/rooms/{code}/leave")

@@ -28,8 +28,9 @@ export function TrucoTable({ room, act, busy, onRematch, bottomInset }: Props) {
   if (!st) return null;
   const seatName = (s: number) => room.seats[s]?.name ?? "?";
   const pending = st.pending;
-  const iRespond = pending && pending.by_team !== myTeam;
-  const myTurn = st.phase === "playing" && st.turn === me && !pending;
+  const iRespond = pending && room.my_seat !== null && room.my_seat !== undefined && pending.by_team !== myTeam;
+  const spectator = room.my_seat === null || room.my_seat === undefined;
+  const myTurn = !spectator && st.phase === "playing" && st.turn === me && !pending;
   const canCall = myTurn && !st.locked && st.last_raise_team !== myTeam && st.next_value;
   const positions = n === 2 ? { top: rel(1) } : { right: rel(1), top: rel(2), left: rel(3) };
   const shown: any[] = st.played?.length ? st.played : [];

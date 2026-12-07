@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api, fmt } from "@/src/api";
 import { useAuth } from "@/src/auth";
 import { PokerTable } from "@/src/components/poker-table";
+import { ChatBubbles, RoomChatButton } from "@/src/components/room-chat";
 import { TrucoTable } from "@/src/components/truco-table";
 import { Avatar, Button, ErrorText, Icon, tap } from "@/src/components/ui";
 import { shareApp } from "@/src/share";
@@ -63,7 +64,7 @@ export default function RoomScreen() {
   }
   const seated = room.my_seat !== null;
   const isHost = room.host_id === user?.user_id;
-  const showLobby = room.status === "waiting" || (!seated && !room.tournament);
+  const showLobby = room.status === "waiting" || (!seated && !room.tournament && room.game === "poker" && room.seats.some((s: any) => !s));
   const backToTournament = () => router.replace(`/tournament/${room.tournament}`);
 
   return (
@@ -82,6 +83,7 @@ export default function RoomScreen() {
           onPress={() => shareApp(`Venha jogar ${LABEL[room.variant]} comigo! Código da mesa: ${room.code}`)}>
           <Icon name="share-variant" size={22} color={colors.onSurface} />
         </Pressable>
+        <RoomChatButton room={{ ...room, my_user_id: user?.user_id }} code={code} onRoom={(r) => r?.code && qc.setQueryData(key, r)} />
         {seated ? (
           <Pressable testID="room-leave" hitSlop={10} style={styles.iconBtn} onPress={() => setConfirmLeave(true)}>
             <Icon name="exit-run" size={22} color={colors.error} />
@@ -142,6 +144,8 @@ export default function RoomScreen() {
         <PokerTable room={room} act={act} busy={busy} bottomInset={insets.bottom}
           onRebuy={() => call("/rebuy")} onAddon={() => call("/addon")} onBackToTournament={backToTournament} />
       )}
+
+      <ChatBubbles room={{ ...room, my_user_id: user?.user_id }} top={insets.top + 150} />
 
       <Modal visible={confirmLeave} transparent animationType="fade" onRequestClose={() => setConfirmLeave(false)}>
         <View style={styles.backdrop}>
