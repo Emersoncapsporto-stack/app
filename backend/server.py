@@ -1019,10 +1019,14 @@ async def download_page():
     android = os.environ.get("ANDROID_DOWNLOAD_URL", "").strip()
     ios = os.environ.get("IOS_DOWNLOAD_URL", "").strip()
 
-    def btn(url, label, sub):
+    # Until the store/APK build exists, the buttons install Expo Go (free), which opens the published game.
+    expo_android = "https://play.google.com/store/apps/details?id=host.exp.exponent"
+    expo_ios = "https://apps.apple.com/app/expo-go/id982107779"
+
+    def btn(url, fallback, label, sub):
         if url:
             return f'<a class="btn" href="{html_lib.escape(url)}">{label}<small>{sub}</small></a>'
-        return f'<div class="btn off">{label}<small>Em breve</small></div>'
+        return f'<a class="btn" href="{fallback}">{label}<small>Instalar o Expo Go (grátis)</small></a>'
 
     body = f"""<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Baixar Truco/Poker</title>
@@ -1039,10 +1043,10 @@ font-size:18px;text-decoration:none}} .btn small{{display:block;font-weight:600;
 </style></head><body><div class="c">
 <div class="logo">🃏</div><h1>Truco/Poker</h1>
 <p>Truco e poker com amigos e família. Fichas fictícias, sem dinheiro real.</p>
-{btn(android, "Baixar para Android", "Google Play / APK")}
-{btn(ios, "Baixar para iPhone", "App Store / TestFlight")}
-<div class="box"><b>Ainda não disponível na sua loja?</b><br>Peça ao organizador o código QR do app.
-Instale o app gratuito <b>Expo Go</b> e escaneie o código para jogar agora.</div>
+{btn(android, expo_android, "Baixar para Android", "Google Play / APK")}
+{btn(ios, expo_ios, "Baixar para iPhone", "App Store / TestFlight")}
+<div class="box"><b>Como entrar no jogo:</b><br>1. Toque no botão acima e instale o <b>Expo Go</b> (grátis).<br>
+2. Peça ao organizador o <b>código QR do Truco/Poker</b>.<br>3. Abra o Expo Go e escaneie o código. Pronto, é só jogar!</div>
 </div></body></html>"""
     return HTMLResponse(body)
 

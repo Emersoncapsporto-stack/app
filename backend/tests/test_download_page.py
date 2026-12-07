@@ -23,11 +23,24 @@ def test_baixar_ptbr_content():
     assert "Expo Go" in t
 
 
-def test_baixar_em_breve_when_env_empty():
+AND_URL = 'href="https://play.google.com/store/apps/details?id=host.exp.exponent"'
+IOS_URL = 'href="https://apps.apple.com/app/expo-go/id982107779"'
+
+
+def test_baixar_expo_go_fallback_when_env_empty():
     t = _get().text
-    # env ANDROID_DOWNLOAD_URL / IOS_DOWNLOAD_URL not configured in preview -> both disabled
-    assert t.count("Em breve") == 2
-    assert 'class="btn off"' in t
+    # env ANDROID_DOWNLOAD_URL / IOS_DOWNLOAD_URL not configured in preview -> both link to Expo Go stores
+    assert "Em breve" not in t
+    assert 'class="btn off"' not in t
+    assert t.count('<a class="btn"') == 2
+    assert AND_URL in t and IOS_URL in t
+    assert t.count("Instalar o Expo Go (grátis)") == 2
+    assert "Como entrar no jogo" in t and "1." in t and "2." in t and "3." in t
+
+
+def test_baixar_head_200():
+    r = requests.head(f"{BASE_URL}/api/baixar", timeout=20)
+    assert r.status_code == 200
 
 
 def test_baixar_ignores_bad_auth():
@@ -50,4 +63,6 @@ def test_backend_root_serves_download_page():
     assert r.status_code == 200
     assert r.headers["content-type"].startswith("text/html")
     assert r.text == requests.get("http://localhost:8001/api/baixar", timeout=10).text
-    assert "Baixar para Android" in r.text and r.text.count("Em breve") == 2
+    assert "Baixar para Android" in r.text and "Em breve" not in r.text
+    assert AND_URL in r.text and IOS_URL in r.text
+    assert requests.head("http://localhost:8001/", timeout=10).status_code == 200

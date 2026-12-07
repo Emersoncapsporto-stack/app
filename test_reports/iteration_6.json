@@ -1,0 +1,17 @@
+{
+  "summary": "Download page Expo Go fallback verified. GET+HEAD / (localhost:8001) and {EXPO_PUBLIC_BACKEND_URL}/api/baixar return 200 text/html; both buttons are <a class=\"btn\"> with exact Expo Go Play Store / App Store URLs, subtitle 'Instalar o Expo Go (grátis)' x2, no 'Em breve', 3-step box present. 390px render clean (no horizontal overflow, buttons 342x68). Updated tests/test_download_page.py: 7/7 pass.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": [], "react_native_issues": []},
+  "test_report_links": ["/app/backend/tests/test_download_page.py", "/app/test_reports/pytest/pytest_iter6.xml"],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "Dead CSS: .off class no longer used in download_page (server.py:1041) - harmless.",
+    "Step 2 asks user for 'código QR do organizador' - Expo Go only works if a published/EAS update QR exists; ensure the organizer actually has one to share."
+  ],
+  "updated_files": ["/app/backend/tests/test_download_page.py"],
+  "success_rate": {"backend": "100%", "frontend": "100% (static page visual check)"},
+  "seed_data_creation": "None",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Run tests with EXPO_PUBLIC_BACKEND_URL exported from frontend/.env (not set in shell by default). Preview ingress routes / to Expo, so root test hits localhost:8001."
+}
