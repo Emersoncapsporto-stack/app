@@ -1,0 +1,31 @@
+{
+  "summary": "Download-page fix verified. Backend GET / (localhost:8001) returns 200 text/html, byte-identical to /api/baixar. External GET /api/baixar: 200 HTML, no auth needed, still 200 with an invalid Bearer token. /api/auth/me returns 401 without a token and 200 with test_token_1. At 390px the page shows the Truco/Poker h1, 'Baixar para Android' and 'Baixar para iPhone' (each 'Em breve', disabled, 342x68), and the Expo Go instructions, with no horizontal overflow. Regression: with session_token=test_token_1 the lobby loads (Ola, Tester) and lobby-share-app (44x44) and profile-share-app (358x48) are visible. share.ts builds `${EXPO_PUBLIC_BACKEND_URL}/api/baixar`. Production redeploy still needs a manual check on the phone.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "HEAD / and HEAD /api/baixar", "issue": "Returns 405 Method Not Allowed because the routes are GET-only. Some link-preview crawlers and uptime checks send HEAD first. Low impact; could use @app.api_route('/', methods=['GET','HEAD'])."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_download_page.py", "/app/test_reports/pytest/pytest_download_iter5.xml"],
+  "action_items": [
+    "Redeploy production and open https://truco-poker.emergent.host/ on a phone to confirm the download page replaces {\"detail\":\"Not Found\"}.",
+    "Optional: also accept HEAD on / and /api/baixar.",
+    "Set ANDROID_DOWNLOAD_URL / IOS_DOWNLOAD_URL in the production env once store or APK links exist (until then both buttons show 'Em breve')."
+  ],
+  "critical_code_review_comments": [
+    "The download page HTML is an f-string inside server.py; it would be cleaner in a template or a separate module (server.py is large).",
+    "Share links depend on EXPO_PUBLIC_BACKEND_URL being the production domain in the published build; check this after redeploy."
+  ],
+  "updated_files": ["/app/backend/tests/test_download_page.py (added test_backend_root_serves_download_page for localhost GET /)"],
+  "success_rate": {"backend": "100% (6/6)", "frontend": "100%"},
+  "seed_data_creation": "None created; used existing seed tokens (test_token_1).",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "On the preview, external '/' goes to Expo (port 3000), so backend root GET / can only be tested at localhost:8001. The external /api/baixar body differs from localhost only by an injected Cloudflare script, so compare root against localhost /api/baixar. Lobby login: load the page, wait for #root text, set localStorage session_token, reload, then wait up to 60s for lobby-share-app."
+}

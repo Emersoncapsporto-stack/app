@@ -18,6 +18,7 @@ Google login (Emergent) · only real-time multiplayer (private rooms by code) ·
 - App display name "Truco/Poker".
 - Share shortcut: lobby header icon + profile "Compartilhar o app"; room/tournament shares include app link (EXPO_PUBLIC_SHARE_URL).
 - Table chat: text, 14 quick emojis, quick phrases per game, floating bubbles, unread badge; offensive-word filter (moderation.py: accents/leet/spaced-out evasions), 1 msg/s rate limit, seated players only. Truco spectators see the table read-only.
+- Download page for shared links: GET / and /api/baixar (PT-BR, Android/iPhone buttons from env ANDROID_DOWNLOAD_URL / IOS_DOWNLOAD_URL, Expo Go instructions). Requires redeploy to reach production.
 
 ## Backlog
 - P1: WebSocket real-time; chat/emotes at table; multi-table poker tournaments (>6).

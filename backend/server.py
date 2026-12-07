@@ -13,6 +13,8 @@ from typing import Literal, Optional
 import httpx
 from dotenv import load_dotenv
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
+from fastapi.responses import HTMLResponse
+import html as html_lib
 from motor.motor_asyncio import AsyncIOMotorClient
 from pydantic import BaseModel, Field
 from pymongo import ASCENDING, DESCENDING, IndexModel, ReturnDocument
@@ -1009,6 +1011,46 @@ async def sweeper():
                         await save_room(room)
         except Exception as exc:
             logger.exception("sweeper: %s", exc)
+
+
+# ---------------------------------------------------------------- public download page (shared link)
+@api.api_route("/baixar", methods=["GET", "HEAD"], response_class=HTMLResponse)
+async def download_page():
+    android = os.environ.get("ANDROID_DOWNLOAD_URL", "").strip()
+    ios = os.environ.get("IOS_DOWNLOAD_URL", "").strip()
+
+    def btn(url, label, sub):
+        if url:
+            return f'<a class="btn" href="{html_lib.escape(url)}">{label}<small>{sub}</small></a>'
+        return f'<div class="btn off">{label}<small>Em breve</small></div>'
+
+    body = f"""<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Baixar Truco/Poker</title>
+<style>
+body{{margin:0;font-family:-apple-system,Segoe UI,Roboto,sans-serif;background:#0F0F10;color:#F5F5F5;display:flex;
+min-height:100vh;align-items:center;justify-content:center}}
+.c{{max-width:420px;width:100%;padding:32px 24px;text-align:center}}
+.logo{{font-size:56px}} h1{{margin:8px 0 4px;font-size:30px;letter-spacing:1px}}
+p{{color:#B5B5B5;line-height:1.5}}
+.btn{{display:block;margin:14px 0;padding:16px;border-radius:14px;background:#F5A623;color:#111;font-weight:800;
+font-size:18px;text-decoration:none}} .btn small{{display:block;font-weight:600;font-size:13px;opacity:.75}}
+.off{{background:#2A2A2C;color:#B0B0B0}}
+.box{{background:#1A1A1C;border-radius:14px;padding:16px;margin-top:20px;text-align:left;font-size:14px;color:#CFCFCF}}
+</style></head><body><div class="c">
+<div class="logo">🃏</div><h1>Truco/Poker</h1>
+<p>Truco e poker com amigos e família. Fichas fictícias, sem dinheiro real.</p>
+{btn(android, "Baixar para Android", "Google Play / APK")}
+{btn(ios, "Baixar para iPhone", "App Store / TestFlight")}
+<div class="box"><b>Ainda não disponível na sua loja?</b><br>Peça ao organizador o código QR do app.
+Instale o app gratuito <b>Expo Go</b> e escaneie o código para jogar agora.</div>
+</div></body></html>"""
+    return HTMLResponse(body)
+
+
+@app.api_route("/", methods=["GET", "HEAD"], response_class=HTMLResponse)
+async def root_download_page():
+    # The published domain root has no web app (mobile only) — show the download page for shared links.
+    return await download_page()
 
 
 app.include_router(api)
