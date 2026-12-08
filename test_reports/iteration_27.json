@@ -1,0 +1,25 @@
+{
+  "summary": "Verified the history.replaceState loop fix in app/_layout.tsx (Gate + target() + splash). An init script counted replaceState calls on each page load. The highest count was 5, against Safari's limit of 100 per 10 seconds; before the fix it was about 3000. No page errors and no 'Attempt to use history.replaceState' errors. Ran at a 390x844 viewport and again with the iPhone 13 device profile (iOS Safari user agent, touch, DPR 3) on Chromium. WebKit itself could not be tested because the binary is not installed at /pw-browsers/webkit-2370. Results: logged out at / goes to /login (3 calls) and /slot goes to /login (2). A bogus token at / goes to /login (3). test_token_nocpf at / goes to /cpf (3), /room/ABC goes to /cpf (2), and /agent goes to /cpf (4) because agent.tsx redirects to / first, which is expected. test_token_1 at /, /login and /cpf lands on the lobby (2-3 calls). Deep links /slot, /friends, /rewards, /tournaments, /wallet and /profile stay on their route and render their content (1-2 calls). A fresh TEST_ user without a CPF entered a generated valid CPF and landed on the lobby (5 calls total). Logout from profile goes to /login and clears the token (1 extra call). The owner (test_token_promoter) opened /painel-gestao-7x, unlocked with PIN 135790 and saw the DONO console (1 call). Regression: a Truco room (/room/32EVMS) and a Poker room (/room/LCGZFZ) were created from the lobby, and /slot?game=dragon spun once with a bet of 1 (balance went down by 1).",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/ui_iter25_nocpf_user.py (used to create and remove the fresh no-CPF TEST_ user)"],
+  "action_items": [
+    "Optional/minor: Gate renders <Stack/> while a redirect is pending (to != null), with only an absoluteFill splash on top. The blocked screen (e.g. room/[code] for a no-CPF user, or slot for a logged-out user) still mounts briefly and can fire API calls that return 401 or 403. These are harmless, and the 401 handler only sets the user to null again. Consider not rendering the Stack's screen content until the redirect settles."
+  ],
+  "critical_code_review_comments": [
+    "_layout.tsx: target() covers every case and settles in one step: logged out goes to /login, no CPF goes to /cpf unless the route is in NO_CPF_OK, and a logged-in user with a CPF is sent from /login or /cpf to /. The useEffect depends on [navReady, to], so the same target never triggers a second replace. No ping-pong is possible.",
+    "auth.tsx: replaceState is called once, and only after a session_id exchange. Not a loop risk."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "N/A (frontend only)", "frontend": "100% (25/25 navigation checks + CPF set, logout, owner console, 2 room creations and 1 slot spin)"},
+  "seed_data_creation": "Ran seed_test_users.py. Created a TEST_ui_936dc942 user and session, set its CPF to 56882414033, then deleted both. Both test rooms (32EVMS, LCGZFZ) were left through /rooms/{code}/leave, which refunded the buy-in. test_token_1 is down 1 chip from the slot spin. Promoter balance was not changed, and test_token_nocpf still has no CPF.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Count replaceState calls with an add_init_script that wraps history.replaceState in a counter (window.__rs). Real WebKit is not installed; use pw.devices['iPhone 13'] on Chromium through async_playwright inside browser_automation. For the CPF flow, create a fresh user with python tests/ui_iter25_nocpf_user.py mk and delete it with rm <uid> <tok>.",
+  "rca_of_issue": "Root cause, confirmed by E1: Stack.Protected fallbacks made the router ping-pong between routes for a logged-out user at /, causing thousands of replaceState calls. Mitigation: an explicit segment-based target() redirect runs once per target, with a splash screen while auth loads. After the fix, every scenario used 5 or fewer calls."
+}

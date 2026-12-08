@@ -1,5 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { Stack } from "expo-router";
+import { Stack, useRootNavigationState, useRouter, useSegments } from "expo-router";
+import React, { useEffect } from "react";
 import { StatusBar } from "expo-status-bar";
 import * as ScreenOrientation from "expo-screen-orientation";
 import { ActivityIndicator, LogBox, Platform, StyleSheet, View } from "react-native";
@@ -18,8 +19,28 @@ if (Platform.OS !== "web") ScreenOrientation.lockAsync(ScreenOrientation.Orienta
 // and agent works as expected.
 LogBox.ignoreAllLogs(true);
 
+// screens reachable without a CPF (governance needs only a staff role, checked inside each screen)
+const NO_CPF_OK = ["cpf", "painel-gestao-7x", "agent"];
+
+/** Where the current user must be sent, or null when the current route is allowed.
+ * Explicit segment checks (instead of Stack.Protected fallbacks) so the router never ping-pongs
+ * between routes: that loop hit Safari's "history.replaceState() more than 100 times" limit. */
+function target(user: any, seg: string | undefined): string | null {
+  if (!user) return seg === "login" ? null : "/login";
+  if (!user.cpf_set) return NO_CPF_OK.includes(seg ?? "") ? null : "/cpf";
+  return seg === "login" || seg === "cpf" ? "/" : null;
+}
+
 function Gate() {
   const { user, loading } = useAuth();
+  const segments = useSegments();
+  const router = useRouter();
+  const navReady = !!useRootNavigationState()?.key;
+  const to = loading ? null : target(user, segments[0]);
+  useEffect(() => {
+    if (navReady && to) router.replace(to as any);
+  }, [navReady, to, router]);
+  // screens must not mount (and fire API calls) before the saved session is loaded
   if (loading) {
     return (
       <View style={styles.splash} testID="auth-loading">
@@ -28,25 +49,14 @@ function Gate() {
     );
   }
   return (
-    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.surface } }}>
-      <Stack.Protected guard={!!user && !user.cpf_set}>
-        <Stack.Screen name="cpf" />
-      </Stack.Protected>
-      <Stack.Protected guard={!!user && !!user.cpf_set}>
-        <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="room/[code]" />
-        <Stack.Screen name="promoter" />
-        <Stack.Screen name="tournament/new" />
-        <Stack.Screen name="tournament/[tid]" />
-        <Stack.Screen name="friends" />
-        <Stack.Screen name="rewards" />
-        <Stack.Screen name="edit-profile" />
-        <Stack.Screen name="slot" />
-      </Stack.Protected>
-      <Stack.Protected guard={!user}>
-        <Stack.Screen name="login" />
-      </Stack.Protected>
-    </Stack>
+    <View style={styles.root}>
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.surface } }} />
+      {to ? (
+        <View style={[StyleSheet.absoluteFill, styles.splash]} testID="auth-loading">
+          <ActivityIndicator size="large" color={colors.brand} />
+        </View>
+      ) : null}
+    </View>
   );
 }
 
