@@ -107,7 +107,7 @@ export function CreateRoomModal({ game, onClose }: { game: Game | null; onClose:
             <Text style={styles.label}>{g === "truco" ? "Aposta por jogador" : "Blinds"}</Text>
             <Chips idPrefix="stake" items={STAKES[g]} value={stake} onChange={setStake}
               render={(n) => (typeof n === "string" ? n.replace(/\./g, ",") : g === "poker" ? `${fmt(Math.max(1, Math.floor(n / 2)))}/${fmt(n)}` : fmt(n))} />
-            {micro ? <Text style={styles.hint}>Micro-stakes: apostas, potes e taxa com centavos exatos. Buy-in a partir de 1,00.</Text> : null}
+            {micro ? <Text style={styles.hint}>Micro-stakes: apostas e potes com centavos exatos. Buy-in a partir de 1,00.</Text> : null}
             {g === "poker" ? (
               <>
                 <Text style={styles.label}>Seu buy-in ({micro ? brl(lo) : fmt(lo)} – {micro ? brl(hi) : fmt(hi)})</Text>
@@ -122,10 +122,9 @@ export function CreateRoomModal({ game, onClose }: { game: Game | null; onClose:
               </>
             ) : (
               <Text style={styles.hint}>
-                Prêmio: {fmt(Math.floor(((stake as number) * players - Math.floor(((stake as number) * players) / 100)) / (players / 2)))} fichas para cada vencedor (12 pontos). Taxa da casa: 1% do total.
+                Prêmio: {fmt(Math.floor(((stake as number) * players - Math.floor(((stake as number) * players) / 100)) / (players / 2)))} fichas para cada vencedor (12 pontos).
               </Text>
             )}
-            {game === "poker" ? <Text style={styles.hint}>Taxa da casa: 1% de cada pote.</Text> : null}
             <View style={{ flexDirection: "row", gap: spacing.sm, marginTop: spacing.sm }}>
               {[{ v: false, label: "Privada (código)", icon: "lock" }, { v: true, label: "Livre (aberta)", icon: "earth" }].map((o) => (
                 <Pressable key={String(o.v)} testID={`room-visibility-${o.v ? "open" : "private"}`} onPress={() => setIsPublic(o.v)}

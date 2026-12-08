@@ -1,0 +1,44 @@
+{
+  "summary": "Iteration 29. I tested the poker all-in runout, one-tap raise, the single blind badge and the iter-28 fixes (cash away auto-act, topup 'pilha completa', refill button), plus a truco quick-match regression check. Backend: 4 of 4 new tests pass on the latest run (test_iter29_poker_runout.py). Two failures in earlier runs were caused by my test assertions and I fixed them. The runout timeline from the API was: flop dealt at the moment of the call, turn at about +2.4s, river about 3.3s after the turn, showdown about 2.5s after the river, then the next hand (or 'waiting' if a player busted) about 5s later. Both players' hole cards are visible during the runout and turn is null. Chips are conserved: stacks 198 plus rake 2 equals 200. Cash away auto-act: the seat auto-acted 8.1s after its last poll, away was set to true, and the player's next GET set it back to false. Topup with no amount on a full stack returns 400 'Sua pilha já está completa'. UI at 390x844: the red banner appears street by street ('ALL-IN! VEM O TURN', then 'VEM O RIVER!', then 'E O RIVER É...'), board cards flip in one street at a time, and the opponent's hole cards are revealed. Tapping raise-preset-Allin or raise-preset-3xBB sends exactly one /action POST and closes the drawer. The main poker-raise-button also sends one POST, and there is no confirm step. Only poker-blind-badge renders (poker-blinds-badge count is 0). poker-refill-button 'Recomprar +3' appeared after folding with stack 97 and topped the stack up to 100. Truco quick-match passes (test_quickmatch_truco_autostart_and_fold). One bug found: the runout banner stays on screen after the hand ends.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "poker.py _finish/start_hand", "issue": "g['runout'] is never reset when the hand ends, so state.runout stays true through hand_over. If a player busted, it also stays true while the table sits in 'waiting' (seen in the API timeline: phase 'waiting', runout True). This is the root cause of the stale banner described in the frontend issues."},
+      {"endpoint": "POST /rooms/{code}/leave during runout (poker.fold_seat)", "issue": "Code review, not run: an all-in player who leaves, or is stood up, during the 7s runout is marked folded. The other player then wins 'Todos desistiram' and the leaver loses their all-in equity. Consider letting a hand that is already all-in finish its runout."},
+      {"endpoint": "slot.py spin except branch", "issue": "Code review, not run: if an exception happens after CTX['credit'] (for example slot_spins.insert_one fails), the free spin is reset to free_used=false but the win stays credited. Paid spins that error after the debit are not refunded."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "PokerTable runout banner", "issue": "The banner 'E O RIVER É...' stays visible during SHOWDOWN/hand_over, next to the 'VOCÊ GANHOU!' panel, for about 5s. It would also stay indefinitely while the table is 'waiting' after a bust. The render condition is only st.runout (poker-table.tsx:227).", "testID": "poker-runout-banner", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Poker table during runout", "issues": [
+        "At street transitions the old and new street toasts ('Flop na mesa!' and 'Turn virou!') render on top of each other for about 0.5s, just above the runout banner.",
+        "The 'O jogo começou, boa sorte!' toast covers the opponent's stack label (the 'Tester 103' plate) in heads-up.",
+        "Right after the flop, a stale bet chip (⏣2) briefly overlaps the 'Pote' pill."
+      ]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_iter29_poker_runout.py", "/app/backend/tests/ui_iter29_opp_bot.py", "/app/test_reports/pytest/iter29_runout.xml"],
+  "action_items": [
+    "Hide poker-runout-banner unless st.phase === 'playing' (poker-table.tsx:227), and/or set g['runout']=False in poker._finish so the flag does not leak into hand_over or waiting.",
+    "Optional: let a hand that is already all-in finish its runout even if a player leaves, instead of folding the leaver (poker.fold_seat).",
+    "Optional: stop the street toasts stacking on top of each other and of the runout banner (show only the latest toast).",
+    "Stale tests (not regressions from this iteration): test_social_quickmatch_api.py test_quickmatch_poker_6max_autostart expects max_players 6 but got 5. test_add_mutual_invite_and_remove fails because user_test3 is already a friend of user_test1 in the DB, so the invite returns 200. Update or reseed these tests."
+  ],
+  "critical_code_review_comments": [
+    "server.py is 2278 lines (over 700) and should be split into routers (rooms, poker, truco, admin).",
+    "poker-controls: the -/+ steppers and the slider still need the main Raise button to send. That is fine; presets are one tap as requested.",
+    "No deprecated Expo packages (expo-av, expo-barcode-scanner, expo-background-fetch) in package.json."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter29_poker_runout.py (new)", "/app/backend/tests/ui_iter29_opp_bot.py (new)"],
+  "success_rate": {"backend": "100% of new iter29 tests (4/4); truco quick-match 3/3; 2 stale social tests fail", "frontend": "90% (all requested flows work; runout banner lingers after showdown)"},
+  "seed_data_creation": "Ran seed_test_users.py. I created poker rooms YFHZCE and a second pytest room, 8NSEX6 and AL5JXV with test_token_7/8. Both players left every room. Room JS8DH4 was closed via the leave helper.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run the pytest file with -n 0 (xdist would run classes in parallel on the same users and break the shared room). For UI, create a room with python tests/ui_iter28_poker_setup.py create, then run python tests/ui_iter29_opp_bot.py CODE 300 in the background. That keeps test_token_8 alive and makes it auto check/call. Use test_token_7 in localStorage at /room/CODE. If the hero page loads more than 8s after create, the hero's first hand is auto-folded (cash away). One GET took about 30s once (network or ingress hiccup); it did not reproduce on reruns.",
+  "rca_of_issue": "Stale runout banner: poker._advance sets g['runout']=True. Only start_hand resets it, so _showdown/_finish leave it true. The frontend renders the banner whenever st.runout is true. Fix: gate the banner on phase === 'playing', or clear runout in _finish."
+}

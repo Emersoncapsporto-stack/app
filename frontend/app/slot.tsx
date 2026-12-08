@@ -70,10 +70,11 @@ export default function Slot() {
   const [balance, setBalance] = useState<number | null>(null);
   const [muted, setMuted] = useState(!soundSettings.get().sfxOn);
   const [info, setInfo] = useState(false);
+  const [freeAvail, setFreeAvail] = useState(false);
   const stopAuto = useRef(false);
 
   useEffect(() => { initSound(); }, []);
-  useEffect(() => { if (cfg.data) { setBalance(cfg.data.balance); if (!cfg.data.bets.includes(bet)) setBet(cfg.data.bets[0] ?? 1); } }, [cfg.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (cfg.data) { setBalance(cfg.data.balance); setFreeAvail(!!cfg.data.free_spin); if (!cfg.data.bets.includes(bet)) setBet(cfg.data.bets[0] ?? 1); } }, [cfg.data]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const c = cfg.data;
   const bets: number[] = c?.bets ?? [1];
@@ -89,13 +90,13 @@ export default function Slot() {
     setBet(bets[i]);
   };
 
-  const spinOnce = async (): Promise<any | null> => {
+  const spinOnce = async (free = false): Promise<any | null> => {
     setErr(null);
     setRes(null);
     setFeature(null);
     setSpinning(true);
     setStopped([false, false, false]);
-    const reqP = api<any>("/slot/spin", { body: { bet, game: gid } });
+    const reqP = api<any>("/slot/spin", { body: { bet, game: gid, free } });
     reqP.catch(() => {}); // handled below after the reel animation; avoids an "unhandled rejection" while the reels spin
     // reels animate while the server decides; results are never computed on the client
     const t0 = Date.now();
@@ -143,7 +144,8 @@ export default function Slot() {
     setGrid(r.grid);
     setRes(r);
     setBalance(r.balance);
-    const tier = r.win > 0 ? tierOf(r.win, bet, r.full) : null;
+    setFreeAvail(!!r.free_spin);
+    const tier = r.win > 0 ? tierOf(r.win, free ? 1 : bet, r.full) : null;
     if (tier) { setMega({ win: r.win, ...tier }); if (tier.level >= 3) fx("jackpot"); else fx("bigWin", tier.level); }
     else if (r.win > 0) fx("lineWin", Math.min(12, 3 + r.wins.length * 3));
     setSpinning(false);
@@ -155,6 +157,16 @@ export default function Slot() {
     const t = setTimeout(() => setMega(null), 2400 + mega.level * 700);
     return () => clearTimeout(t);
   }, [mega]);
+
+  const spinFree = async () => {
+    if (spinning || limitHit) return;
+    tap();
+    const r = await spinOnce(true);
+    if (!r) setFreeAvail(false);
+    qc.invalidateQueries({ queryKey: ["slot-history"] });
+    qc.invalidateQueries({ queryKey: ["slot-config"] });
+    refresh();
+  };
 
   const spin = async () => {
     if (spinning || limitHit) return;
@@ -265,6 +277,21 @@ export default function Slot() {
         ) : null}
         <ErrorText message={err} testID="slot-error" />
 
+        {freeAvail && !limitHit ? (
+          <Animated.View entering={BounceIn} style={styles.freeWrap}>
+            <Pressable testID="slot-free-spin" disabled={spinning || !!autoLeft} onPress={spinFree}
+              style={({ pressed }) => [pressed && { transform: [{ scale: 0.95 }] }, (spinning || !!autoLeft) && { opacity: 0.5 }]}>
+              <LinearGradient colors={[colors.arcadeGreen, colors.arcadeGreenDark]} style={styles.freeBtn}>
+                <Icon name="gift" size={22} color={colors.onSurface} />
+                <View>
+                  <Text style={styles.freeTitle}>GIRO GRÁTIS DO DIA</Text>
+                  <Text style={styles.freeSub}>1 por dia, em qualquer slot · vale aposta de {c?.free_bet ?? 1}</Text>
+                </View>
+              </LinearGradient>
+            </Pressable>
+          </Animated.View>
+        ) : res?.free ? <Text style={styles.muted} testID="slot-free-used">Giro grátis usado. Volte amanhã para outro!</Text> : null}
+
         <View style={styles.console}>
           <View style={styles.sideCol}>
             <Pressable testID="slot-turbo" onPress={() => { tap(); setTurbo(!turbo); }} style={[styles.roundBtn, turbo && styles.roundOn]}>
@@ -309,7 +336,7 @@ export default function Slot() {
               <View key={i} style={styles.histRow} testID={`slot-history-${i}`}>
                 <Text style={styles.histText}>{h.game === "dragon" ? "🐉" : "🐯"} Aposta {fmt(h.bet)}</Text>
                 <Text style={[styles.histText, { color: h.paid ? colors.success : colors.muted, fontWeight: "800" }]}>
-                  {h.paid ? `+${fmt(h.paid)}` : "0"}{h.capped ? ` (limitado de ${fmt(h.raw_win)})` : ""}{h.full ? " · 10x!" : ""}
+                  {h.paid ? `+${fmt(h.paid)}` : "0"}{h.capped ? ` (limitado de ${fmt(h.raw_win)})` : ""}{h.full ? " · 10x!" : ""}{h.free ? " · grátis" : ""}
                 </Text>
               </View>
             ))}
@@ -394,6 +421,10 @@ const styles = StyleSheet.create({
   betValue: { color: colors.onSurface, fontWeight: "900", fontSize: 18, minWidth: 36, textAlign: "center", fontVariant: ["tabular-nums"] },
   spinWrap: { width: 104, height: 104, alignItems: "center", justifyContent: "center" },
   spin: { width: 88, height: 88, borderRadius: 44, alignItems: "center", justifyContent: "center", borderWidth: 4, borderColor: colors.slotGoldLight },
+  freeWrap: { alignSelf: "center", width: "100%", maxWidth: 420 },
+  freeBtn: { flexDirection: "row", alignItems: "center", gap: spacing.md, minHeight: 56, borderRadius: radius.pill, paddingHorizontal: spacing.xl, borderWidth: 2, borderColor: colors.gold },
+  freeTitle: { color: colors.onSurface, fontWeight: "900", fontSize: 16, letterSpacing: 1 },
+  freeSub: { color: colors.onSurfaceSecondary, fontSize: 11, fontWeight: "700" },
   card: { alignSelf: "center", backgroundColor: colors.glass, borderRadius: radius.lg, padding: spacing.md, gap: 6, maxWidth: 420, width: "100%" },
   infoCard: { borderWidth: 2, borderColor: colors.gold, gap: spacing.sm },
   infoTitle: { color: colors.gold, fontWeight: "900", fontSize: 18, textAlign: "center" },

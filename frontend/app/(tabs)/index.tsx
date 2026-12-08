@@ -30,6 +30,8 @@ export default function Lobby() {
   const [joining, setJoining] = useState(false);
   const rooms = useQuery({ queryKey: ["my-rooms"], queryFn: () => api<any[]>("/rooms/mine"), refetchInterval: 5000 });
   const invites = useQuery({ queryKey: ["invites"], queryFn: () => api<any[]>("/invites"), refetchInterval: 5000 });
+  const slotCfg = useQuery({ queryKey: ["slot-config", "tiger"], queryFn: () => api<any>("/slot/config?game_id=tiger") });
+  const freeSpin = !!slotCfg.data?.enabled && !!slotCfg.data?.free_spin;
   const openRooms = useQuery({ queryKey: ["open-rooms"], queryFn: () => api<any[]>("/rooms/open"), refetchInterval: 5000 });
   const [quick, setQuick] = useState<string | null>(null);
   const [sfx, setSfx] = useState(soundSettings.get().sfxOn);
@@ -256,6 +258,7 @@ export default function Lobby() {
             <Pressable key={id} testID={id === "tiger" ? "game-card-slot" : `game-card-slot-${id}`} onPress={() => { tap(); router.push(id === "tiger" ? "/slot" : `/slot?game=${id}`); }}
               style={({ pressed }) => [{ flex: 1 }, pressed && { transform: [{ scale: 0.97 }] }]}>
               <LinearGradient colors={[a, b]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.slotCard}>
+                {freeSpin ? <View style={styles.freeBadge} testID={`slot-free-badge-${id}`}><Text style={styles.freeBadgeText}>GIRO GRÁTIS</Text></View> : null}
                 <Text style={styles.slotEmoji}>{emo}</Text>
                 <Text style={styles.slotTitle} numberOfLines={2}>{name}</Text>
                 <Text style={styles.gameSub}>{sub}</Text>
@@ -347,6 +350,8 @@ const styles = StyleSheet.create({
   section: { color: colors.gold, fontSize: 12, fontWeight: "800", letterSpacing: 1.2, textTransform: "uppercase", marginTop: spacing.sm },
   games: { flexDirection: "row", gap: spacing.md },
   slotRow: { flexDirection: "row", gap: spacing.md },
+  freeBadge: { position: "absolute", top: 8, right: 8, backgroundColor: colors.arcadeGreen, borderRadius: radius.pill, paddingHorizontal: 8, paddingVertical: 2, borderWidth: 1, borderColor: colors.gold, zIndex: 2 },
+  freeBadgeText: { color: colors.onSurface, fontSize: 9, fontWeight: "900", letterSpacing: 0.5 },
   slotCard: { alignItems: "center", gap: 4, borderRadius: radius.lg, padding: spacing.md, borderWidth: 2, borderColor: colors.gold },
   slotEmoji: { fontSize: 44 },
   slotTitle: { color: colors.gold, fontWeight: "900", fontSize: 14, textAlign: "center" },

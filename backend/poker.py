@@ -120,7 +120,8 @@ def start_hand(room):
         sb_seat, bb_seat = order[0], order[1]
     g.update({"dealer": dealer, "deck": deck, "board": [], "players": players, "street": "preflop",
               "current_bet": 0, "min_raise": g["bb"], "phase": "playing", "results": None, "rake": 0,
-              "hand_no": g.get("hand_no", 0) + 1, "sb_seat": sb_seat, "bb_seat": bb_seat, "last_action": None})
+              "hand_no": g.get("hand_no", 0) + 1, "sb_seat": sb_seat, "bb_seat": bb_seat, "last_action": None,
+              "runout": False, "runout_at": None})
     _put(room, sb_seat, min(g["sb"], seats[sb_seat]["stack"]))
     _put(room, bb_seat, min(g["bb"], seats[bb_seat]["stack"]))
     g["current_bet"] = g["bb"]
@@ -260,6 +261,11 @@ def _advance(room):
         if len(_can_act(g)) >= 2:
             _next_turn(room, g["dealer"])
             return
+        # all-in: nobody can bet any more -> hole cards go face up and the board is dealt one street at a time
+        g["runout"] = True
+        g["turn"] = None
+        g["runout_at"] = time.time() + (RUNOUT_RIVER_DELAY if g["street"] == "turn" else RUNOUT_DELAY)
+        return
 
 
 def _return_uncalled(room):
@@ -326,14 +332,22 @@ def _take_rake(room, pot):
 
 
 def _finish(g):
+    g["runout"] = False
     g["phase"] = "hand_over"
     g["turn"] = None
     g["ended_at"] = time.time()
 
 
+RUNOUT_DELAY = 2.0  # seconds between flop -> turn and river -> showdown on an all-in
+RUNOUT_RIVER_DELAY = 3.0  # a longer breath before the river
+
+
 def tick(room):
     g = room.get("game") or {}
     now = time.time()
+    if g.get("phase") == "playing" and g.get("runout") and now >= (g.get("runout_at") or 0):
+        _advance(room)
+        return True
     if g.get("phase") == "hand_over" and now - g.get("ended_at", now) > 5:
         start_hand(room)
         return True
@@ -349,14 +363,15 @@ def view(room, seat):
     g = room.get("game") or {}
     if not g.get("players"):
         return {"phase": g.get("phase", "waiting"), "sb": g.get("sb"), "bb": g.get("bb")}
-    reveal = g.get("street") == "showdown"
+    reveal = g.get("street") == "showdown" or bool(g.get("runout"))
     players = {}
     for s, p in g["players"].items():
         show = int(s) == seat or (reveal and not p["folded"])
         players[s] = {"bet": p["bet"], "total": p["total"], "folded": p["folded"], "allin": p["allin"],
                       "hole": p["hole"] if show else None, "cards": len(p["hole"])}
     out = {k: g.get(k) for k in ("phase", "sb", "bb", "dealer", "board", "street", "current_bet", "min_raise",
-                                 "turn", "results", "hand_no", "deadline", "last_action", "sb_seat", "bb_seat", "rake")}
+                                 "turn", "results", "hand_no", "deadline", "last_action", "sb_seat", "bb_seat", "rake",
+                                 "runout", "runout_at")}
     out["players"] = players
     out["pot"] = pot_total(g)
     mine = g["players"].get(str(seat)) if seat is not None else None
@@ -367,7 +382,7 @@ def view(room, seat):
         out["my_hand_rank"] = rank
     elif mine and not mine["folded"]:
         out["my_hand_rank"] = 1 if len({c[0] for c in mine["hole"]}) < len(mine["hole"]) else 0
-    if mine and not mine["folded"] and g.get("phase") == "playing":
+    if mine and not mine["folded"] and g.get("phase") == "playing" and len(g.get("board") or []) < 5:
         opp = sum(1 for k, p in g["players"].items() if k != str(seat) and not p["folded"])
         key = (room.get("code"), g.get("hand_no"), len(g["board"]), seat, opp)
         out["equity"] = cached_equity(key, mine["hole"], list(g["board"]), opp, omaha)

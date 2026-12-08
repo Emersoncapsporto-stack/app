@@ -510,6 +510,8 @@ def room_lock(code):
 
 # heartbeat: every room poll/action marks the player as connected at that table
 OFFLINE_SECS = 8
+# cash poker: a short app switch (e.g. to WhatsApp) must not stand the player up; while away the seat auto checks/folds
+POKER_STANDUP_SECS = 60
 _seen: dict[tuple, float] = {}
 
 
@@ -517,9 +519,9 @@ def mark_seen(code, uid):
     _seen[(code, uid)] = time.time()
 
 
-def is_offline(code, uid):
+def is_offline(code, uid, secs=OFFLINE_SECS):
     t = _seen.get((code, uid))
-    return t is not None and time.time() - t > OFFLINE_SECS
+    return t is not None and time.time() - t > secs
 
 
 class CreateRoomIn(BaseModel):
@@ -558,7 +560,7 @@ def room_view(room, user_id):
     out["seats"] = [{"user_id": s["user_id"], "name": s["name"], "picture": s.get("picture"),
                      "stack": s.get("stack"), "out": s.get("out", False), "rebuys": s.get("rebuys", 0),
                      "addon_used": s.get("addon_used", False), "pending_add": s.get("pending_add", 0),
-                     "away": s.get("away", False)}
+                     "away": s.get("away", False), "buy_in": s.get("buy_in")}
                     if s else None for s in room["seats"]]
     out["my_seat"] = seat
     out["server_time"] = datetime.now(timezone.utc).timestamp()
@@ -673,7 +675,7 @@ async def tick_room(room):
                 poker.start_hand(await poker_engine_room(room))
                 return True
     g = room["state"] or {}
-    if room.get("tournament") and g.get("phase") == "playing" and g.get("turn") is not None:
+    if g.get("phase") == "playing" and g.get("turn") is not None:
         s = room["seats"][g["turn"]]
         if s and (s.get("away") or is_offline(room["code"], s["user_id"])):
             s["away"] = True  # Ausente (sit out): auto check/fold instantly, never eliminated for being offline
@@ -684,12 +686,12 @@ async def tick_room(room):
 
 
 async def poker_disconnects():
-    """Cash poker: a player offline for OFFLINE_SECS folds, stands up and gets the stack back in the wallet."""
+    """Cash poker: a player offline for POKER_STANDUP_SECS stands up and gets the stack back in the wallet."""
     rooms = db.rooms.find({"game": "poker", "status": {"$in": ["playing", "waiting"]}, "tournament": {"$exists": False}},
                           {"_id": 0, "code": 1, "seats": 1})
     async for r in rooms:
         for s in r["seats"]:
-            if s and is_offline(r["code"], s["user_id"]):
+            if s and is_offline(r["code"], s["user_id"], POKER_STANDUP_SECS):
                 u = await db.users.find_one({"user_id": s["user_id"]}, {"_id": 0})
                 if not u:
                     continue
@@ -771,6 +773,7 @@ async def _join(code, user, buy_in):
             if not await room_debit(room, user["user_id"], amt, "poker_buyin"):
                 raise HTTPException(400, "Saldo insuficiente para o buy-in")
             seat["stack"] = amt
+            seat["buy_in"] = amt
         room["seats"][free[0]] = seat
         if room["game"] == "poker" and room["status"] == "playing" and room["state"].get("phase") == "waiting":
             poker.start_hand(await poker_engine_room(room))
@@ -895,6 +898,7 @@ async def room_action(code: str, body: ActionIn, user=Depends(get_user)):
         seat = seat_of(room, user["user_id"])
         if seat is None or room["status"] != "playing":
             raise HTTPException(400, "Você não está jogando nesta mesa")
+        mark_seen(code, user["user_id"])
         if room.get("paused"):
             raise HTTPException(423, "Mesa pausada pela administração")
         gov.check_player(user)
@@ -1020,6 +1024,7 @@ async def cash_topup(code: str, body: TopUpIn, user=Depends(get_user)):
         seat = seat_of(room, user["user_id"])
         if room["game"] != "poker" or room.get("tournament") or seat is None or room["status"] == "finished":
             raise HTTPException(400, "Recompra disponível só em mesas de poker cash")
+        mark_seen(code, user["user_id"])
         gov.feature("rebuys")
         gov.check_player(user)
         st = room.get("state") or {}
@@ -1028,7 +1033,10 @@ async def cash_topup(code: str, body: TopUpIn, user=Depends(get_user)):
             raise HTTPException(400, "Termine a mão atual antes de recomprar")
         s = room["seats"][seat]
         lo, hi = buyin_range(room)
-        amt = unit_amount(room, body.amount) or max(lo - s["stack"], 0) or lo
+        # default: refill the stack back to the player's own buy-in (at least the table minimum)
+        amt = unit_amount(room, body.amount) or min(max(max(s.get("buy_in") or lo, lo) - s["stack"], 0), hi - s["stack"])
+        if amt <= 0 and not body.amount:
+            raise HTTPException(400, "Sua pilha já está completa")
         if amt <= 0 or s["stack"] + amt > hi:
             raise HTTPException(400, f"Sua pilha pode ter no máximo {money_txt(room, hi)} fichas")
         if not await room_debit(room, user["user_id"], amt, "poker_buyin"):

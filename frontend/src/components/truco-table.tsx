@@ -417,8 +417,7 @@ function MatchEnd({ room, myTeam, onRematch }: { room: any; myTeam: number; onRe
             <>
             {won ? (
               <View style={styles.fees} testID="truco-game-over-fees">
-                <Text style={styles.feeLine}>Prêmio bruto: {fmt(Math.floor(pot / (n / 2)))}</Text>
-                <Text style={styles.feeLine}>Taxa da plataforma: {room.rake_percent ?? 0}% (−{fmt(Math.floor(Math.floor((pot * (room.rake_percent ?? 0)) / 100) / (n / 2)))})</Text>
+                <Text style={styles.feeLine}>Prêmio: {fmt(prize)} fichas</Text>
               </View>
             ) : null}
             <View style={styles.netRow} testID="truco-game-over-chips">

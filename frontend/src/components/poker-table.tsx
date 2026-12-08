@@ -12,7 +12,7 @@ import { DealerBanner, useBanter } from "@/src/components/poker-fx";
 import { drawHint, HandGuide } from "@/src/components/poker-guide";
 import { RoundSeat, SeatStatus } from "@/src/components/round-seat";
 import { seatBubbles, useCountdown } from "@/src/components/table-bits";
-import { Icon } from "@/src/components/ui";
+import { Icon, tap } from "@/src/components/ui";
 import { fx, soundSettings } from "@/src/sound";
 import { colors, radius, spacing } from "@/src/theme";
 
@@ -109,7 +109,11 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
   const myPl = me !== null ? p(me) : null;
   const canRebuy = ti?.rebuy_open && st.phase !== "playing" && mySeat && !mySeat.out && mySeat.stack + mySeat.pending_add === 0 && mySeat.rebuys < ti.max_rebuys;
   const canAddon = ti?.addon_open && mySeat && !mySeat.out && !mySeat.addon_used;
-  const cashBust = !ti && mySeat && mySeat.stack === 0 && !(st.phase === "playing" && myPl && !myPl.folded);
+  const inLiveHand = st.phase === "playing" && myPl && !myPl.folded;
+  const cashBust = !ti && mySeat && mySeat.stack === 0 && !inLiveHand;
+  // cash rebuy as soon as the stack drops below the player's own buy-in (between hands / after folding)
+  const refillTo = Math.min(room.max_buy_in ?? Infinity, Math.max(mySeat?.buy_in ?? 0, room.min_buy_in ?? 0));
+  const refill = !ti && mySeat && !cashBust && !inLiveHand && room.status !== "finished" && mySeat.stack < refillTo ? refillTo - mySeat.stack : 0;
   const xy = (k: string) => ({ x: pos[k].x * box.w, y: pos[k].y * box.h });
   const center = { x: box.w / 2, y: box.h / 2 };
   const lerp = (a: P, b: P, t: number) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
@@ -188,10 +192,7 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
               <Text style={styles.badgeText} numberOfLines={1}>
                 {ti.final_table ? "Mesa final" : ti.tables > 1 ? `Mesa ${ti.table_no}/${ti.tables}` : ti.name} · Nível {ti.level}{ti.remaining ? ` · ${ti.remaining} rest.` : ""}
               </Text></View>
-          ) : (
-            <View style={styles.badge} testID="poker-rake-badge"><Icon name="percent" size={14} color={colors.gold} />
-              <Text style={styles.badgeText}>Taxa {room.rake_percent ?? 0}%</Text></View>
-          )}
+          ) : null}
           <Text style={styles.street} testID="poker-street">{room.status === "finished" ? "Encerrado" : STREET[st.street] ?? "Aguardando"}</Text>
         </View>
         <View style={{ alignItems: "flex-end", gap: 4 }}>
@@ -223,10 +224,17 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
                     <Text style={styles.potText}>Pote: {f(st.pot ?? 0)}</Text>
                   </Animated.View>
                 ) : null}
+                {st.runout && st.phase === "playing" ? (
+                  <Animated.View key={`ro-${st.board?.length}`} entering={ZoomIn.springify().damping(10)} style={styles.runoutBanner} testID="poker-runout-banner">
+                    <Icon name="fire" size={16} color={colors.gold} />
+                    <Text style={styles.runoutText}>{(st.board?.length ?? 0) >= 5 ? "E O RIVER É..." : (st.board?.length ?? 0) >= 4 ? "VEM O RIVER!" : "ALL-IN! VEM O TURN"}</Text>
+                  </Animated.View>
+                ) : null}
                 <View style={styles.board} testID="poker-board">
                   {[0, 1, 2, 3, 4].map((i) =>
                     st.board?.[i] ? (
-                      <Animated.View key={`${st.hand_no}-${i}`} entering={FlipInEasyY.duration(450).delay(i < 3 ? i * 140 : 0)}>
+                      <Animated.View key={`${st.hand_no}-${i}`} entering={FlipInEasyY.duration(st.runout && i >= 3 ? 900 : 450).delay(i < 3 ? i * (st.runout ? 260 : 140) : 0)}
+                        style={st.runout && i === st.board.length - 1 ? styles.revealGlow : undefined}>
                         <PlayingCard card={st.board[i]} size="board" />
                       </Animated.View>
                     ) : <View key={i} style={styles.emptyCard} />,
@@ -299,7 +307,6 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
             {st.results.filter((r: any) => r.amount > 0).map((r: any) => (
               <Text key={r.seat} style={styles.resultText} numberOfLines={1}>{r.seat === me ? "Você" : room.seats[r.seat]?.name ?? "Jogador"} +{f(r.amount)} · {r.hand}</Text>
             ))}
-            {st.rake ? <Text style={styles.small} testID="poker-rake">Taxa da casa ({room.rake_percent}%): {f(st.rake)}</Text> : null}
             <Text style={styles.small}>Próxima mão em instantes...</Text>
           </View>
         ) : null}
@@ -321,6 +328,12 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
             <Text style={styles.resultText}>Suas fichas acabaram</Text>
             <ArcadeButton testID="poker-topup-button" label="RECOMPRAR" sub={`${f(room.min_buy_in ?? room.stake * 20)} fichas da carteira`} tone="green" disabled={busy} onPress={onTopup} style={{ flex: 0 }} />
           </View>
+        ) : null}
+        {refill > 0 && !myTurn ? (
+          <Pressable testID="poker-refill-button" disabled={busy} onPress={() => { tap(); onTopup(); }} style={({ pressed }) => [styles.refill, pressed && { transform: [{ scale: 0.95 }] }, busy && { opacity: 0.5 }]}>
+            <Icon name="plus-circle" size={18} color={colors.onSuccess} />
+            <Text style={styles.refillText}>Recomprar +{f(refill)}</Text>
+          </Pressable>
         ) : null}
         {st.phase === "waiting" && !cashBust ? <Text style={styles.small} testID="poker-waiting">Aguardando pelo menos 2 jogadores com fichas...</Text> : null}
         {myTurn && info ? (
@@ -416,6 +429,13 @@ const styles = StyleSheet.create({
   bigWin: { color: colors.gold, fontSize: 22, fontWeight: "900", letterSpacing: 2 },
   resultText: { color: colors.onSurface, fontWeight: "800", fontSize: 13, textAlign: "center" },
   small: { color: colors.onSurfaceTertiary, fontSize: 11, textAlign: "center" },
+  revealGlow: { borderRadius: 6, shadowColor: colors.gold, shadowOpacity: 0.9, shadowRadius: 12, shadowOffset: { width: 0, height: 0 }, elevation: 8 },
+  runoutBanner: { position: "absolute", top: -34, alignSelf: "center", flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: colors.arcadeRed,
+    borderRadius: radius.pill, paddingHorizontal: spacing.md, paddingVertical: 4, borderWidth: 2, borderColor: colors.gold },
+  runoutText: { color: colors.onSurface, fontWeight: "900", fontSize: 13, letterSpacing: 1 },
+  refill: { flexDirection: "row", alignItems: "center", alignSelf: "center", gap: 6, minHeight: 44, paddingHorizontal: spacing.lg, borderRadius: radius.pill,
+    backgroundColor: colors.success, borderWidth: 2, borderColor: colors.slotGoldLight },
+  refillText: { color: colors.onSuccess, fontWeight: "900", fontSize: 14 },
   chatFab: { position: "absolute", left: 4, top: -56, zIndex: 25, width: 48, height: 48, borderRadius: 24, backgroundColor: colors.hudNavy,
     borderWidth: 2, borderColor: colors.gold, alignItems: "center", justifyContent: "center" },
   timerWrap: { gap: 4, alignSelf: "stretch" },

@@ -169,6 +169,24 @@ def sp_day():
 class SpinIn(BaseModel):
     bet: int = Field(ge=1, le=1_000_000)
     game: str = "tiger"
+    free: bool = False  # the daily free spin (one per player per day, any slot)
+
+FREE_BET = 1
+
+
+async def free_available(uid):
+    d = await CTX["db"].slot_daily.find_one({"user_id": uid, "day": sp_day()}, {"_id": 0, "free_used": 1})
+    return not (d or {}).get("free_used")
+
+
+async def claim_free(uid):
+    """Atomically consume today's free spin; False when already used."""
+    try:
+        r = await CTX["db"].slot_daily.update_one({"user_id": uid, "day": sp_day(), "free_used": {"$ne": True}},
+                                                  {"$set": {"free_used": True}, "$setOnInsert": {"won": 0}}, upsert=True)
+        return bool(r.modified_count or r.upserted_id)
+    except Exception:  # row exists with free_used=True -> the upsert collides on the unique index
+        return False
 
 
 async def daily(uid):
@@ -185,6 +203,7 @@ async def slot_config(game_id: str = "tiger", user=Depends(gov._user)):
     return {"enabled": gov.SETTINGS["features"].get("slot", True), "bets": [b for b in BETS if c["min_bet"] <= b <= c["max_bet"]],
             "min_bet": c["min_bet"], "max_bet": c["max_bet"], "max_win": c["max_win"], "daily_win_cap": cap,
             "won_today": won, "daily_left": None if not cap else max(0, cap - won), "full_mult": FULL_MULT,
+            "free_spin": await free_available(user["user_id"]), "free_bet": FREE_BET,
             "game": game_id, "name": g["name"], "feature": g["feature"], "wild": g["wild"],
             "symbols": [{"id": s, "name": g["symbols"][s][0], "pay": g["symbols"][s][2]} for s in g["ids"]], "lines": LINES,
             "balance": user.get("balance", 0) + (user.get("cents") or 0) / 100}
@@ -196,52 +215,62 @@ async def slot_spin(body: SpinIn, request: Request, user=Depends(gov._user)):
     CTX["need_cpf"](user)
     g = game(body.game)
     c = cfg()
-    if not c["min_bet"] <= body.bet <= c["max_bet"]:
-        raise HTTPException(400, f"Aposta entre {c['min_bet']} e {c['max_bet']} fichas")
     uid = user["user_id"]
+    if body.free:
+        body.bet = FREE_BET
+    elif not c["min_bet"] <= body.bet <= c["max_bet"]:
+        raise HTTPException(400, f"Aposta entre {c['min_bet']} e {c['max_bet']} fichas")
     if c["daily_win_cap"] and await daily(uid) >= c["daily_win_cap"]:
         raise HTTPException(400, "Limite diário de ganhos no Slot atingido por hoje. Volte amanhã!")
-    if not await CTX["debit"](uid, body.bet, "slot_bet", note=g["name"]):
+    if body.free:
+        if not await claim_free(uid):
+            raise HTTPException(400, "Seu giro grátis de hoje já foi usado. Volte amanhã!")
+    elif not await CTX["debit"](uid, body.bet, "slot_bet", note=g["name"]):
         raise HTTPException(400, "Saldo insuficiente")
-    grid, wins, mult, full, feature = spin_outcome(c, g, body.game)
-    raw = int(body.bet * mult)
-    paid = min(raw, c["max_win"]) if c["max_win"] else raw
-    cap = c["daily_win_cap"]
-    capped_daily = False
-    if cap and paid:
-        db = CTX["db"]
-        # atomically reserve the allowance so parallel spins can't pass the daily ceiling
-        try:
-            doc = await db.slot_daily.find_one_and_update({"user_id": uid, "day": sp_day()}, {"$setOnInsert": {"won": 0}},
-                                                          upsert=True, return_document=True)
-        except Exception:  # concurrent first insert hit the unique index: the row now exists
-            doc = await db.slot_daily.find_one({"user_id": uid, "day": sp_day()})
-        left = max(0, cap - doc["won"])
-        if paid > left:
-            paid, capped_daily = left, True
+    try:
+        grid, wins, mult, full, feature = spin_outcome(c, g, body.game)
+        raw = int(body.bet * mult)
+        paid = min(raw, c["max_win"]) if c["max_win"] else raw
+        cap = c["daily_win_cap"]
+        capped_daily = False
+        if cap and paid:
+            db = CTX["db"]
+            # atomically reserve the allowance so parallel spins can't pass the daily ceiling
+            try:
+                doc = await db.slot_daily.find_one_and_update({"user_id": uid, "day": sp_day()}, {"$setOnInsert": {"won": 0}},
+                                                              upsert=True, return_document=True)
+            except Exception:  # concurrent first insert hit the unique index: the row now exists
+                doc = await db.slot_daily.find_one({"user_id": uid, "day": sp_day()})
+            left = max(0, cap - doc["won"])
+            if paid > left:
+                paid, capped_daily = left, True
+            if paid:
+                r = await db.slot_daily.update_one({"user_id": uid, "day": sp_day(), "won": {"$lte": cap - paid}}, {"$inc": {"won": paid}})
+                if not r.modified_count:
+                    paid, capped_daily = 0, True
+        elif paid:
+            await CTX["db"].slot_daily.update_one({"user_id": uid, "day": sp_day()}, {"$inc": {"won": paid}}, upsert=True)
         if paid:
-            r = await db.slot_daily.update_one({"user_id": uid, "day": sp_day(), "won": {"$lte": cap - paid}}, {"$inc": {"won": paid}})
-            if not r.modified_count:
-                paid, capped_daily = 0, True
-    elif paid:
-        await CTX["db"].slot_daily.update_one({"user_id": uid, "day": sp_day()}, {"$inc": {"won": paid}}, upsert=True)
-    if paid:
-        await CTX["credit"](uid, paid, "slot_win", note=g["name"])
-    rec = {"user_id": uid, "game": body.game, "player_number": user.get("player_number"), "bet": body.bet, "mult": mult, "raw_win": raw,
-           "paid": paid, "capped": raw != paid, "capped_daily": capped_daily, "full": full, "feature": bool(feature),
-           "grid": grid, "at": datetime.now(timezone.utc), "agent_id": user.get("agent_id")}
-    await CTX["db"].slot_spins.insert_one(rec)
-    if raw != paid and (paid or not capped_daily):
-        await gov.audit(user, "slot.win_capped", uid, {"bruto": raw, "pago": paid, "limite_diario": capped_daily,
-                                                     "teto_por_giro": c["max_win"]})
-    elif full:
-        await gov.audit(user, "slot.mega_win", uid, {"jogo": g["name"], "aposta": body.bet, "pago": paid})
-    u = await CTX["db"].users.find_one({"user_id": uid}, {"_id": 0, "balance": 1, "cents": 1})
-    won = await daily(uid)
-    return {"grid": grid, "wins": [{"line": w[0], "symbol": w[1], "mult": w[2]} for w in wins], "mult": mult,
-            "full": full, "feature": feature, "raw_win": raw, "win": paid, "capped": raw != paid,
-            "capped_daily": capped_daily, "balance": u["balance"] + (u.get("cents") or 0) / 100, "won_today": won,
-            "daily_left": None if not cap else max(0, cap - won)}
+            await CTX["credit"](uid, paid, "slot_win", note=g["name"] + (" · giro grátis" if body.free else ""))
+        rec = {"user_id": uid, "game": body.game, "free": body.free, "player_number": user.get("player_number"), "bet": body.bet, "mult": mult, "raw_win": raw,
+               "paid": paid, "capped": raw != paid, "capped_daily": capped_daily, "full": full, "feature": bool(feature),
+               "grid": grid, "at": datetime.now(timezone.utc), "agent_id": user.get("agent_id")}
+        await CTX["db"].slot_spins.insert_one(rec)
+        if raw != paid and (paid or not capped_daily):
+            await gov.audit(user, "slot.win_capped", uid, {"bruto": raw, "pago": paid, "limite_diario": capped_daily,
+                                                         "teto_por_giro": c["max_win"]})
+        elif full:
+            await gov.audit(user, "slot.mega_win", uid, {"jogo": g["name"], "aposta": body.bet, "pago": paid})
+        u = await CTX["db"].users.find_one({"user_id": uid}, {"_id": 0, "balance": 1, "cents": 1})
+        won = await daily(uid)
+        return {"grid": grid, "wins": [{"line": w[0], "symbol": w[1], "mult": w[2]} for w in wins], "mult": mult,
+                "full": full, "feature": feature, "raw_win": raw, "win": paid, "capped": raw != paid,
+                "capped_daily": capped_daily, "balance": u["balance"] + (u.get("cents") or 0) / 100, "won_today": won,
+                "daily_left": None if not cap else max(0, cap - won), "free": body.free, "free_spin": await free_available(uid)}
+    except Exception:
+        if body.free:  # give the daily free spin back when the spin itself failed
+            await CTX["db"].slot_daily.update_one({"user_id": uid, "day": sp_day()}, {"$set": {"free_used": False}})
+        raise
 
 
 @router.get("/slot/history")
@@ -254,7 +283,7 @@ async def slot_history(user=Depends(gov._user)):
 async def slot_stats(user=Depends(gov.need("monitor"))):
     async def agg(match):
         r = await CTX["db"].slot_spins.aggregate([{"$match": match}, {"$group": {
-            "_id": None, "spins": {"$sum": 1}, "bets": {"$sum": "$bet"}, "paid": {"$sum": "$paid"},
+            "_id": None, "spins": {"$sum": 1}, "bets": {"$sum": {"$cond": [{"$eq": ["$free", True]}, 0, "$bet"]}}, "paid": {"$sum": "$paid"},
             "capped": {"$sum": {"$subtract": ["$raw_win", "$paid"]}}}}]).to_list(1)
         d = r[0] if r else {"spins": 0, "bets": 0, "paid": 0, "capped": 0}
         d.pop("_id", None)

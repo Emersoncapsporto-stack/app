@@ -37,10 +37,13 @@ export function PokerControls({ st, info, busy, act, variant, myBet, cents, hole
   const add = to - myBet;
   const potPct = pot ? Math.round((add / pot) * 100) : 0;
   const word = info.to_call > 0 || cur > 0 ? "Raise" : "Bet";
-  const confirm = () => {
+  const send = (amount: number) => {
     setOpen(false);
-    act(allIn && variant !== "omaha" ? "allin" : "raise", { amount: to });
+    act(amount >= info.max_raise_to && variant !== "omaha" ? "allin" : "raise", { amount });
   };
+  const confirm = () => send(to);
+  // presets bet straight away: one tap, no extra confirm
+  const quick = (amount: number) => { setTo(amount); send(amount); };
 
   return (
     <View style={styles.wrap}>
@@ -49,7 +52,7 @@ export function PokerControls({ st, info, busy, act, variant, myBet, cents, hole
           <View style={styles.presets}>
             <Pressable testID="raise-minus" style={styles.step} onPress={() => setTo(clamp(to - bb))}><Text style={styles.stepText}>−</Text></Pressable>
             {presets.map(([l, v]) => (
-              <Pressable key={l} testID={`raise-preset-${l.replace(/[^a-z0-9]/gi, "")}`} onPress={() => { tap(); setTo(clamp(v)); }}
+              <Pressable key={l} testID={`raise-preset-${l.replace(/[^a-z0-9]/gi, "")}`} disabled={busy} onPress={() => { tap(); quick(clamp(v)); }}
                 style={({ pressed }) => [styles.preset, clamp(v) === to && styles.presetOn, pressed && { opacity: 0.7 }]}>
                 <Text style={styles.presetText}>{l}</Text>
               </Pressable>
@@ -75,7 +78,7 @@ export function PokerControls({ st, info, busy, act, variant, myBet, cents, hole
           <ArcadeButton testID="poker-check-button" label="Check" sub="mesa" tone="blue" disabled={busy} onPress={() => act("check")} />
         )}
         {canRaise ? (
-          <ArcadeButton testID="poker-raise-button" label={allIn ? "All-in" : word} sub={open ? `${f(to)} ✓` : f(to)}
+          <ArcadeButton testID="poker-raise-button" label={allIn ? "All-in" : word} sub={f(to)}
             tone={allIn ? "red" : "purple"} disabled={busy} onPress={confirm} />
         ) : null}
         {canRaise ? (
