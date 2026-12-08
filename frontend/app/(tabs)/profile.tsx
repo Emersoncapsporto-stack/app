@@ -44,6 +44,7 @@ export default function Profile() {
         <Text style={styles.infoLabel}>Saldo</Text>
         <Text style={styles.infoValue}>{fmt(user.balance)} fichas</Text>
       </View>
+      <Button testID="profile-edit" label="Editar nome e foto" icon="account-edit" variant="secondary" onPress={() => router.push("/edit-profile")} />
       <Button testID="profile-share-app" label="Compartilhar o app" icon="share-variant" variant="secondary" onPress={() => shareApp()} />
       <Button testID="profile-whatsapp-promoter" label={`WhatsApp do promotor ${PROMOTER_PHONE_LABEL}`} icon="whatsapp" variant="ghost"
         onPress={() => openPromoterWhatsApp(user.name)} />

@@ -23,7 +23,7 @@ export function SeatTag({ seat, active, sub, badge, testID }: {
 }) {
   return (
     <View style={[styles.tag, active && styles.tagActive]} testID={testID}>
-      <Avatar name={seat?.name ?? "?"} picture={seat?.picture} size={28} />
+      <View style={styles.ring}><Avatar name={seat?.name ?? "?"} picture={seat?.picture} size={30} /></View>
       <View style={{ flexShrink: 1 }}>
         <Text style={styles.name} numberOfLines={1}>{seat?.name ?? "Vazio"}</Text>
         {sub ? <Text style={styles.sub} numberOfLines={1}>{sub}</Text> : null}
@@ -34,8 +34,9 @@ export function SeatTag({ seat, active, sub, badge, testID }: {
 }
 
 const styles = StyleSheet.create({
+  ring: { borderWidth: 2, borderColor: colors.gold, borderRadius: 20, padding: 1 },
   tag: {
-    flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: colors.surfaceSecondary,
+    flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "rgba(10,4,25,0.85)",
     paddingVertical: 4, paddingLeft: 4, paddingRight: spacing.sm, borderRadius: radius.pill,
     borderWidth: 2, borderColor: "transparent", maxWidth: 140,
   },

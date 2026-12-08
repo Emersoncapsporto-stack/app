@@ -29,6 +29,9 @@ export function setUnauthorizedHandler(fn: () => void) {
   onUnauthorized = fn;
 }
 
+export const API_ORIGIN = ORIGIN;
+export const authHeader = (): Record<string, string> => (token ? { Authorization: `Bearer ${token}` } : {});
+
 export class ApiError extends Error {
   status: number;
   constructor(status: number, message: string) {
@@ -66,6 +69,8 @@ export type User = {
   picture: string | null;
   balance: number;
   role: "player" | "promoter";
+  friend_code?: string;
+  referred_by?: boolean;
 };
 
 export const fmt = (n: number | null | undefined) => (n ?? 0).toLocaleString("pt-BR");

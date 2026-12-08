@@ -13,7 +13,9 @@ from typing import Literal, Optional
 
 import httpx
 from dotenv import load_dotenv
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, FastAPI, File, HTTPException, Query, Request, Response, UploadFile
+from starlette.concurrency import run_in_threadpool
+import requests
 from fastapi.responses import HTMLResponse
 import html as html_lib
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -84,7 +86,8 @@ class SessionIn(BaseModel):
 
 def public_user(u):
     return {"user_id": u["user_id"], "email": u["email"], "name": u.get("name"), "picture": u.get("picture"),
-            "balance": u.get("balance", 0), "role": u.get("role", "player")}
+            "balance": u.get("balance", 0), "role": u.get("role", "player"),
+            "friend_code": u["user_id"].split("_")[-1][-6:].upper(), "referred_by": bool(u.get("referred_by"))}
 
 
 async def get_user(request: Request):
@@ -123,14 +126,17 @@ async def auth_session(body: SessionIn):
     email = data["email"].lower()
     existing = await db.users.find_one({"email": email}, {"_id": 0})
     role = "promoter" if email in PROMOTER_EMAILS else "player"
+    default_name = PROMOTER_NAME if role == "promoter" else data.get("name")
     if existing:
-        await db.users.update_one({"email": email}, {"$set": {"name": data.get("name"), "picture": data.get("picture"),
-                                                               "role": role}})
+        upd = {"role": role}
+        if not existing.get("custom_profile"):  # never overwrite a name/photo the player chose
+            upd.update({"name": default_name, "picture": data.get("picture")})
+        await db.users.update_one({"email": email}, {"$set": upd})
         user_id = existing["user_id"]
     else:
         user_id = f"user_{uuid.uuid4().hex[:12]}"
         await db.users.insert_one({
-            "user_id": user_id, "email": email, "name": data.get("name"), "picture": data.get("picture"),
+            "user_id": user_id, "email": email, "name": default_name, "picture": data.get("picture"),
             "balance": 0, "role": role, "created_at": now_utc()})
     token = data["session_token"]
     await db.user_sessions.update_one(
@@ -214,6 +220,13 @@ async def promoter_adjust(body: AdjustIn, promoter=Depends(get_promoter)):
     by = promoter["name"] or promoter["email"]
     if body.type == "credit":
         await credit(body.user_id, body.amount, "promoter_credit", note=body.note, by=by)
+        # referral: the inviter earns 1 chip once their friend has signed up and made a first deposit
+        if target.get("referred_by"):
+            r = await db.users.update_one({"user_id": body.user_id, "referral_paid": {"$ne": True}},
+                                          {"$set": {"referral_paid": True}})
+            if r.modified_count:
+                await credit(target["referred_by"], REFERRAL_BONUS, "referral_bonus",
+                             note=f"Indicação de {target.get('name') or 'amigo'}")
     elif not await debit(body.user_id, body.amount, "promoter_debit", note=body.note, by=by):
         raise HTTPException(400, "Saldo insuficiente do jogador")
     u = await db.users.find_one({"user_id": body.user_id}, {"_id": 0})
@@ -247,6 +260,7 @@ class CreateRoomIn(BaseModel):
     stake: int = Field(ge=1, le=1_000_000)  # truco: aposta por jogador; poker: big blind
     players: int = Field(4, ge=2, le=6)
     buy_in: Optional[int] = None
+    public: bool = False  # open table: listed in "Mesas livres", anyone can sit
 
 
 class JoinIn(BaseModel):
@@ -384,7 +398,7 @@ async def create_room(body: CreateRoomIn, user=Depends(get_user)):
     code = new_code()
     room = {"code": code, "game": body.game, "variant": body.variant, "host_id": user["user_id"],
             "stake": body.stake, "status": "waiting", "max_players": n, "seats": [None] * n, "state": None,
-            "version": 0, "created_at": now_utc()}
+            "version": 0, "created_at": now_utc(), "public": body.public}
     if body.game == "poker":
         room["state"] = {"phase": "waiting", "sb": max(1, body.stake // 2), "bb": body.stake}
     await db.rooms.insert_one(room)
@@ -433,6 +447,18 @@ async def _join(code, user, buy_in):
                     await _start_locked(room)
         await save_room(room)
         return room
+
+
+@api.get("/rooms/open")
+async def open_rooms(user=Depends(get_user)):
+    """Open (public) tables with a free seat — the 'Mesas livres' list."""
+    rooms = await db.rooms.find({"public": True, "seats": None, "status": {"$in": ["waiting", "playing"]},
+                                 "tournament": {"$exists": False}}, {"_id": 0}).sort("created_at", -1).to_list(30)
+    return [{"code": r["code"], "game": r["game"], "variant": r["variant"], "stake": r["stake"], "status": r["status"],
+             "players": sum(1 for s in r["seats"] if s), "max_players": r["max_players"],
+             "host": next((s["name"] for s in r["seats"] if s), None)}
+            for r in rooms if not (r["game"] == "truco" and r["status"] != "waiting")
+            and not any(s and s["user_id"] == user["user_id"] for s in r["seats"])]
 
 
 @api.get("/rooms/mine")
@@ -665,9 +691,9 @@ async def quickmatch(body: QuickIn, user=Depends(get_user)):
 # ---------------------------------------------------------------- daily rewards
 BR_TZ = timezone(timedelta(hours=-3))
 DAILY_TASKS = [
-    {"id": "login", "label": "Bônus diário: entre no app", "goal": 1, "reward": 100},
-    {"id": "play3", "label": "Jogue 3 partidas de truco ou mesas de poker", "goal": 3, "reward": 150},
-    {"id": "win1", "label": "Vença 1 partida de truco ou prêmio de torneio", "goal": 1, "reward": 200},
+    {"id": "login", "label": "Bônus diário: entre no app", "goal": 1, "reward": 1},
+    {"id": "play3", "label": "Jogue 3 partidas de truco ou mesas de poker", "goal": 3, "reward": 1},
+    {"id": "win1", "label": "Vença 1 partida de truco ou prêmio de torneio", "goal": 1, "reward": 1},
 ]
 
 
@@ -710,6 +736,131 @@ async def claim_reward(body: ClaimIn, user=Depends(get_user)):
         raise HTTPException(400, "Recompensa já resgatada hoje")
     await credit(user["user_id"], t["reward"], "daily_reward", note=t["label"])
     return {"ok": True, "reward": t["reward"]}
+
+
+# ---------------------------------------------------------------- profile (name / avatar) & referral
+PROMOTER_NAME = "Emerson ADM"
+REFERRAL_BONUS = 1
+STORAGE_BASE = (os.environ.get("INTEGRATION_PROXY_URL") or "").strip() or "https://integrations.emergentagent.com"
+STORAGE_URL = STORAGE_BASE.rstrip("/") + "/objstore/api/v1/storage"
+APP_NAME = "truco-poker"
+_storage_key = None
+
+
+def init_storage():
+    global _storage_key
+    if not _storage_key:
+        resp = requests.post(f"{STORAGE_URL}/init", json={"emergent_key": os.environ["EMERGENT_LLM_KEY"]}, timeout=30)
+        resp.raise_for_status()
+        _storage_key = resp.json()["storage_key"]
+    return _storage_key
+
+
+def put_object(path, data, content_type):
+    resp = requests.put(f"{STORAGE_URL}/objects/{path}", headers={"X-Storage-Key": init_storage(),
+                        "Content-Type": content_type}, data=data, timeout=120)
+    resp.raise_for_status()
+    return resp.json()
+
+
+def get_object(path):
+    resp = requests.get(f"{STORAGE_URL}/objects/{path}", headers={"X-Storage-Key": init_storage()}, timeout=60)
+    resp.raise_for_status()
+    return resp.content, resp.headers.get("Content-Type", "image/jpeg")
+
+
+AVATAR_ICONS = {"cat", "dog", "robot", "ninja", "crown", "cowboy", "alien", "skull", "fox", "panda", "rocket", "star"}
+
+
+class ProfileIn(BaseModel):
+    name: Optional[str] = Field(None, min_length=2, max_length=24)
+    picture: Optional[str] = Field(None, max_length=200)
+
+
+@api.patch("/me")
+async def update_profile(body: ProfileIn, user=Depends(get_user)):
+    upd = {"custom_profile": True}
+    if body.name is not None:
+        name = " ".join(body.name.split())
+        if len(name) < 2 or is_offensive(name):
+            raise HTTPException(400, "Nome inválido ou ofensivo")
+        upd["name"] = name
+    if body.picture is not None:
+        pic = body.picture
+        parts = pic.split(":")
+        ok = (len(parts) == 2 and parts[0] == "icon" and parts[1] in AVATAR_ICONS) or \
+            (pic.startswith("/api/avatar/") and await db.avatars.find_one(
+                {"file_id": pic.rsplit("/", 1)[-1], "owner_id": user["user_id"]}))
+        if not ok:
+            raise HTTPException(400, "Foto inválida")
+        upd["picture"] = pic
+    await db.users.update_one({"user_id": user["user_id"]}, {"$set": upd})
+    return public_user(await db.users.find_one({"user_id": user["user_id"]}, {"_id": 0}))
+
+
+@api.post("/me/avatar")
+async def upload_avatar(file: UploadFile = File(...), user=Depends(get_user)):
+    if file.content_type not in ("image/jpeg", "image/png", "image/webp"):
+        raise HTTPException(400, "Envie uma imagem JPG, PNG ou WEBP")
+    data = await file.read()
+    if len(data) > 3 * 1024 * 1024:
+        raise HTTPException(400, "Imagem muito grande (máx. 3 MB)")
+    file_id = uuid.uuid4().hex
+    ext = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}[file.content_type]
+    path = f"{APP_NAME}/avatars/{user['user_id']}/{file_id}.{ext}"
+    try:
+        res = await run_in_threadpool(put_object, path, data, file.content_type)
+    except requests.HTTPError as e:
+        code = e.response.status_code if e.response is not None else 500
+        raise HTTPException(503, "Sem créditos de armazenamento" if code == 402 else "Falha ao enviar a foto")
+    await db.avatars.insert_one({"file_id": file_id, "owner_id": user["user_id"], "storage_path": res["path"],
+                                 "content_type": file.content_type, "created_at": now_utc()})
+    return {"picture": f"/api/avatar/{file_id}"}
+
+
+@api.get("/avatar/{file_id}")
+async def get_avatar(file_id: str):
+    # profile photos are shown to everyone at the table; ids are unguessable uuids
+    a = await db.avatars.find_one({"file_id": file_id}, {"_id": 0})
+    if not a:
+        raise HTTPException(404, "Foto não encontrada")
+    try:
+        data, ctype = await run_in_threadpool(get_object, a["storage_path"])
+    except requests.RequestException:
+        raise HTTPException(503, "Foto indisponível no momento")
+    return Response(content=data, media_type=a.get("content_type", ctype),
+                    headers={"Cache-Control": "public, max-age=31536000"})
+
+
+class ReferralIn(BaseModel):
+    code: str = Field(min_length=5, max_length=12)
+
+
+@api.post("/referral")
+async def set_referral(body: ReferralIn, user=Depends(get_user)):
+    code = body.code.strip().upper()
+    if user.get("referred_by"):
+        raise HTTPException(400, "Você já informou quem te convidou")
+    if code == friend_code(user["user_id"]):
+        raise HTTPException(400, "Esse é o seu próprio código")
+    inviter = None
+    async for u in db.users.find({"user_id": {"$regex": f"{re.escape(code.lower())}$"}}, {"_id": 0}):
+        if friend_code(u["user_id"]) == code:
+            inviter = u
+    if not inviter:
+        raise HTTPException(404, "Código de convite não encontrado")
+    if inviter.get("referred_by") == user["user_id"]:
+        raise HTTPException(400, "Vocês não podem indicar um ao outro")
+    if await db.transactions.find_one({"user_id": user["user_id"], "kind": "promoter_credit"}):
+        raise HTTPException(400, "O código de convite só vale antes do primeiro depósito")
+    r = await db.users.update_one({"user_id": user["user_id"], "referred_by": {"$exists": False}},
+                                  {"$set": {"referred_by": inviter["user_id"]}})
+    if not r.modified_count:
+        raise HTTPException(400, "Você já informou quem te convidou")
+    for a, b in ((user["user_id"], inviter["user_id"]), (inviter["user_id"], user["user_id"])):  # become friends
+        await db.friends.update_one({"user_id": a, "friend_id": b},
+                                    {"$setOnInsert": {"user_id": a, "friend_id": b, "created_at": now_utc()}}, upsert=True)
+    return {"ok": True, "inviter": inviter.get("name")}
 
 
 # ---------------------------------------------------------------- friends & invites
@@ -1293,6 +1444,10 @@ async def start_index_build():
     await db.users.update_many({"role": "promoter", "email": {"$nin": list(PROMOTER_EMAILS)}},
                                {"$set": {"role": "player"}})
     await db.users.update_many({"email": {"$in": list(PROMOTER_EMAILS)}}, {"$set": {"role": "promoter"}})
+    await db.users.update_many({"email": {"$in": list(PROMOTER_EMAILS)}, "custom_profile": {"$ne": True}},
+                               {"$set": {"name": PROMOTER_NAME}})
+    with suppress(Exception):
+        await run_in_threadpool(init_storage)
 
 
 @app.on_event("shutdown")

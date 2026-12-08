@@ -1,0 +1,32 @@
+{
+  "summary": "Frontend-only test of iteration-12 features on mobile viewport 375x667 via the public preview URL. Every requested flow passed. Edit profile: picked the panda avatar, renamed to 'Tester Um', saved, and the change persisted (auth/me returns picture 'icon:panda'; the lobby shows the panda and the first name 'Tester'). pick-photo-button is visible. Save is disabled for a 1-character name. Mesas livres: open-rooms-empty shows when there are no open tables. The create-room modal has the private/open toggles. An open truco 1x1 table created by token1 (KBNQ9D) showed up for token2 as open-room-KBNQ9D. Token2 tapped it, entered the room and the match started on its own. The truco table shows table-dealer and truco-fold-button ('Correr') for the player whose turn it is, and not for the other player. Referral with token4 and code TEST2 returned 'O código de convite só vale antes do primeiro depósito', which is the correct behaviour. Poker quick-qp with two contexts put both players in the same room (6JJ5XA) at PRÉ-FLOP, with the purple casino background, gold-rim green felt, the dealer image and working action buttons. No interactive element on the poker or edit-profile screens is smaller than 44px. No deprecated Expo packages were found and SafeAreaView is not imported from react-native. All rooms were left at the end.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Avatar preset 'fox'", "issue": "avatar-fox shows a '?' because the glyph 'fox' does not exist in @react-native-vector-icons/material-design-icons 14.0.0. Reference: /app/frontend/src/components/ui.tsx:68 (AVATAR_ICONS.fox = 'fox'). Use a glyph that exists, e.g. 'paw', 'owl', 'penguin' or 'jellyfish'.", "testID": "avatar-fox", "priority": "MEDIUM"},
+      {"component": "Avatar (remote picture)", "issue": "If a picture URL fails to load (e.g. /api/avatar/<id> returns 404, as the old picture for user_test1 did), the Avatar shows an empty dark circle with no fallback. Reference: /app/frontend/src/components/ui.tsx:80-82. Add an onError fallback to the initial letter.", "testID": "", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "edit-profile", "issues": ["Avatar grid is left-aligned with 4 per row and leaves about 40px of empty space on the right at 375px width. Center it or use 5 per row."]},
+      {"screen": "truco/poker table", "issues": ["The dealer image (expo-image) appears about 1s after the table renders and has no placeholder, so the first frame shows empty space above the felt. Consider adding a placeholder or transition."]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/ui_prep_iter12.py"],
+  "action_items": [
+    "Replace the invalid 'fox' MDI glyph in AVATAR_ICONS (src/components/ui.tsx:68) with a glyph that exists.",
+    "Optional: add an onError fallback (initials) to Avatar for remote pictures.",
+    "Optional: center the avatar grid on edit-profile."
+  ],
+  "critical_code_review_comments": [
+    "Lobby shows only the first name (user.name.split(' ')[0]), so 'Tester Um' appears as 'Tester'. This is likely intended but worth confirming."
+  ],
+  "updated_files": ["/app/backend/tests/ui_prep_iter12.py (new helper: balances, rooms and leave-all for test tokens)"],
+  "success_rate": {"backend": "not tested (frontend only)", "frontend": "100% of requested flows (5/5); 2 minor UI bugs"},
+  "seed_data_creation": "Ran seed_test_users.py. user_test1 was renamed to 'Tester Um' with icon:panda as requested. Rooms KBNQ9D (truco open) and 6JJ5XA (poker quick) were created and then left. Before testing, the test tokens 1-3 left their old stale rooms (from earlier runs) to get a clean state.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Use python /app/backend/tests/ui_prep_iter12.py [leave] to inspect or clean the test users' rooms. Contexts with several tokens work through page.context.browser.new_context(). The dealer image needs about 2-4s to load before a screenshot.",
+  "rca_of_issue": "'?' avatar: Icon falls back to '?' for unknown glyph names. 'fox' is not in the MaterialDesignIcons.json glyphmap (checked in node_modules)."
+}

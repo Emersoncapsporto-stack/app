@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { LinearGradient } from "expo-linear-gradient";
 import { useFocusEffect, useRouter } from "expo-router";
-import React, { useCallback, useState } from "react";
-import { Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from "react-native";
+import React, { useCallback, useEffect, useState } from "react";
+import { Platform, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -11,7 +11,8 @@ import { useAuth } from "@/src/auth";
 import { CreateRoomModal } from "@/src/components/create-room-modal";
 import { Avatar, Button, ChipBalance, ErrorText, Icon, tap } from "@/src/components/ui";
 import { usesNativeTabs } from "@/src/navigation";
-import { shareApp } from "@/src/share";
+import { setInviteCode, shareApp } from "@/src/share";
+import { storage } from "@/src/utils/storage";
 import { play, startMusic, stopMusic } from "@/src/sound";
 import { openPromoterWhatsApp } from "@/src/whatsapp";
 import { colors, radius, spacing } from "@/src/theme";
@@ -28,7 +29,23 @@ export default function Lobby() {
   const [joining, setJoining] = useState(false);
   const rooms = useQuery({ queryKey: ["my-rooms"], queryFn: () => api<any[]>("/rooms/mine"), refetchInterval: 5000 });
   const invites = useQuery({ queryKey: ["invites"], queryFn: () => api<any[]>("/invites"), refetchInterval: 5000 });
+  const openRooms = useQuery({ queryKey: ["open-rooms"], queryFn: () => api<any[]>("/rooms/open"), refetchInterval: 5000 });
   const [quick, setQuick] = useState<string | null>(null);
+  useEffect(() => {
+    setInviteCode(user?.friend_code);
+    (async () => {
+      // invite link (?ref=CODE) opened on the web: remember it, then apply once the player is logged in
+      if (Platform.OS === "web") {
+        const ref = new URLSearchParams(window.location.search).get("ref");
+        if (ref) await storage.setItem("ref_code", ref.toUpperCase());
+      }
+      const saved = await storage.getItem("ref_code", "");
+      if (saved && user && !user.referred_by) {
+        await api("/referral", { body: { code: saved } }).catch(() => undefined);
+        await storage.removeItem("ref_code");
+      }
+    })();
+  }, [user?.user_id]); // eslint-disable-line react-hooks/exhaustive-deps
   const [quickErr, setQuickErr] = useState<string | null>(null);
 
   useFocusEffect(
@@ -56,7 +73,7 @@ export default function Lobby() {
     }
   };
   const acceptInvite = async (inv: any) => {
-    await api(`/invites/${inv.invite_id}/dismiss`, { body: {} }).catch(() => undefined);
+    if (inv.invite_id) await api(`/invites/${inv.invite_id}/dismiss`, { body: {} }).catch(() => undefined);
     invites.refetch();
     try {
       const room = await api<any>(`/rooms/${inv.code}`);
@@ -159,6 +176,22 @@ export default function Lobby() {
         </View>
         <ErrorText message={quickErr} testID="quick-error" />
 
+        <Text style={styles.section}>Mesas livres</Text>
+        {openRooms.data?.length ? (
+          openRooms.data.map((r) => (
+            <Pressable key={r.code} testID={`open-room-${r.code}`} style={styles.roomRow} onPress={() => acceptInvite({ code: r.code, invite_id: "" })}>
+              <Icon name={r.game === "truco" ? "cards-playing-club" : "poker-chip"} size={24} color={colors.gold} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.roomTitle}>{r.game === "truco" ? "Truco" : "Poker"} {LABEL[r.variant]} · {r.host ?? ""}</Text>
+                <Text style={styles.roomSub}>{r.players}/{r.max_players} jogadores · {r.game === "truco" ? "aposta" : "BB"} {fmt(r.stake)}</Text>
+              </View>
+              <View style={styles.joinPill}><Text style={styles.joinPillText}>Entrar</Text></View>
+            </Pressable>
+          ))
+        ) : (
+          <Text style={styles.roomSub} testID="open-rooms-empty">Nenhuma mesa livre agora. Use a Partida rápida ou crie uma mesa livre.</Text>
+        )}
+
         <Text style={styles.section}>Escolha o jogo</Text>
         <View style={styles.games}>
           {(["truco", "poker"] as const).map((g) => (
@@ -238,6 +271,8 @@ const styles = StyleSheet.create({
   inviteText: { flex: 1, color: colors.onBrand, fontWeight: "800", fontSize: 14 },
   inviteBtn: { backgroundColor: colors.onBrand, paddingHorizontal: spacing.md, height: 36, borderRadius: radius.pill, justifyContent: "center" },
   inviteBtnText: { color: colors.brand, fontWeight: "900" },
+  joinPill: { backgroundColor: colors.brand, paddingHorizontal: spacing.md, height: 36, borderRadius: radius.pill, justifyContent: "center" },
+  joinPillText: { color: colors.onBrand, fontWeight: "900" },
   shortcuts: { flexDirection: "row", justifyContent: "space-between" },
   shortcut: { alignItems: "center", gap: 6, width: 72 },
   shortcutIcon: { width: 56, height: 56, borderRadius: 18, alignItems: "center", justifyContent: "center" },

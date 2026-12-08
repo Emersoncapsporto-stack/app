@@ -1,3 +1,5 @@
+import { Image } from "expo-image";
+import { LinearGradient } from "expo-linear-gradient";
 import React, { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
@@ -71,6 +73,7 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
 
   return (
     <View style={styles.root}>
+      <LinearGradient colors={[colors.casinoTop, colors.casinoBottom]} style={StyleSheet.absoluteFill} />
       {ti ? (
         <View style={styles.tbar} testID="tournament-bar">
           <Icon name="trophy" size={16} color={colors.brand} />
@@ -79,6 +82,7 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
           </Text>
         </View>
       ) : null}
+      <Image source={DEALER} style={styles.dealer} contentFit="contain" testID="table-dealer" />
       <View style={styles.felt}>
         {others.map((s, i) => (
           <View key={s} style={[styles.opp, POS[slots[i]]]}>
@@ -197,14 +201,17 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
   );
 }
 
+const DEALER = require("../../assets/images/dealer.png");
+
 const styles = StyleSheet.create({
+  dealer: { width: 86, height: 112, alignSelf: "center", marginBottom: -26 },
   root: { flex: 1 },
   foldBtn: { flex: 1.2, height: 56 },
   prefold: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: spacing.sm, height: 48, borderRadius: radius.md, borderWidth: 2, borderColor: colors.error },
   prefoldText: { color: colors.error, fontWeight: "900", fontSize: 15 },
   tbar: { flexDirection: "row", alignItems: "center", gap: spacing.sm, backgroundColor: colors.brandTertiary, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
   tbarText: { color: colors.onBrandTertiary, fontWeight: "800", fontSize: 12, flex: 1 },
-  felt: { flex: 1, backgroundColor: colors.tableFelt, margin: spacing.md, borderRadius: 140, borderWidth: 6, borderColor: colors.tableRim, justifyContent: "center", alignItems: "center" },
+  felt: { flex: 1, backgroundColor: colors.tableFeltBright, margin: spacing.md, marginTop: 0, borderRadius: 140, borderWidth: 8, borderColor: colors.gold, justifyContent: "center", alignItems: "center" },
   opp: { position: "absolute", alignItems: "center", gap: 4 },
   oppCards: { flexDirection: "row", gap: 2, alignItems: "center", minHeight: 20 },
   bet: { color: colors.onBrand, backgroundColor: colors.brand, fontWeight: "900", fontSize: 11, paddingHorizontal: 6, paddingVertical: 2, borderRadius: radius.pill, marginLeft: 4, overflow: "hidden" },

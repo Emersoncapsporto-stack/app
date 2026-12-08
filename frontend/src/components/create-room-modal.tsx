@@ -49,6 +49,7 @@ export function CreateRoomModal({ game, onClose }: { game: Game | null; onClose:
   const [stake, setStake] = useState(10);
   const [players, setPlayers] = useState(4);
   const [buyIn, setBuyIn] = useState("");
+  const [isPublic, setIsPublic] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -66,7 +67,7 @@ export function CreateRoomModal({ game, onClose }: { game: Game | null; onClose:
     setErr(null);
     try {
       const room = await api("/rooms", {
-        body: { game: g, variant, stake, players, buy_in: g === "poker" ? Number(buyIn) : undefined },
+        body: { game: g, variant, stake, players, buy_in: g === "poker" ? Number(buyIn) : undefined, public: isPublic },
       });
       onClose();
       router.push(`/room/${room.code}`);
@@ -116,6 +117,16 @@ export function CreateRoomModal({ game, onClose }: { game: Game | null; onClose:
               </Text>
             )}
             {game === "poker" ? <Text style={styles.hint}>Taxa da casa: 1% de cada pote.</Text> : null}
+            <View style={{ flexDirection: "row", gap: spacing.sm, marginTop: spacing.sm }}>
+              {[{ v: false, label: "Privada (código)", icon: "lock" }, { v: true, label: "Livre (aberta)", icon: "earth" }].map((o) => (
+                <Pressable key={String(o.v)} testID={`room-visibility-${o.v ? "open" : "private"}`} onPress={() => setIsPublic(o.v)}
+                  style={[styles.visBtn, isPublic === o.v && { borderColor: colors.brand, backgroundColor: colors.brandTertiary }]}>
+                  <Icon name={o.icon} size={18} color={isPublic === o.v ? colors.brand : colors.muted} />
+                  <Text style={[styles.visText, isPublic === o.v && { color: colors.brand }]}>{o.label}</Text>
+                </Pressable>
+              ))}
+            </View>
+            <Text style={styles.hint}>{isPublic ? "Aparece em Mesas livres: qualquer jogador pode entrar e a partida começa sozinha." : "Só entra quem tiver o código da mesa."}</Text>
             <ErrorText message={err} testID="create-room-error" />
             <Button testID="create-room-submit" label="Criar mesa" icon="plus" loading={busy} onPress={create}
               style={{ marginTop: spacing.sm }} />
@@ -163,5 +174,7 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: "700",
   },
+  visBtn: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, height: 48, borderRadius: radius.md, borderWidth: 2, borderColor: colors.border },
+  visText: { color: colors.muted, fontWeight: "800", fontSize: 13 },
   hint: { color: colors.onSurfaceTertiary, fontSize: 14, marginTop: spacing.sm },
 });

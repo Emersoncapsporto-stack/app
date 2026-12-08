@@ -4,6 +4,7 @@ import { Image } from "expo-image";
 import React from "react";
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View, ViewStyle } from "react-native";
 
+import { API_ORIGIN } from "@/src/api";
 import { colors, radius, spacing } from "@/src/theme";
 
 export const Icon = MaterialDesignIcons;
@@ -62,14 +63,34 @@ export function Button({ label, onPress, variant = "primary", icon, loading, dis
   );
 }
 
+export const AVATAR_ICONS: Record<string, string> = {
+  cat: "cat", dog: "dog", robot: "robot-happy", ninja: "ninja", crown: "crown", cowboy: "account-cowboy-hat",
+  alien: "alien", skull: "skull", fox: "owl", panda: "panda", rocket: "rocket-launch", star: "star-face",
+};
+
 export function Avatar({ name, picture, size = 40 }: { name?: string | null; picture?: string | null; size?: number }) {
   const s = { width: size, height: size, borderRadius: size / 2 };
-  if (picture) return <Image source={{ uri: picture }} style={[s, styles.avatarBorder]} />;
+  if (picture?.startsWith("icon:")) {
+    return (
+      <View style={[s, styles.avatar, { backgroundColor: colors.gold }]}>
+        <Icon name={AVATAR_ICONS[picture.split(":")[1]] ?? "account"} size={size * 0.62} color={colors.onSurfaceInverse} />
+      </View>
+    );
+  }
+  if (picture) return <PhotoAvatar name={name} picture={picture} size={size} />;
   return (
     <View style={[s, styles.avatar]}>
       <Text style={[styles.avatarText, { fontSize: size * 0.42 }]}>{(name ?? "?").charAt(0).toUpperCase()}</Text>
     </View>
   );
+}
+
+function PhotoAvatar({ name, picture, size }: { name?: string | null; picture: string; size: number }) {
+  const [failed, setFailed] = React.useState(false);
+  const s = { width: size, height: size, borderRadius: size / 2 };
+  if (failed) return <Avatar name={name} size={size} />;  // broken photo -> initial letter
+  const uri = picture.startsWith("/") ? `${API_ORIGIN}${picture}` : picture;
+  return <Image source={{ uri }} style={[s, styles.avatarBorder]} onError={() => setFailed(true)} />;
 }
 
 export function ChipBalance({ value, testID }: { value: string; testID: string }) {

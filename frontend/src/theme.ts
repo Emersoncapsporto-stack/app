@@ -56,6 +56,9 @@ const dark = {
   quickA: "#FFB020",
   quickB: "#E06A00",
   whatsapp: "#25D366",
+  casinoTop: "#3A1466",
+  casinoBottom: "#14062B",
+  tableFeltBright: "#138A3E",
 };
 
 export type ThemeColors = typeof dark;

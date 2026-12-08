@@ -40,7 +40,13 @@
       "expo-web-browser",
       "expo-status-bar",
       "@react-native-vector-icons/material-design-icons",
-      "expo-audio"
+      "expo-audio",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Escolha uma foto para seu perfil de jogador"
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

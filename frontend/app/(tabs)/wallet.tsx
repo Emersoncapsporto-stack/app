@@ -11,6 +11,7 @@ import { colors, radius, spacing } from "@/src/theme";
 export const KIND: Record<string, string> = {
   promoter_credit: "Fichas adicionadas pelo promotor",
   daily_reward: "Recompensa diária",
+  referral_bonus: "Bônus de indicação",
   promoter_debit: "Fichas retiradas pelo promotor",
   poker_buyin: "Buy-in no poker",
   poker_cashout: "Saída da mesa de poker",

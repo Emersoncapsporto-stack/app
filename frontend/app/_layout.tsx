@@ -33,6 +33,7 @@ function Gate() {
         <Stack.Screen name="tournament/[tid]" />
         <Stack.Screen name="friends" />
         <Stack.Screen name="rewards" />
+        <Stack.Screen name="edit-profile" />
       </Stack.Protected>
       <Stack.Protected guard={!user}>
         <Stack.Screen name="login" />

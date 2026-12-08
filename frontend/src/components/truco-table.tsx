@@ -1,3 +1,5 @@
+import { Image } from "expo-image";
+import { LinearGradient } from "expo-linear-gradient";
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 
@@ -48,6 +50,7 @@ export function TrucoTable({ room, act, busy, onRematch, bottomInset }: Props) {
 
   return (
     <View style={styles.root}>
+      <LinearGradient colors={[colors.casinoTop, colors.casinoBottom]} style={StyleSheet.absoluteFill} />
       <View style={styles.scoreBar} testID="truco-scoreboard">
         <View style={styles.scoreBox}>
           <Text style={styles.scoreLabel}>NÓS</Text>
@@ -70,6 +73,7 @@ export function TrucoTable({ room, act, busy, onRematch, bottomInset }: Props) {
         </View>
       </View>
 
+      <Image source={DEALER} style={styles.dealer} contentFit="contain" testID="table-dealer" />
       <View style={styles.felt}>
         <View style={styles.topSeat}>{seatTag(positions.top, "top")}</View>
         {n === 4 ? (
@@ -181,7 +185,10 @@ export function TrucoTable({ room, act, busy, onRematch, bottomInset }: Props) {
   );
 }
 
+const DEALER = require("../../assets/images/dealer.png");
+
 const styles = StyleSheet.create({
+  dealer: { width: 86, height: 112, alignSelf: "center", marginBottom: -26 },
   root: { flex: 1 },
   scoreBar: { flexDirection: "row", alignItems: "center", paddingHorizontal: spacing.lg, paddingVertical: spacing.sm, backgroundColor: colors.surfaceSecondary },
   scoreBox: { flex: 1, alignItems: "center" },
@@ -192,7 +199,7 @@ const styles = StyleSheet.create({
   value: { color: colors.brand, fontSize: 26, fontWeight: "900" },
   tricks: { flexDirection: "row", gap: 6, marginTop: 4 },
   trickDot: { width: 10, height: 10, borderRadius: 5 },
-  felt: { flex: 1, backgroundColor: colors.tableFelt, margin: spacing.md, borderRadius: 120, borderWidth: 6, borderColor: colors.tableRim, alignItems: "center", justifyContent: "center", overflow: "hidden" },
+  felt: { flex: 1, backgroundColor: colors.tableFeltBright, margin: spacing.md, marginTop: 0, borderRadius: 120, borderWidth: 8, borderColor: colors.gold, alignItems: "center", justifyContent: "center", overflow: "hidden" },
   topSeat: { position: "absolute", top: spacing.lg },
   leftSeat: { position: "absolute", left: spacing.sm, top: "42%" },
   rightSeat: { position: "absolute", right: spacing.sm, top: "56%" },

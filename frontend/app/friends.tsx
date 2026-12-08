@@ -6,6 +6,7 @@ import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { api } from "@/src/api";
+import { useAuth } from "@/src/auth";
 import { Avatar, Button, ErrorText, Icon } from "@/src/components/ui";
 import { shareApp } from "@/src/share";
 import { colors, radius, spacing } from "@/src/theme";
@@ -18,6 +19,20 @@ export default function Friends() {
   const [code, setCode] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const { user, refresh } = useAuth();
+  const [ref, setRef] = useState("");
+  const [refMsg, setRefMsg] = useState<string | null>(null);
+  const sendRef = async () => {
+    setRefMsg(null);
+    try {
+      const r = await api<any>("/referral", { body: { code: ref.trim() } });
+      setRefMsg(`Pronto! ${r.inviter} ganha 1 ficha quando você fizer seu primeiro depósito.`);
+      refresh();
+      qc.invalidateQueries({ queryKey: ["friends"] });
+    } catch (e: any) {
+      setRefMsg(e.message);
+    }
+  };
 
   const add = async () => {
     setBusy(true);
@@ -58,6 +73,18 @@ export default function Friends() {
               <Button testID="share-friend-code" variant="ghost" icon="share-variant" label="Enviar meu código"
                 onPress={() => shareApp(`Me adiciona no Truco/Poker! Meu código de amigo: ${q.data?.my_code}`)} />
             </View>
+            <Text style={styles.small}>Convide amigos: quando o amigo se cadastrar com seu código e fizer o primeiro depósito, você ganha 1 ficha.</Text>
+            {!user?.referred_by ? (
+              <>
+                <Text style={styles.section}>Quem te convidou?</Text>
+                <View style={styles.row}>
+                  <TextInput testID="referral-code-input" value={ref} onChangeText={(t) => setRef(t.toUpperCase())} placeholder="CÓDIGO DE CONVITE"
+                    placeholderTextColor={colors.muted} autoCapitalize="characters" maxLength={12} style={styles.input} />
+                  <Button testID="referral-submit" label="Enviar" disabled={ref.trim().length < 5} onPress={sendRef} />
+                </View>
+                {refMsg ? <Text style={styles.small} testID="referral-message">{refMsg}</Text> : null}
+              </>
+            ) : null}
             <Text style={styles.section}>Adicionar amigo</Text>
             <View style={styles.row}>
               <TextInput testID="friend-code-input" value={code} onChangeText={(t) => { setErr(null); setCode(t.toUpperCase()); }}
