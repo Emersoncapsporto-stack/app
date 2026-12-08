@@ -59,6 +59,39 @@ def best_hand(hole, board, omaha):
     return max(eval5(c) for c in combos)
 
 
+_EQ_CACHE = {}
+
+
+def equity(hole, board, opponents, omaha, iters=None):
+    """Monte-Carlo win % (ties split) vs `opponents` random hands."""
+    if opponents <= 0:
+        return 100
+    iters = iters or (160 if omaha else 300)
+    known = set(hole) | set(board)
+    rest = [c for c in (r + s for r in RANKS for s in SUITS) if c not in known]
+    need_board = 5 - len(board)
+    k = 4 if omaha else 2
+    score = 0.0
+    for _ in range(iters):
+        draw = _rng.sample(rest, need_board + k * opponents)
+        b = board + draw[:need_board]
+        mine = best_hand(hole, b, omaha)
+        best_opp = max(best_hand(draw[need_board + i * k: need_board + (i + 1) * k], b, omaha) for i in range(opponents))
+        if mine > best_opp:
+            score += 1
+        elif mine == best_opp:
+            score += 0.5
+    return round(100 * score / iters)
+
+
+def cached_equity(key, hole, board, opponents, omaha):
+    if key not in _EQ_CACHE:
+        if len(_EQ_CACHE) > 2000:
+            _EQ_CACHE.clear()
+        _EQ_CACHE[key] = equity(hole, board, opponents, omaha)
+    return _EQ_CACHE[key]
+
+
 def _order_from(seats_in, start):
     """Seats (sorted) starting after `start` cyclically."""
     after = [s for s in seats_in if s > start]
@@ -87,7 +120,7 @@ def start_hand(room):
         sb_seat, bb_seat = order[0], order[1]
     g.update({"dealer": dealer, "deck": deck, "board": [], "players": players, "street": "preflop",
               "current_bet": 0, "min_raise": g["bb"], "phase": "playing", "results": None, "rake": 0,
-              "hand_no": g.get("hand_no", 0) + 1, "sb_seat": sb_seat, "bb_seat": bb_seat})
+              "hand_no": g.get("hand_no", 0) + 1, "sb_seat": sb_seat, "bb_seat": bb_seat, "last_action": None})
     _put(room, sb_seat, min(g["sb"], seats[sb_seat]["stack"]))
     _put(room, bb_seat, min(g["bb"], seats[bb_seat]["stack"]))
     g["current_bet"] = g["bb"]
@@ -282,7 +315,11 @@ def _showdown(room):
 def _take_rake(room, pot):
     """House fee (cash tables only): rake_pct % of the pot, rounded down. Server credits it to the promoter."""
     g = room["game"]
-    rake = pot * room.get("rake_pct", 0) // 100
+    rake = int(pot * room.get("rake_pct", 0) // 100)
+    if room.get("rake_cap"):
+        rake = min(rake, room["rake_cap"])
+    if room.get("nfnd") and not g.get("board"):
+        rake = 0  # no flop, no drop
     g["rake"] = rake
     g["rake_pending"] = g.get("rake_pending", 0) + rake
     return rake
@@ -323,8 +360,17 @@ def view(room, seat):
     out["players"] = players
     out["pot"] = pot_total(g)
     mine = g["players"].get(str(seat)) if seat is not None else None
+    omaha = room.get("variant") == "omaha"
     if mine and not mine["folded"] and len(g.get("board") or []) >= 3:
-        out["my_hand_name"] = HAND_NAMES[best_hand(mine["hole"], g["board"], room.get("variant") == "omaha")[0]]
+        rank = best_hand(mine["hole"], g["board"], omaha)[0]
+        out["my_hand_name"] = HAND_NAMES[rank]
+        out["my_hand_rank"] = rank
+    elif mine and not mine["folded"]:
+        out["my_hand_rank"] = 1 if len({c[0] for c in mine["hole"]}) < len(mine["hole"]) else 0
+    if mine and not mine["folded"] and g.get("phase") == "playing":
+        opp = sum(1 for k, p in g["players"].items() if k != str(seat) and not p["folded"])
+        key = (room.get("code"), g.get("hand_no"), len(g["board"]), seat, opp)
+        out["equity"] = cached_equity(key, mine["hole"], list(g["board"]), opp, omaha)
     me = g["players"].get(str(seat)) if seat is not None else None
     if me and room["seats"][seat]:
         stack = room["seats"][seat]["stack"]

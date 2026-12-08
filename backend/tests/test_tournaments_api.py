@@ -9,6 +9,9 @@ BASE_URL = (os.environ.get("EXPO_PUBLIC_BACKEND_URL") or dotenv_values("/app/fro
 API = BASE_URL + "/api"
 H = {i: {"Authorization": f"Bearer test_token_{i}"} for i in range(1, 5)}
 H["p"] = {"Authorization": "Bearer test_token_promoter"}
+# iter18: owner actions (adjust/tournament create) need PIN elevation headers
+_EL = requests.post(API + "/admin/elevate", headers=H["p"], json={"pin": "135790"}).json()
+H["p"] = H["p"] | {"X-Admin-Elevation": _EL.get("token", ""), "X-Admin-Pin": "135790"}
 UID = {i: f"user_test{i}" for i in range(1, 5)}
 CREATED = []
 
@@ -83,7 +86,7 @@ class TestValidation:
     @pytest.mark.parametrize("body,code", [
         (poker_body(prize_split=[60, 30]), 400),
         (poker_body(prize_split=[100, 0]), 400),
-        (poker_body(max_players=7), 400),
+        (poker_body(max_players=1), 400),  # iter18: poker max_players 0 = open, any N>=2 valid
         (poker_body(starting_stack=150, big_blind=20), 400),
         (poker_body(rebuy_enabled=True, rebuy_stack=0), 400),
         (poker_body(addon_enabled=True, addon_stack=0), 400),
@@ -146,7 +149,7 @@ class TestPokerTournament:
         assert call("get", f"/tournaments/{tid}", 1).json()["my_room"] == code
         v = call("get", f"/rooms/{code}", 1).json()
         assert v["tournament"] == tid and v["tinfo"]["level"] == 1 and v["tinfo"]["bb"] == 20
-        assert all(s["stack"] + 0 <= 1000 for s in v["seats"])
+        assert all(s["stack"] + 0 <= 1000 for s in v["seats"] if s)  # iter18: tables keep seats_per_table slots (None = empty)
         assert call("post", f"/rooms/{code}/join", 4, json={}).status_code == 400  # cannot join tourney table
         # rebuy refused while stack > 0
         r = call("post", f"/rooms/{code}/rebuy", 1)

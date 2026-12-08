@@ -1,5 +1,7 @@
 import { AudioPlayer, createAudioPlayer, setAudioModeAsync } from "expo-audio";
+import { Platform } from "react-native";
 
+import { synth, installUnlock } from "@/src/synth";
 import { storage } from "@/src/utils/storage";
 
 // Game sound effects + lobby music. One module-level player per sound (never a hook per screen).
@@ -27,15 +29,18 @@ export type SoundName = keyof typeof SOURCES;
 const players: Partial<Record<SoundName, AudioPlayer>> = {};
 let sfxOn = true;
 let musicOn = true;
+let banterOn = true;
 let musicWanted = false;
 let initPromise: Promise<void> | null = null;
 
 export function initSound() {
   if (!initPromise) {
+    if (Platform.OS === "web") installUnlock();
     initPromise = (async () => {
       await setAudioModeAsync({ playsInSilentMode: true }).catch(() => undefined);
       sfxOn = (await storage.getItem("sfx_on", true)) ?? true;
       musicOn = (await storage.getItem("music_on", true)) ?? true;
+      banterOn = (await storage.getItem("banter_on", true)) ?? true;
     })();
   }
   return initPromise;
@@ -81,7 +86,11 @@ export function stopMusic() {
 }
 
 export const soundSettings = {
-  get: () => ({ sfxOn, musicOn }),
+  get: () => ({ sfxOn, musicOn, banterOn }),
+  async setBanter(v: boolean) {
+    banterOn = v;
+    await storage.setItem("banter_on", v);
+  },
   async setSfx(v: boolean) {
     sfxOn = v;
     await storage.setItem("sfx_on", v);
@@ -92,5 +101,56 @@ export const soundSettings = {
     if (!v) players.music?.pause();
   },
 };
+
+/** spoken pt-BR line on web (no-op on native) */
+export function speakLine(text: string) {
+  if (sfxOn && Platform.OS === "web") synth.speak(text);
+}
+
+export type FxName = "allin" | "clink" | "pop" | "banner" | "tick" | "alert" | "reelTick" | "reelStop" | "coins" | "fanfare"
+  | "lineWin" | "bigWin" | "jackpot" | "cheer" | "knock" | "wahwah" | "deal";
+
+/** Short procedural effects (web); phones fall back to the closest bundled file. */
+export function fx(kind: FxName, arg?: number) {
+  if (!sfxOn) return;
+  if (Platform.OS === "web" && synth.available()) return (synth[kind] as (a?: number) => void)(arg);
+  const files: Record<FxName, SoundName | null> = { allin: "p_allin", clink: "chips", pop: null, banner: null, tick: null, alert: "lose",
+    reelTick: null, reelStop: "card", coins: "chips", fanfare: "win", lineWin: "chips", bigWin: "win", jackpot: "win",
+    cheer: "win", knock: "card", wahwah: "lose", deal: "card" };
+  const f = files[kind];
+  if (f) play(f);
+}
+
+export type TrucoSfx = "deal" | "play" | "call" | "trick_win" | "trick_lose" | "correu" | "hand_win" | "victory" | "defeat";
+
+/** Truco table sounds: procedural Web Audio on the web, bundled files on phones. `value` = called stake. */
+export function trucoSfx(kind: TrucoSfx, value?: number) {
+  if (!sfxOn) return;
+  if (Platform.OS === "web" && synth.available()) {
+    const calls: Record<string, () => void> = {
+      deal: () => synth.flick(3),
+      play: () => synth.slap(),
+      call: () => {
+        setTimeout(() => synth.cheer(), 250);  // the whole bar shouts along
+        synth.impact(({ 3: 1, 4: 1, 6: 2, 9: 3, 10: 3, 12: 4 } as Record<number, number>)[value ?? 3] ?? 1);
+        setTimeout(() => synth.speak(`${CALL_WORD[value ?? 3] ?? "Truco"}!`), 180);
+      },
+      trick_win: () => synth.chime(),
+      trick_lose: () => synth.slap(),
+      correu: () => { synth.buzzer(); setTimeout(() => synth.speak("Correu!"), 250); },
+      hand_win: () => synth.chord(),
+      victory: () => synth.fanfare(),
+      defeat: () => synth.buzzer(),
+    };
+    return calls[kind]();
+  }
+  const files: Record<TrucoSfx, SoundName> = {
+    deal: "deal", play: "card", call: VOICE[value ?? 3] ?? "truco", trick_win: "chips", trick_lose: "card",
+    correu: "lose", hand_win: "chips", victory: "win", defeat: "lose",
+  };
+  play(files[kind]);
+}
+
+const CALL_WORD: Record<number, string> = { 3: "Truco", 4: "Truco", 6: "Seis", 9: "Nove", 10: "Dez", 12: "Doze" };
 
 export const VOICE: Record<number, SoundName> = { 3: "truco", 4: "truco", 6: "seis", 9: "nove", 10: "dez", 12: "doze" };

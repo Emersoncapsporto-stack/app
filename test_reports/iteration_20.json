@@ -1,0 +1,37 @@
+{
+  "summary": "Iteration 20 covered 9-max poker, the slot daily-cap block and new effects, and the Truco callouts and quick chat. Backend: new suite tests/test_iter20_9max_slotcap.py passed 10/10. It checks: players=10 gives 422; 2/4/6-seat sizes create correctly; 9 players join a 9-seat room and an all-in hand finishes with 1% rake (pot 1800, rake 18, winner 1782, stacks + rake = 1800, promoter credited); capped users 5/6/8/10 get 400 'Limite diário...' with no debit; fresh user 11 can spin and won_today stays at or under the cap. The unique index slot_daily user_day is present. Frontend at 390x844: the 9-seat table shows all 9 seats, hero hole cards, the High Card hand pill, stats and an action bar that is not overlapped. The '?' hand guide opens with 10 rankings plus Pot Odds/Outs tips and closes. Slot: the capped user sees slot-daily-limit, GIRAR is aria-disabled and a forced click does not change the balance. A real win shows the ribbon 'GANHO 8', the WIN box '+8 · 4x' and 2 payline beams. The big-win overlay was tested with a stubbed spin response (Playwright route mock, UI only): it shows 'GRANDE GANHO!' and '10x MULTIPLICADOR TOTAL!' and closes on its own. Truco 1x1: TRUCO then 'TRUCO, SEU MALANDRO!' then 'ACEITO!' on accept; TRUCO then 'CORREU!' on run; no popup left behind afterwards. The 10 new quick-chat phrases are present. Issues: (1) Flush draw hint never showed because of a suit case mismatch; I fixed it. (2) In 9-max, the bottom-right opponent (seat 8) is covered by the hero's hole cards, and the mid-left opponent (seat 2) and its card backs overlap the first board card on the flop. (3) The slot 100 bet chip sits off-screen at 390px. (4) The draw-hint straight logic has flaws.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "PokerTable 9-max (ringPos)", "issue": "Hero hole cards (poker-my-hole x225-321,y610-686) fully cover the bottom-right opponent seat poker-seat-8 (x256-302,y617-694) at 390x844. Only the stack '190' and a card back show; the avatar and the status pill (poker-seat-8-status) are hidden. Cause: ringPos puts seat j=8 at angle 50deg, about (0.80, 0.86), which is right where the hero's fanned 54x76 cards are drawn.", "testID": "poker-seat-8 / poker-my-hole", "priority": "HIGH"},
+      {"component": "PokerTable 9-max (ringPos)", "issue": "Mid-left seat poker-seat-2 (x43-89,y473-550), with its card backs and 'Check' status pill, overlaps the first board card on the flop: poker-board spans x74-316, y454-520 (seen in the screenshot). Mid-right seat poker-seat-7 (x301-347) also reaches into the 5th board slot. Bet pills of these seats (y~483) sit inside the board row too.", "testID": "poker-seat-2 / poker-seat-7 / poker-board", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Slot (/slot)", "issues": ["Bet chips row: 7 chips x 52px plus gaps = 415px, wider than the 358px available. slot-bet-100 sits at x378-433, off-screen, in a horizontal ScrollView with no scroll indicator, so users may not know the 100 bet exists. Use flexWrap, flex:1 chips or 44px chips.", "The slot-ribbon is inserted above the grid on a win, which pushes the grid and controls down by about 50px each time (layout jump). Reserve the space or overlay it."]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_iter20_9max_slotcap.py", "/app/test_reports/pytest/iter20.xml"],
+  "action_items": [
+    "Poker 9-max layout at 390x844: move seat 8 (bottom-right ring seat) and seat 1 away from the hero card fan, or shrink/offset the hero hole cards. Keep seats 2 and 7 (mid-left/right) and their bet pills off the board row, e.g. use a taller vertical ellipse radius or shift the board up and down.",
+    "drawHint (src/components/poker-guide.tsx): the straight check does not require a hole card, so a 4-card straight on the board alone shows 'Sequência aberta' to every player. A-2-3-4 and J-Q-K-A are labelled 'Sequência aberta' but are one-ended (4 outs, should be Gutshot). In Omaha it ignores the exactly-2-hole-cards rule.",
+    "Slot: make all 7 bet chips fit at 390px (wrap or flex) and stop the ribbon's layout jump.",
+    "Re-export the web build to /app/backend/web_dist so the drawHint suit fix ships."
+  ],
+  "critical_code_review_comments": [
+    "poker-guide.tsx drawHint: SUITS='CDHS' (uppercase) was compared with backend cards that use lowercase suits (poker.py SUITS='cdhs', e.g. '5d','Jc'), so 'Flush draw' could never show. Fixed by tester: compare c[1]?.toUpperCase().",
+    "truco-table.tsx: ACEITO is inferred from 'pending disappeared while the hand continues'. If the accept and the end of the hand land within one poll interval, ACEITO is skipped (acceptable edge case).",
+    "Cash poker GET /rooms/{code} on a 9-seat table takes about 120ms per request because each viewer's equity is computed. 9 pollers took about 1.1s per loop; this is fine but worth watching."
+  ],
+  "updated_files": ["/app/frontend/src/components/poker-guide.tsx (drawHint suit case fix)", "/app/backend/tests/test_iter20_9max_slotcap.py (new)"],
+  "success_rate": {"backend": "100% (10/10)", "frontend": "~85% (all requested flows work; 2 seat-overlap layout bugs in 9-max, slot chip row still clipped, Flush draw hint bug fixed)"},
+  "seed_data_creation": "Credited test users via promoter adjust (note TEST_iter20) where balance < 300 (e.g. user_test5). Created and left poker rooms (9-seat) and a truco room UQJ3JT (left mid-game, user_test2 forfeited). Users 1-9 left all rooms at the end. About 40 spins on user_test11 (won_today about 39/500). The big-win overlay test used a Playwright route mock, so no backend effect.",
+  "retest_needed": true,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Cash poker stands up players who stop polling for more than 8s, including the host. For UI tests run a background poller for every seat, including the browser user while the page loads (see /tmp/ui9_setup.py pattern: create the 9-seat room as user 1, join users 2-9, start, poll all and check/call for bots). Truco UI driver pattern: background helper polls user 2 and accepts/runs according to /tmp/truco_cmd. Writing into /app/backend/tests triggers a backend hot reload, so wait about 5s before running tests. Users 5/6/8/10 are slot-capped today; 11 has about 461 left; 12 has balance 0. VITÓRIA callout (hand win) was not observed in this run. Not tested: Moderação 44px buttons, governance slot decimal fields, web speech audio.",
+  "rca_of_issue": "Flush draw hint never showed: poker-guide.tsx drawHint looped over SUITS='CDHS' and compared with card[1], but backend card strings use lowercase suits ('Ah','5d'). Mitigation applied: case-insensitive comparison. 9-max overlap: ringPos(k=8) spreads opponents evenly on a 0.47-radius ellipse. Seat j=8 (50deg) lands on the hero card fan at the bottom-right, and seats j=2/j=7 (170/370deg) land at y≈0.58, the same height as the board, with card backs drawn toward the centre."
+}

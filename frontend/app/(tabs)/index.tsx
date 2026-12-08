@@ -9,11 +9,12 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api, fmt } from "@/src/api";
 import { useAuth } from "@/src/auth";
 import { CreateRoomModal } from "@/src/components/create-room-modal";
+import { InstallAppButton } from "@/src/components/install-app";
 import { Avatar, Button, ChipBalance, ErrorText, Icon, tap } from "@/src/components/ui";
 import { usesNativeTabs } from "@/src/navigation";
 import { setInviteCode, shareApp } from "@/src/share";
 import { storage } from "@/src/utils/storage";
-import { play, startMusic, stopMusic } from "@/src/sound";
+import { play, soundSettings, startMusic, stopMusic } from "@/src/sound";
 import { openPromoterWhatsApp } from "@/src/whatsapp";
 import { colors, radius, spacing } from "@/src/theme";
 
@@ -31,6 +32,8 @@ export default function Lobby() {
   const invites = useQuery({ queryKey: ["invites"], queryFn: () => api<any[]>("/invites"), refetchInterval: 5000 });
   const openRooms = useQuery({ queryKey: ["open-rooms"], queryFn: () => api<any[]>("/rooms/open"), refetchInterval: 5000 });
   const [quick, setQuick] = useState<string | null>(null);
+  const [sfx, setSfx] = useState(soundSettings.get().sfxOn);
+  const staff = user?.admin_role && user.admin_role !== "player";
   useEffect(() => {
     setInviteCode(user?.friend_code);
     (async () => {
@@ -105,15 +108,28 @@ export default function Lobby() {
     <View style={styles.root}>
       <LinearGradient colors={[colors.lobbyTop, colors.lobbyBottom]} style={StyleSheet.absoluteFill} />
       <View style={[styles.header, { paddingTop: insets.top + spacing.md }]}>
-        <View style={styles.row}>
+        <View style={[styles.row, { flexShrink: 1, minWidth: 0 }]}>
           <Avatar name={user?.name} picture={user?.picture} />
-          <View>
+          <View style={{ flexShrink: 1, minWidth: 0 }}>
             <Text style={styles.hello}>Olá,</Text>
             <Text style={styles.name} numberOfLines={1} testID="lobby-user-name">{user?.name?.split(" ")[0]}</Text>
           </View>
         </View>
-        <View style={styles.row}>
-          <ChipBalance value={fmt(user?.balance)} testID="lobby-balance" />
+        <View style={[styles.row, { gap: 4, flexShrink: 0 }]}>
+          <ChipBalance value={fmt(Math.floor(user?.balance ?? 0))} testID="lobby-balance" />
+          <Pressable testID="lobby-daily-gift" accessibilityLabel="Fichas grátis do dia" hitSlop={6} style={styles.shareBtn} onPress={() => { tap(); router.push("/rewards"); }}>
+            <Icon name="gift" size={22} color={colors.gold} />
+          </Pressable>
+          <Pressable testID="lobby-sound-toggle" accessibilityLabel="Som" hitSlop={6} style={styles.shareBtn}
+            onPress={() => { tap(); soundSettings.setSfx(!sfx); setSfx(!sfx); if (sfx) stopMusic(); else startMusic(); soundSettings.setMusic(!sfx); }}>
+            <Icon name={sfx ? "volume-high" : "volume-off"} size={22} color={sfx ? colors.neonCyan : colors.muted} />
+          </Pressable>
+          {staff ? (
+            <Pressable testID="lobby-admin" accessibilityLabel="Governança" hitSlop={6} style={styles.shareBtn}
+              onPress={() => { tap(); router.push(user?.admin_role === "agent" ? "/agent" : "/painel-gestao-7x"); }}>
+              <Icon name={user?.admin_role === "agent" ? "account-tie" : "shield-crown"} size={22} color={colors.gold} />
+            </Pressable>
+          ) : null}
           <Pressable testID="lobby-share-app" accessibilityLabel="Compartilhar app" hitSlop={8} onPress={() => { tap(); shareApp(); }}
             style={styles.shareBtn}>
             <Icon name="share-variant" size={22} color={colors.brand} />
@@ -122,7 +138,7 @@ export default function Lobby() {
       </View>
       <KeyboardAwareScrollView
         bottomOffset={24}
-        contentContainerStyle={[styles.content, { paddingBottom: (usesNativeTabs ? insets.bottom : 0) + spacing.xl }]}
+        contentContainerStyle={[styles.content, { paddingBottom: (usesNativeTabs ? insets.bottom : 0) + 96 }]}
         refreshControl={<RefreshControl refreshing={false} tintColor={colors.brand} onRefresh={() => { refresh(); rooms.refetch(); }} />}
         keyboardShouldPersistTaps="handled"
       >
@@ -159,8 +175,8 @@ export default function Lobby() {
         <Text style={styles.section}>Partida rápida</Text>
         <View style={styles.games}>
           {[
-            { key: "qt", label: "Truco 1x1", sub: "Paulista · aposta 10", body: { game: "truco", variant: "paulista", stake: 10 } },
-            { key: "qp", label: "Poker", sub: "Hold'em · blinds 5/10", body: { game: "poker", variant: "holdem", stake: 10 } },
+            { key: "qt", label: "Truco 1v1", sub: "Paulista · aposta 10", body: { game: "truco", variant: "paulista", stake: 10, players: 2 } },
+            { key: "qt4", label: "Truco 2v2", sub: "Paulista · duplas", body: { game: "truco", variant: "paulista", stake: 10, players: 4 } },
           ].map((q) => (
             <Pressable key={q.key} testID={`quick-${q.key}`} disabled={!!quick} onPress={() => quickMatch(q.key, q.body)}
               style={({ pressed }) => [{ flex: 1 }, pressed && { transform: [{ scale: 0.97 }] }]}>
@@ -174,6 +190,24 @@ export default function Lobby() {
             </Pressable>
           ))}
         </View>
+        <View style={styles.games}>
+          {[
+            { key: "qp", label: "Poker Cash", sub: "Hold'em · blinds 5/10", icon: "poker-chip", onPress: () => quickMatch("qp", { game: "poker", variant: "holdem", stake: 10 }) },
+            { key: "qtour", label: "Torneios", sub: "Hora, rebuy e add-on", icon: "trophy", onPress: () => router.push("/tournaments") },
+          ].map((q) => (
+            <Pressable key={q.key} testID={`quick-${q.key}`} disabled={!!quick} onPress={() => { tap(); q.onPress(); }}
+              style={({ pressed }) => [{ flex: 1 }, pressed && { transform: [{ scale: 0.97 }] }]}>
+              <LinearGradient colors={q.key === "qp" ? [colors.pokerA, colors.pokerB] : [colors.arcadePurple, colors.arcadePurpleDark]} style={styles.quick}>
+                <Icon name={quick === q.key ? "timer-sand" : (q.icon as any)} size={26} color={colors.gold} />
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.quickTitle, { color: colors.onSurface }]}>{q.label}</Text>
+                  <Text style={[styles.quickSub, { color: colors.onSurfaceTertiary }]}>{quick === q.key ? "Procurando mesa..." : q.sub}</Text>
+                </View>
+              </LinearGradient>
+            </Pressable>
+          ))}
+        </View>
+        <InstallAppButton testID="lobby-install-app" />
         <ErrorText message={quickErr} testID="quick-error" />
 
         <Text style={styles.section}>Mesas livres</Text>
@@ -183,7 +217,7 @@ export default function Lobby() {
               <Icon name={r.game === "truco" ? "cards-playing-club" : "poker-chip"} size={24} color={colors.gold} />
               <View style={{ flex: 1 }}>
                 <Text style={styles.roomTitle}>{r.game === "truco" ? "Truco" : "Poker"} {LABEL[r.variant]} · {r.host ?? ""}</Text>
-                <Text style={styles.roomSub}>{r.players}/{r.max_players} jogadores · {r.game === "truco" ? "aposta" : "BB"} {fmt(r.stake)}</Text>
+                <Text style={styles.roomSub}>{r.players}/{r.max_players} jogadores · {r.game === "truco" ? `aposta ${fmt(r.stake)}` : r.micro ? `micro ${r.micro.replace(/\./g, ",")}` : `BB ${fmt(r.stake)}`}</Text>
               </View>
               <View style={styles.joinPill}><Text style={styles.joinPillText}>Entrar</Text></View>
             </Pressable>
@@ -206,7 +240,7 @@ export default function Lobby() {
                 <Icon name={g === "truco" ? "cards-playing-club-multiple" : "poker-chip"} size={30} color={colors.gold} />
               </View>
               <Text style={styles.gameTitle}>{g === "truco" ? "TRUCO" : "POKER"}</Text>
-              <Text style={styles.gameSub}>{g === "truco" ? "Paulista · Mineiro\n1x1 ou 2x2" : "Hold'em · Omaha\naté 6 jogadores"}</Text>
+              <Text style={styles.gameSub}>{g === "truco" ? "Paulista · Mineiro\n1x1 ou 2x2" : "Hold'em · Omaha\naté 9 jogadores"}</Text>
               <View style={styles.gameCta}>
                 <Icon name="plus" size={16} color={colors.onBrand} />
                 <Text style={styles.gameCtaText}>Criar mesa</Text>
@@ -215,6 +249,20 @@ export default function Lobby() {
             </Pressable>
           ))}
         </View>
+        <Pressable testID="game-card-slot" onPress={() => { tap(); router.push("/slot"); }}
+          style={({ pressed }) => [pressed && { transform: [{ scale: 0.98 }] }]}>
+          <LinearGradient colors={[colors.slotTop, colors.slotBottom]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.slotCard}>
+            <Text style={styles.slotEmoji}>🐯</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.gameTitle}>TIGRE DA SORTE</Text>
+              <Text style={styles.gameSub}>Slot 3x3 · 5 linhas · 10x tela cheia</Text>
+            </View>
+            <View style={styles.gameCta}>
+              <Icon name="play" size={16} color={colors.onBrand} />
+              <Text style={styles.gameCtaText}>Jogar</Text>
+            </View>
+          </LinearGradient>
+        </Pressable>
 
         <Text style={styles.section}>Entrar com código</Text>
         <View style={styles.joinRow}>
@@ -242,7 +290,7 @@ export default function Lobby() {
               <View style={{ flex: 1 }}>
                 <Text style={styles.roomTitle}>{r.game === "truco" ? "Truco" : "Poker"} {LABEL[r.variant]} · {r.code}</Text>
                 <Text style={styles.roomSub}>
-                  {r.players}/{r.max_players} jogadores · {r.game === "truco" ? "aposta" : "BB"} {fmt(r.stake)} · {r.status === "playing" ? "em jogo" : "aguardando"}
+                  {r.players}/{r.max_players} jogadores · {r.game === "truco" ? `aposta ${fmt(r.stake)}` : r.micro ? `micro ${r.micro.replace(/\./g, ",")}` : `BB ${fmt(r.stake)}`} · {r.status === "playing" ? "em jogo" : "aguardando"}
                 </Text>
               </View>
               <Icon name="chevron-right" size={22} color={colors.muted} />
@@ -294,6 +342,8 @@ const styles = StyleSheet.create({
   content: { padding: spacing.lg, gap: spacing.md },
   section: { color: colors.gold, fontSize: 12, fontWeight: "800", letterSpacing: 1.2, textTransform: "uppercase", marginTop: spacing.sm },
   games: { flexDirection: "row", gap: spacing.md },
+  slotCard: { flexDirection: "row", alignItems: "center", gap: spacing.md, borderRadius: radius.lg, padding: spacing.lg, borderWidth: 2, borderColor: colors.gold, marginTop: spacing.sm },
+  slotEmoji: { fontSize: 40 },
   gameCard: {
     flex: 1,
     borderRadius: radius.lg,

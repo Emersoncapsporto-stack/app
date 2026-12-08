@@ -8,9 +8,18 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api, fmt, User } from "@/src/api";
 import { useAuth } from "@/src/auth";
 import { Avatar, Button, ErrorText, Icon } from "@/src/components/ui";
+import { AdminGate, withPin } from "@/src/components/admin-gate";
 import { colors, radius, spacing } from "@/src/theme";
 
 export default function Promoter() {
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.surface }}>
+      <AdminGate><PromoterInner /></AdminGate>
+    </View>
+  );
+}
+
+function PromoterInner() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const qc = useQueryClient();
@@ -30,7 +39,11 @@ export default function Promoter() {
     setBusy(type);
     setErr(null);
     try {
-      const u = await api<User>("/promoter/adjust", { body: { user_id: sel.user_id, amount: Number(amount), type, note } });
+      const amt = Number(amount);
+      const thr = (await api<any>("/platform/status")).high_value_threshold ?? 1000;
+      const u = await withPin(() => api<User>("/promoter/adjust", { body: { user_id: sel.user_id, amount: amt, type, note } }),
+        thr && amt >= thr ? { target: `#${sel.player_number ?? "?"} · ${sel.name}`, action: type === "credit" ? "Adicionar" : "Remover", amount: amt, current: sel.balance } : undefined);
+      if (!u) return;
       setSel(u);
       setAmount("");
       setNote("");
@@ -71,7 +84,7 @@ export default function Promoter() {
               testID="promoter-search-input"
               value={q}
               onChangeText={setQ}
-              placeholder="Buscar por nome, e-mail ou ID"
+              placeholder="Buscar por ID (#15), nome ou e-mail"
               placeholderTextColor={colors.muted}
               style={styles.searchInput}
               autoCapitalize="none"
@@ -87,8 +100,8 @@ export default function Promoter() {
               <Pressable testID={`promoter-user-${item.user_id}`} style={styles.row} onPress={() => { setErr(null); setSel(item); }}>
                 <Avatar name={item.name} picture={item.picture} />
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.rowTitle}>{item.name}{item.role === "promoter" ? " · promotor" : ""}</Text>
-                  <Text style={styles.rowSub} numberOfLines={1}>{item.email} · {item.user_id}</Text>
+                  <Text style={styles.rowTitle}><Text style={{ color: colors.gold }}>#{item.player_number ?? "?"}</Text> {item.name}{item.role === "promoter" ? " · promotor" : ""}</Text>
+                  <Text style={styles.rowSub} numberOfLines={1}>{item.email}</Text>
                 </View>
                 <Text style={styles.rowAmt}>{fmt(item.balance)}</Text>
               </Pressable>
@@ -125,7 +138,7 @@ export default function Promoter() {
             <View style={styles.sheetHead}>
               <Avatar name={sel?.name} picture={sel?.picture} size={48} />
               <View style={{ flex: 1 }}>
-                <Text style={styles.rowTitle}>{sel?.name}</Text>
+                <Text style={styles.rowTitle} testID="adjust-target">#{sel?.player_number ?? "?"} · {sel?.name}</Text>
                 <Text style={styles.rowSub}>Saldo atual: <Text style={{ color: colors.brand }} testID="adjust-current-balance">{fmt(sel?.balance)}</Text></Text>
               </View>
               <Pressable onPress={() => setSel(null)} testID="adjust-close" hitSlop={12}>

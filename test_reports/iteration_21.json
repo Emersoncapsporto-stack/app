@@ -1,0 +1,61 @@
+{
+  "summary": "Iteration 21 covered micro-stakes cash poker, the new Hold'em controls, 9-max overlap, Truco animations and the slot layout. Backend: new suite tests/test_iter21_micro_stakes.py passed 9/9 (run with -n 0 because the tests share users 3 and 4). It checks: micro create gives cents=true, stake 2, min/max 100/400 and stack 150. Buy-in 0.5 gives 400 'Buy-in deve ser entre 1,00 e 4,00'. 0.02/0.05 has sb/bb 2/5 and range 100-1000. 0.05/0.10 has sb/bb 5/10 and range 200-2000. User 12 with balance 0 gets 400 'Saldo insuficiente' and is not debited. Micro all-in hand with 1,50 vs 2,37: pot 300c, rake 3c, stacks 297/87, wallet deltas +147c/-150c (sum -3c) and the promoter gets +3c exactly. Decimal topup of 0,73 gives stack 173; topup past 4,00 gives 400. 9-seat integer room is created normally (cents false, 200-2000). Integer hand rake is 5 on a 500 pot and credited to the promoter. Frontend at 390x844: the create modal shows Blinds 0,01/0,02 · 0,02/0,05 · 0,05/0,10 · 1/2 · 5/10..., the hint 'Buy-in a partir de 1,00' and the range '1,00 – 4,00'; creating the room through the UI works. The in-game badge reads 'Micro · Blind: 0,01/0,02' and stacks read 1,50 / 2,35. Controls: Fold/correr; Check/mesa when nothing to pay, else 'Call 0,02' / 'Call 0,04'; 'Raise 0,04' preflop and 'Bet 0,02' on the flop. The ± drawer opens. Preflop presets 2x BB/3x BB/1/2 Pote/All-in give 0,04/0,06/0,05/All-in 1,50. Postflop presets 1/2, 2/3, 3/4 Pote and All-in update the main button, and −/+ change it by one BB. No Dobrar/Verificar/Fechar buttons. index.html has translate=no and google notranslate. 9-seat table with 8 players and the drawer closed: the flop, hero cards and action bar are not covered; seat 2 touches the board by about 7px. With the drawer open there are heavy overlaps (see issues). Truco 1x1: truco-deal-flight, truco-trick-best, 'TRUCO, SEU MALANDRO!' then ACEITO!, VITÓRIA!, CORREU!, and score changes 0-1 → 4-3 all observed. Slot: all 7 bet chips are on screen (100 wraps to row 2), and the ribbon 'GANHO 1' overlays the grid without moving it.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /api/wallet/transactions", "issue": "Returns balance = user.balance only and leaves out cents (user_test3: /auth/me 23806.06 vs wallet 23806). The Wallet tab (wallet-balance) shows the wrong amount after micro play. Reference: server.py:396"},
+      {"endpoint": "POST /api/slot/spin + slot config", "issue": "balance returned without cents (slot.py:155, 206), so the slot header balance drops the centavos."},
+      {"endpoint": "GET /api/rooms/open, /api/rooms/mine", "issue": "No cents/micro flag is returned, so the lobby shows 'BB 2' for a 0,01/0,02 table (index.tsx:220, 293 use fmt(r.stake))."},
+      {"endpoint": "ledger credit()/debit()", "issue": "For integer moves, balance_after = u['balance'] and leaves out cents (server.py:253)."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Room header + waiting lobby (app/room/[code].tsx:100,139)", "issue": "Micro rooms show 'blinds 1/2' / 'blinds 2/5' in the header and raw centavo stacks '150', '237' in the waiting seat list. Use fmtUnit(x, room.cents) for sb/stake/stack.", "testID": "n/a", "priority": "MEDIUM"},
+      {"component": "Buy-in inputs (create-room-modal.tsx:117, room/[code].tsx:147)", "issue": "The micro regex /[^\\d,]/ strips '.', so typing '1.50' becomes '150' (verified) and then fails the range check. Accept '.' as the decimal separator (map it to ',').", "testID": "buy-in-input / room-buyin-input", "priority": "MEDIUM"},
+      {"component": "Poker raise button (arcade-button.tsx:26)", "issue": "At 390px on web the label 'Raise 0,04' is cut to 'Raise 0...'. adjustsFontSizeToFit does nothing on react-native-web, and 'All-in 1,50' may be cut too. Reduce the fontSize or letterSpacing for long labels.", "testID": "poker-raise-button", "priority": "LOW"},
+      {"component": "Wallet balance formatting (api.ts fmt)", "issue": "fmt uses maximumFractionDigits 2 without a minimum, so a wallet with cents shows e.g. '3.391,5' instead of '3.391,50'.", "testID": "wallet-balance", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Poker table with the bet drawer open (6-max and 9-max at 390x844)", "issues": [
+        "Opening poker-size-toggle puts the drawer in the normal layout flow, and the rail uses flex:1, so the felt shrinks by about 150px. Hero hole cards then cover board cards 2-3 (8♣ 8♠ in 9-max; 5♠ 7♥ in 6-max).",
+        "With the drawer open in 9-max, seat 1 overlaps seat 2, the left bet chips overlap the 'Pote' pill, and the mid-left seat covers the first board card. Suggest showing the drawer as an absolute overlay above the action row, or keeping a minimum felt height."
+      ]},
+      {"screen": "Poker table with the drawer closed", "issues": [
+        "In 9-max, the seat 2 box sits about 7px into the board, and its bet chip touches the bottom of board card 1. The seat 1 bet chip is partly hidden behind the hero's hole cards.",
+        "The 'Assento livre' label overflows its 40-52px dashed circle, and the dealer notice pill ('Turn virou!') covers the top 'Assento livre' seat.",
+        "The drawer −/+ buttons are 40x36 and the presets are 36px tall, below the 44pt touch target."
+      ]},
+      {"screen": "Truco table", "issues": ["The floating truco-sound-toggle (top right) covers the bottom of the RIVAL score box in every state."]},
+      {"screen": "Slot", "issues": ["When the WIN box appears, the content below it moves down by about 6px (bet chips at y 599 → 605). The grid itself does not move."]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_iter21_micro_stakes.py", "/app/backend/tests/ui_iter21_poker_setup.py", "/app/backend/tests/dbg_iter21_int_rake.py", "/app/test_reports/pytest/iter21.xml"],
+  "action_items": [
+    "Fix the poker table layout when the bet drawer is open: overlay the drawer (position absolute above the action row) so the felt does not shrink and seats, hero cards and the board do not overlap.",
+    "Use fmtUnit(…, room.cents) in app/room/[code].tsx header (line 100) and waiting seat stacks (line 139).",
+    "Accept '.' in the micro buy-in inputs (create modal and room join) by treating it as the decimal separator.",
+    "Include cents in balance from /wallet/transactions and the slot endpoints (balance + cents/100), and in ledger balance_after.",
+    "Return a cents/micro flag in /rooms/open and /rooms/mine, and format the lobby BB as 0,02.",
+    "Raise button label truncates on web: shrink the font for long labels.",
+    "Move truco-sound-toggle so it does not cover the RIVAL score box.",
+    "Make the 'Assento livre' text fit its circle, and make drawer −/+ and presets at least 44px tall."
+  ],
+  "critical_code_review_comments": [
+    "wallet_move: the atomic pipeline update with an $expr guard is correct, and I saw no float drift. Ledger amount cents/100 is a float, which is fine.",
+    "server.py is 2194 lines (over 700); poker-table.tsx is 416 lines.",
+    "truco-table.tsx:317-318 has an orphan duplicated JSDoc comment (the sweep comment sits above DealFlight).",
+    "drawHint logic (poker-guide.tsx:70-92) reviewed: it needs a hole card (Omaha exactly 2); A-2-3-4 and J-Q-K-A count as Gutshot; 10-J-Q-K counts as open-ended. It looks correct.",
+    "unit_amount rounds buy-ins with more than 2 decimals silently (e.g. 1.005 → 100c). Consider rejecting them."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter21_micro_stakes.py", "/app/backend/tests/ui_iter21_poker_setup.py", "/app/backend/tests/dbg_iter21_int_rake.py"],
+  "success_rate": {"backend": "100% (9/9)", "frontend": "about 85%: all requested flows work; layout and format issues remain"},
+  "flaky_tests": ["test_integer_hand_rake failed once (rake 0) on the first run. That run used xdist with 2 workers on the same users 3/4, and a backend hot reload happened. It passed on 3 later serial runs."],
+  "seed_data_creation": "None. Test rooms were created by test users 1-9 (cash rooms R82PZL, G6SU46, XEWHFE, PAJTT3, truco ESFP9U) and all of them were left. The promoter got small real rake credits (centavos plus 5 chips) from test hands.",
+  "retest_needed": true,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Run test_iter21_micro_stakes.py with -n 0 (pytest.ini enables xdist and the tests share users 3/4). UI driver: python /app/backend/tests/ui_iter21_poker_setup.py <N players> <micro|none> <secs> <seats>. It writes the room code to /tmp/ui21_code, polls every seat including user 1 (the browser user), and bots check/call. Setup with 9 users takes about 25s. User 5 lacked balance for a 200 buy-in. The Truco helper is /tmp/truco_helper.py, driven by /tmp/truco_cmd (accept/run). Users 3 and 4 now hold cents (0,06 / 0,94).",
+  "rca_of_issue": "Drawer overlap: in poker-controls.tsx the drawer (Animated.View) is in normal flow inside wrap, so the controls column grows by about 150px. In poker-table the rail/felt uses flex:1, and seat positions are computed from the felt box, while card and seat sizes stay fixed, so everything gets crowded together. Wallet cents: /wallet/transactions and slot read user['balance'] directly instead of balance + cents/100."
+}

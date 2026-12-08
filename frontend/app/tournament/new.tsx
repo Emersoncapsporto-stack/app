@@ -1,4 +1,4 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Redirect, useRouter } from "expo-router";
 import React, { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api, fmt } from "@/src/api";
 import { useAuth } from "@/src/auth";
 import { Button, ErrorText, Icon } from "@/src/components/ui";
+import { AdminGate } from "@/src/components/admin-gate";
 import { colors, radius, spacing } from "@/src/theme";
 
 const SPLITS = ["100", "70,30", "60,30,10", "50,30,20"];
@@ -31,6 +32,14 @@ function Num({ label, value, onChange, testID }: { label: string; value: string;
 }
 
 export default function NewTournament() {
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.surface }}>
+      <AdminGate><NewTournamentInner /></AdminGate>
+    </View>
+  );
+}
+
+function NewTournamentInner() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const qc = useQueryClient();
@@ -40,9 +49,16 @@ export default function NewTournament() {
   const [teamSize, setTeamSize] = useState(1);
   const [name, setName] = useState("");
   const [f, setF] = useState({
-    max_players: "6", entry_fee: "100", bonus: "0", starting_stack: "1500", big_blind: "20", hands_per_level: "8",
+    max_players: "0", seats_per_table: "9", entry_fee: "100", bonus: "0", starting_stack: "1500", big_blind: "20", hands_per_level: "8",
     rebuy_fee: "100", rebuy_stack: "1500", rebuy_levels: "3", max_rebuys: "3", addon_fee: "100", addon_stack: "2000",
+    late_reg_levels: "2", level_minutes: "10",
   });
+  const [startDate, setStartDate] = useState("");
+  const [startTime, setStartTime] = useState("");
+  const [blinds, setBlinds] = useState("");
+  const [rebuyCond, setRebuyCond] = useState<"zero" | "le_start">("zero");
+  const status = useQuery({ queryKey: ["platform-status"], queryFn: () => api<any>("/platform/status") });
+  const feePct: number = status.data?.tournament_fee_percent ?? 0;
   const [split, setSplit] = useState("60,30,10");
   const [rebuy, setRebuy] = useState(true);
   const [addon, setAddon] = useState(true);
@@ -52,15 +68,34 @@ export default function NewTournament() {
   const pickGame = (g: "poker" | "truco") => {
     setGame(g);
     setVariant(g === "poker" ? "holdem" : "paulista");
-    setF({ ...f, max_players: g === "poker" ? "6" : "8" });
+    setF({ ...f, max_players: g === "poker" ? "0" : "8" });
   };
   const splitArr = split.split(/[,;\s]+/).filter(Boolean).map(Number);
   const splitOk = splitArr.length > 0 && splitArr.every((n) => n > 0) && splitArr.reduce((a, b) => a + b, 0) === 100;
-  const estPool = Number(f.entry_fee || 0) * Number(f.max_players || 0) + Number(f.bonus || 0);
+  const spt = Math.min(9, Math.max(2, Number(f.seats_per_table || 9)));
+  const cap = Number(f.max_players || 0);
+  const estPlayers = cap || spt * 2; // open registration: estimate with 2 full tables
+  const net = (v: number) => v - Math.floor((v * feePct) / 100);
+  const estPool = net(Number(f.entry_fee || 0) * estPlayers) + Number(f.bonus || 0);
+  const perRebuy = net(Number(f.rebuy_fee || 0));
+  const perAddon = net(Number(f.addon_fee || 0));
+  const estTables = Math.ceil(estPlayers / spt);
+  const parseStart = () => {
+    if (!startDate && !startTime) return null;
+    const m = startDate.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+    const t = startTime.match(/^(\d{2}):(\d{2})$/);
+    if (!m || !t) return undefined;
+    const d = new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]), Number(t[1]), Number(t[2]));
+    return isNaN(d.getTime()) || d.getTime() < Date.now() ? undefined : d.toISOString();
+  };
 
   const submit = async () => {
     if (name.trim().length < 2) return setErr("Dê um nome ao torneio");
     if (!splitOk) return setErr("A divisão do prêmio deve somar 100%");
+    const start_at = parseStart();
+    if (start_at === undefined) return setErr("Hora de início inválida (use DD/MM/AAAA e HH:MM no futuro)");
+    const schedule = blinds.split(/[,;\s]+/).filter(Boolean).map(Number);
+    if (schedule.some((b) => !b)) return setErr("Estrutura de blinds: use números separados por vírgula");
     setBusy(true);
     setErr(null);
     try {
@@ -68,12 +103,15 @@ export default function NewTournament() {
       const t = await api("/tournaments", {
         body: {
           name: name.trim(), game, variant, team_size: game === "truco" ? teamSize : 1, max_players: n("max_players"),
-          entry_fee: n("entry_fee"), bonus: n("bonus"), prize_split: splitArr,
+          ...(game === "poker" ? { seats_per_table: spt } : {}),
+          entry_fee: n("entry_fee"), bonus: n("bonus"), prize_split: splitArr, start_at,
           ...(game === "poker"
             ? {
                 starting_stack: n("starting_stack"), big_blind: n("big_blind"), hands_per_level: n("hands_per_level"),
                 rebuy_enabled: rebuy, rebuy_fee: n("rebuy_fee"), rebuy_stack: n("rebuy_stack"), rebuy_levels: n("rebuy_levels") || 1,
                 max_rebuys: n("max_rebuys") || 1, addon_enabled: addon, addon_fee: n("addon_fee"), addon_stack: n("addon_stack"),
+                late_reg_levels: n("late_reg_levels"), level_minutes: n("level_minutes"), rebuy_condition: rebuyCond,
+                blind_schedule: schedule.length ? schedule : null,
               }
             : {}),
         },
@@ -102,6 +140,14 @@ export default function NewTournament() {
         <TextInput testID="tournament-name-input" value={name} onChangeText={(t) => { setErr(null); setName(t); }} maxLength={60}
           placeholder="Ex: Torneio de Sexta" placeholderTextColor={colors.muted} style={styles.input} />
 
+        <Text style={styles.label}>Hora de início (opcional — começa sozinho)</Text>
+        <View style={styles.row}>
+          <TextInput testID="t-start-date" value={startDate} onChangeText={(t) => { setErr(null); setStartDate(t); }} placeholder="DD/MM/AAAA" maxLength={10}
+            placeholderTextColor={colors.muted} style={[styles.input, { flex: 1 }]} keyboardType="numbers-and-punctuation" />
+          <TextInput testID="t-start-time" value={startTime} onChangeText={(t) => { setErr(null); setStartTime(t); }} placeholder="HH:MM" maxLength={5}
+            placeholderTextColor={colors.muted} style={[styles.input, { flex: 1 }]} keyboardType="numbers-and-punctuation" />
+        </View>
+
         <Text style={styles.label}>Jogo</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
           <Chip testID="t-game-poker" label="Poker" on={game === "poker"} onPress={() => pickGame("poker")} />
@@ -118,7 +164,10 @@ export default function NewTournament() {
         </ScrollView>
 
         <View style={styles.row}>
-          <Num testID="t-max-players" label={game === "poker" ? "Vagas (2-6)" : "Vagas (2-32)"} value={f.max_players} onChange={set("max_players")} />
+          {game === "poker" ? <Num testID="t-seats-per-table" label="Lugares por mesa (2-9)" value={f.seats_per_table} onChange={set("seats_per_table")} /> : null}
+          <Num testID="t-max-players" label={game === "poker" ? "Limite total (0 = aberto)" : "Vagas (2-32)"} value={f.max_players} onChange={set("max_players")} />
+        </View>
+        <View style={styles.row}>
           <Num testID="t-entry-fee" label="Inscrição" value={f.entry_fee} onChange={set("entry_fee")} />
           <Num testID="t-bonus" label="Seu bônus" value={f.bonus} onChange={set("bonus")} />
         </View>
@@ -131,9 +180,19 @@ export default function NewTournament() {
         </ScrollView>
         <TextInput testID="t-split-input" value={split} onChangeText={(t) => { setErr(null); setSplit(t); }} placeholder="Ex: 50,30,20"
           placeholderTextColor={colors.muted} style={[styles.input, !splitOk && { borderColor: colors.error }]} />
-        <Text style={styles.hint}>
-          Prêmio estimado com mesa cheia: {fmt(estPool)} fichas{game === "poker" ? " + recompras/add-ons" : ""}
-        </Text>
+        <View style={styles.estBox} testID="t-estimate">
+          <Text style={styles.estTitle}>Prêmio estimado: {fmt(estPool)} fichas</Text>
+          <Text style={styles.hint}>
+            {cap ? `${cap} inscritos` : `Inscrições abertas · exemplo com ${estPlayers} inscritos`}
+            {game === "poker" ? ` · ${estTables} ${estTables === 1 ? "mesa" : "mesas"} de até ${spt}` : ""}
+            {feePct ? ` · taxa ${feePct}% descontada` : ""}
+          </Text>
+          {game === "poker" && (rebuy || addon) ? (
+            <Text style={styles.hint}>
+              {rebuy ? `+${fmt(perRebuy)} por rebuy` : ""}{rebuy && addon ? " · " : ""}{addon ? `+${fmt(perAddon)} por add-on` : ""} · o prêmio cresce com cada inscrição, rebuy e add-on
+            </Text>
+          ) : null}
+        </View>
 
         {game === "poker" ? (
           <>
@@ -142,6 +201,13 @@ export default function NewTournament() {
               <Num testID="t-big-blind" label="Big blind inicial" value={f.big_blind} onChange={set("big_blind")} />
               <Num testID="t-hands-level" label="Mãos por nível" value={f.hands_per_level} onChange={set("hands_per_level")} />
             </View>
+            <View style={styles.row}>
+              <Num testID="t-level-minutes" label="Minutos por nível (0 = por mãos)" value={f.level_minutes} onChange={set("level_minutes")} />
+              <Num testID="t-late-reg" label="Inscrição tardia até nível" value={f.late_reg_levels} onChange={set("late_reg_levels")} />
+            </View>
+            <Text style={styles.label}>Estrutura de blinds (big blind por nível, opcional)</Text>
+            <TextInput testID="t-blind-schedule" value={blinds} onChangeText={(t) => { setErr(null); setBlinds(t); }} placeholder="Ex: 20,30,40,60,80,100,150"
+              placeholderTextColor={colors.muted} style={styles.input} />
             <View style={styles.toggle}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.toggleTitle}>Rebuy (recompra)</Text>
@@ -155,6 +221,12 @@ export default function NewTournament() {
                 <Num testID="t-rebuy-stack" label="Fichas" value={f.rebuy_stack} onChange={set("rebuy_stack")} />
                 <Num testID="t-rebuy-levels" label="Até nível" value={f.rebuy_levels} onChange={set("rebuy_levels")} />
                 <Num testID="t-max-rebuys" label="Máx/jog." value={f.max_rebuys} onChange={set("max_rebuys")} />
+              </View>
+            ) : null}
+            {rebuy ? (
+              <View style={styles.chipRow}>
+                <Chip testID="t-rebuy-zero" label="Rebuy com 0 fichas" on={rebuyCond === "zero"} onPress={() => setRebuyCond("zero")} />
+                <Chip testID="t-rebuy-le" label="Rebuy ≤ fichas iniciais" on={rebuyCond === "le_start"} onPress={() => setRebuyCond("le_start")} />
               </View>
             ) : null}
             <View style={styles.toggle}>
@@ -197,6 +269,8 @@ const styles = StyleSheet.create({
   chipText: { color: colors.onSurfaceTertiary, fontWeight: "700" },
   chipTextOn: { color: colors.brand },
   hint: { color: colors.muted, fontSize: 12 },
+  estBox: { backgroundColor: colors.surfaceSecondary, borderRadius: radius.md, padding: spacing.md, gap: 4, borderWidth: 1, borderColor: colors.brandSecondary },
+  estTitle: { color: colors.brand, fontWeight: "900", fontSize: 16 },
   toggle: { flexDirection: "row", alignItems: "center", gap: spacing.md, backgroundColor: colors.surfaceSecondary, padding: spacing.md, borderRadius: radius.md },
   toggleTitle: { color: colors.onSurface, fontWeight: "800", fontSize: 15 },
 });

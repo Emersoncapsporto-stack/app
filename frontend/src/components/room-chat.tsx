@@ -9,8 +9,8 @@ import { colors, radius, spacing } from "@/src/theme";
 
 const EMOJIS = ["😂", "😎", "😡", "😱", "👏", "🔥", "🙏", "😭", "🤔", "💪", "🃏", "🍀", "😏", "🤡"];
 const PHRASES: Record<string, string[]> = {
-  truco: ["Truco, ladrão!", "Desce que é seu!", "Boa, parceiro!", "Tô com zap!", "Corre!", "Vamos virar!", "Que mão!"],
-  poker: ["Boa mão!", "All-in!", "Que sorte!", "Blefe!", "GG", "Bora!", "Tô de olho..."],
+  truco: ["Truco, seu malandro!", "Vai tu!", "Não tenho nada", "Beleza", "Melhor jogo", "Pato!", "Bom!", "Ufa", "Tô com zap!", "Corre!"],
+  poker: ["Boa mão!", "Você é tão sortudo!", "Trapacear bem!", "Essa foi por pouco!", "Vem pro All In!", "Blefe!", "GG", "Tô de olho..."],
 };
 
 type Msg = { id: string; seat: number; user_id: string; name: string; kind: "text" | "emoji"; text: string; ts: number };

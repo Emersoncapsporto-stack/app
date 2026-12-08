@@ -24,6 +24,8 @@ from pymongo.errors import DuplicateKeyError
 from pymongo import ASCENDING, DESCENDING, IndexModel, ReturnDocument
 from starlette.middleware.cors import CORSMiddleware
 
+import governance as gov
+import slot
 import poker
 from moderation import is_offensive
 import truco
@@ -34,12 +36,16 @@ load_dotenv(ROOT_DIR / '.env')
 client = AsyncIOMotorClient(os.environ['MONGO_URL'])
 db = client[os.environ['DB_NAME']]
 PROMOTER_EMAILS = {e.strip().lower() for e in os.environ.get('PROMOTER_EMAILS', '').split(',') if e.strip()}
+# OWNER_EMAIL (optional) locks the single platform owner too; owners are only ever decided by env, never by the DB
+PROMOTER_EMAILS |= {e.strip().lower() for e in os.environ.get('OWNER_EMAIL', '').split(',') if e.strip()}
 logger = logging.getLogger(__name__)
 
 INDEXES: dict[str, list[IndexModel]] = {
     "users": [IndexModel([("email", ASCENDING)], name="email", unique=True),
               IndexModel([("user_id", ASCENDING)], name="user_id", unique=True),
-              IndexModel([("name", ASCENDING)], name="name")],
+              IndexModel([("name", ASCENDING)], name="name"),
+              IndexModel([("player_number", ASCENDING)], name="player_number", unique=True,
+                         partialFilterExpression={"player_number": {"$exists": True}})],
     "user_sessions": [IndexModel([("session_token", ASCENDING)], name="token", unique=True),
                       IndexModel([("user_id", ASCENDING)], name="user_id"),
                       IndexModel([("expires_at", ASCENDING)], name="ttl", expireAfterSeconds=0)],
@@ -52,6 +58,11 @@ INDEXES: dict[str, list[IndexModel]] = {
                                  name="claim_once", unique=True)],
     "friends": [IndexModel([("user_id", ASCENDING), ("friend_id", ASCENDING)], name="pair", unique=True)],
     "invites": [IndexModel([("to", ASCENDING), ("created_at", DESCENDING)], name="to_created")],
+    "admin_elevations": [IndexModel([("exp", ASCENDING)], name="ttl", expireAfterSeconds=0)],
+    "audit": [IndexModel([("at", DESCENDING)], name="at")],
+    "slot_daily": [IndexModel([("user_id", ASCENDING), ("day", ASCENDING)], name="user_day", unique=True)],
+    "slot_spins": [IndexModel([("user_id", ASCENDING), ("at", DESCENDING)], name="user_at"),
+                   IndexModel([("at", DESCENDING)], name="at")],
     "tournaments": [IndexModel([("tid", ASCENDING)], name="tid", unique=True),
                     IndexModel([("status", ASCENDING), ("created_at", DESCENDING)], name="status_created")],
 }
@@ -84,10 +95,62 @@ class SessionIn(BaseModel):
     session_id: str
 
 
+OWNER_EMAIL = (os.environ.get("OWNER_EMAIL", "").split(",")[0].strip()
+               or (sorted(PROMOTER_EMAILS)[0] if PROMOTER_EMAILS else "")).lower()
+
+
+async def next_player_number(email):
+    """Atomic public ID (#1, #2, ...). #1 is reserved for the platform owner."""
+    if email.lower() == OWNER_EMAIL and not await db.users.find_one({"player_number": 1}, {"_id": 1}):
+        return 1
+    c = await db.counters.find_one_and_update({"_id": "player_number"}, {"$inc": {"seq": 1}}, upsert=True,
+                                              return_document=ReturnDocument.AFTER)
+    if c["seq"] == 1:  # #1 stays reserved for the owner even before they sign up
+        c = await db.counters.find_one_and_update({"_id": "player_number"}, {"$inc": {"seq": 1}},
+                                                  return_document=ReturnDocument.AFTER)
+    return c["seq"]
+
+
+async def ensure_player_number(u):
+    if u.get("player_number"):
+        return u
+    n = await next_player_number(u["email"])
+    r = await db.users.update_one({"user_id": u["user_id"], "player_number": {"$exists": False}}, {"$set": {"player_number": n}})
+    if r.modified_count:
+        u["player_number"] = n
+        return u
+    return await db.users.find_one({"user_id": u["user_id"]}, {"_id": 0})
+
+
+async def backfill_player_numbers():
+    """One-time migration: owner = #1, everyone else by registration date (#2, #3, ...)."""
+    if not await db.counters.find_one({"_id": "player_number"}):
+        users = await db.users.find({"player_number": {"$exists": False}}, {"_id": 0, "user_id": 1, "email": 1, "created_at": 1}) \
+            .sort("created_at", 1).to_list(None)
+        seq = 1
+        for u in users:
+            if u["email"].lower() == OWNER_EMAIL:
+                await db.users.update_one({"user_id": u["user_id"]}, {"$set": {"player_number": 1}})
+            else:
+                seq += 1
+                await db.users.update_one({"user_id": u["user_id"]}, {"$set": {"player_number": seq}})
+        await db.counters.update_one({"_id": "player_number"}, {"$setOnInsert": {"seq": seq}}, upsert=True)
+    async for u in db.users.find({"player_number": {"$exists": False}}, {"_id": 0}).sort("created_at", 1):
+        await ensure_player_number(u)
+
+
+def id_query(q):
+    """'15' or '#15' -> exact public-ID match."""
+    s = q.strip().lstrip("#").strip()
+    return {"player_number": int(s)} if s.isdigit() else None
+
+
 def public_user(u):
-    return {"user_id": u["user_id"], "email": u["email"], "name": u.get("name"), "picture": u.get("picture"),
-            "balance": u.get("balance", 0), "role": u.get("role", "player"),
-            "friend_code": u["user_id"].split("_")[-1][-6:].upper(), "referred_by": bool(u.get("referred_by"))}
+    return {"user_id": u["user_id"], "player_number": u.get("player_number"), "email": u["email"], "name": u.get("name"), "picture": u.get("picture"),
+            "balance": u.get("balance", 0) + (u.get("cents") or 0) / 100, "cents": u.get("cents") or 0, "role": u.get("role", "player"),
+            "friend_code": u["user_id"].split("_")[-1][-6:].upper(), "referred_by": bool(u.get("referred_by")),
+            "admin_role": gov.role_of(u), "agent_code": u.get("agent_code") if u.get("staff_role") == "agent" else None,
+            "agent_id": u.get("agent_id"), "status": u.get("status", "active")}
 
 
 async def get_user(request: Request):
@@ -105,6 +168,10 @@ async def get_user(request: Request):
     user = await db.users.find_one({"user_id": sess["user_id"]}, {"_id": 0})
     if not user:
         raise HTTPException(401, "Usuário não encontrado")
+    if user.get("status") in ("suspended", "banned"):
+        raise HTTPException(403, "Conta suspensa pela moderação")
+    if not user.get("player_number"):
+        user = await ensure_player_number(user)
     return user
 
 
@@ -116,11 +183,14 @@ async def get_promoter(user=Depends(get_user)):
 
 
 @api.post("/auth/session")
-async def auth_session(body: SessionIn):
+async def auth_session(body: SessionIn, request: Request):
+    ipkey = f"login:{gov.client_ip(request)}"
+    gov.check_lock(ipkey)
     async with httpx.AsyncClient(timeout=15) as hc:
         r = await hc.get("https://api.emergent.sh/auth/v1/env/oauth/session-data",
                          headers={"X-Session-ID": body.session_id})
     if r.status_code != 200:
+        await gov.register_fail(request, None, "login", ipkey)
         raise HTTPException(401, "Sessão inválida")
     data = r.json()
     email = data["email"].lower()
@@ -137,7 +207,7 @@ async def auth_session(body: SessionIn):
         user_id = f"user_{uuid.uuid4().hex[:12]}"
         await db.users.insert_one({
             "user_id": user_id, "email": email, "name": default_name, "picture": data.get("picture"),
-            "balance": 0, "role": role, "created_at": now_utc()})
+            "balance": 0, "role": role, "created_at": now_utc(), "player_number": await next_player_number(email)})
     token = data["session_token"]
     await db.user_sessions.update_one(
         {"session_token": token},
@@ -159,27 +229,80 @@ async def logout(request: Request, user=Depends(get_user)):
 
 
 # ---------------------------------------------------------------- wallet
-async def ledger(user_id, amount, kind, balance_after, note="", by=None, room=None):
+async def ledger(user_id, amount, kind, balance_after, note="", by=None, room=None, by_agent=None):
     await db.transactions.insert_one({
         "tx_id": f"tx_{uuid.uuid4().hex[:16]}", "user_id": user_id, "amount": amount, "kind": kind,
-        "balance_after": balance_after, "note": note, "by": by, "room": room, "created_at": now_utc()})
+        "balance_after": balance_after, "note": note, "by": by, "room": room, "created_at": now_utc(),
+        **({"by_agent": by_agent} if by_agent else {})})
 
 
-async def debit(user_id, amount, kind, room=None, note="", by=None):
+async def debit(user_id, amount, kind, room=None, note="", by=None, by_agent=None):
     u = await db.users.find_one_and_update({"user_id": user_id, "balance": {"$gte": amount}},
                                            {"$inc": {"balance": -amount}}, return_document=ReturnDocument.AFTER)
     if not u:
         return False
-    await ledger(user_id, -amount, kind, u["balance"], note, by, room)
+    await ledger(user_id, -amount, kind, u["balance"] + (u.get("cents") or 0) / 100, note, by, room, by_agent)
     return True
 
 
-async def credit(user_id, amount, kind, room=None, note="", by=None):
+async def credit(user_id, amount, kind, room=None, note="", by=None, by_agent=None):
     if amount <= 0:
         return
     u = await db.users.find_one_and_update({"user_id": user_id}, {"$inc": {"balance": amount}},
                                            return_document=ReturnDocument.AFTER)
-    await ledger(user_id, amount, kind, u["balance"], note, by, room)
+    await ledger(user_id, amount, kind, u["balance"] + (u.get("cents") or 0) / 100, note, by, room, by_agent)
+
+
+async def wallet_move(user_id, cents, kind, room=None, note=""):
+    """Exact centavo movement for micro-stakes tables: wallet = balance (whole chips) + cents (0-99).
+    Integer arithmetic inside one atomic pipeline update - no floating-point drift."""
+    if cents == 0:
+        return True
+    total = {"$add": [{"$multiply": ["$balance", 100]}, {"$ifNull": ["$cents", 0]}, cents]}
+    filt = {"user_id": user_id}
+    if cents < 0:
+        filt["$expr"] = {"$gte": [{"$add": [{"$multiply": ["$balance", 100]}, {"$ifNull": ["$cents", 0]}]}, -cents]}
+    u = await db.users.find_one_and_update(
+        filt, [{"$set": {"balance": {"$toLong": {"$floor": {"$divide": [total, 100]}}},
+                         "cents": {"$toInt": {"$mod": [total, 100]}}}}],
+        return_document=ReturnDocument.AFTER)
+    if not u:
+        return False
+    await ledger(user_id, cents / 100, kind, u["balance"] + u.get("cents", 0) / 100, note, None, room, None)
+    return True
+
+
+def wallet_cents(u):
+    return (u.get("balance") or 0) * 100 + (u.get("cents") or 0)
+
+
+async def room_debit(room, user_id, amt, kind):
+    """Debit in the table's unit (centavos on micro-stakes tables, whole chips elsewhere)."""
+    if room.get("cents"):
+        return await wallet_move(user_id, -amt, kind, room=room["code"])
+    return await debit(user_id, amt, kind, room=room["code"])
+
+
+async def room_credit(room, user_id, amt, kind, note=""):
+    if room.get("cents"):
+        return await wallet_move(user_id, amt, kind, room=room["code"], note=note)
+    return await credit(user_id, amt, kind, room=room["code"], note=note)
+
+
+def buyin_range(room):
+    st = room["stake"]
+    return (max(100, st * 20), max(200, st * 200)) if room.get("cents") else (st * 20, st * 200)
+
+
+def unit_amount(room, v):
+    """Client amounts (chips, may have centavos) -> table unit."""
+    if v is None:
+        return None
+    return int(round(v * 100)) if room.get("cents") else int(v)
+
+
+def money_txt(room, v):
+    return f"{v / 100:.2f}".replace(".", ",") if room.get("cents") else str(v)
 
 
 def tx_out(t):
@@ -187,10 +310,90 @@ def tx_out(t):
         "created_at": t["created_at"].isoformat(), "user_name": t.get("user_name")}
 
 
+@api.get("/me/stats")
+async def my_stats(user=Depends(get_user)):
+    async def n(kind):
+        return await db.transactions.count_documents({"user_id": user["user_id"], "kind": kind})
+    async def total(kinds):
+        agg = await db.transactions.aggregate([{"$match": {"user_id": user["user_id"], "kind": {"$in": kinds}}},
+                                               {"$group": {"_id": None, "s": {"$sum": "$amount"}}}]).to_list(1)
+        return agg[0]["s"] if agg else 0
+    tg, tw = await n("truco_stake"), await n("truco_win")
+    te, tp = await n("tournament_entry"), await n("tournament_prize")
+    agent = await db.users.find_one({"user_id": user.get("agent_id")}, {"_id": 0, "name": 1, "agent_code": 1}) if user.get("agent_id") else None
+    return {"truco_games": tg, "truco_wins": tw, "truco_rate": round(100 * tw / tg) if tg else 0,
+            "poker_tournaments": te, "poker_itm": tp, "poker_rate": round(100 * tp / te) if te else 0,
+            "poker_cash_net": await total(["poker_buyin", "poker_cashout"]),
+            "agent": {"name": agent.get("name"), "code": agent.get("agent_code")} if agent else None}
+
+
+class ChipRequestIn(BaseModel):
+    type: Literal["deposit", "withdraw"]
+    amount: int = Field(gt=0, le=100_000_000)
+    note: str = Field("", max_length=140)
+
+
+@api.post("/wallet/request")
+async def chip_request(body: ChipRequestIn, user=Depends(get_user)):
+    """Player asks their promoter (or the owner) to add/withdraw chips; staff settle it from their panel."""
+    gov.check_player(user)
+    if body.type == "deposit":
+        await gov.check_transfer(user, body.amount)
+    elif body.amount > user.get("balance", 0):
+        raise HTTPException(400, "Saldo insuficiente para o saque")
+    req = {"req_id": uuid.uuid4().hex[:12], "user_id": user["user_id"], "name": user.get("name"), "type": body.type,
+           "amount": body.amount, "note": body.note, "agent_id": user.get("agent_id"), "status": "pending", "created_at": now_utc()}
+    await db.chip_requests.insert_one(dict(req))
+    req["created_at"] = req["created_at"].isoformat()
+    return req
+
+
+@api.get("/wallet/requests")
+async def my_chip_requests(user=Depends(get_user)):
+    rows = await db.chip_requests.find({"user_id": user["user_id"]}, {"_id": 0}).sort("created_at", -1).to_list(20)
+    for r in rows:
+        r["created_at"] = r["created_at"].isoformat()
+    return rows
+
+
+@api.get("/staff/requests")
+async def staff_requests(user=Depends(get_user)):
+    role = gov.role_of(user)
+    if role not in ("owner", "agent"):
+        raise HTTPException(403, "Sem permissão")
+    q = {"status": "pending"} | ({"agent_id": user["user_id"]} if role == "agent" else {})
+    rows = await db.chip_requests.find(q, {"_id": 0}).sort("created_at", -1).to_list(100)
+    for r in rows:
+        r["created_at"] = r["created_at"].isoformat()
+    return rows
+
+
+class ResolveIn(BaseModel):
+    approve: bool
+
+
+@api.post("/staff/requests/{req_id}")
+async def resolve_request(req_id: str, body: ResolveIn, user=Depends(get_user)):
+    role = gov.role_of(user)
+    r = await db.chip_requests.find_one({"req_id": req_id, "status": "pending"}, {"_id": 0})
+    if not r or role not in ("owner", "agent") or (role == "agent" and r.get("agent_id") != user["user_id"]):
+        raise HTTPException(404, "Pedido não encontrado")
+    if body.approve:
+        target = await db.users.find_one({"user_id": r["user_id"]}, {"_id": 0})
+        kind = "credit" if r["type"] == "deposit" else "debit"
+        if role == "owner":
+            await do_adjust(target, r["amount"], kind, f"Pedido {req_id}", user)
+        else:
+            await gov.agent_adjust(gov.AgentAdjustIn(user_id=r["user_id"], amount=r["amount"], type=kind, reason=f"Pedido {req_id}"), user)
+    await db.chip_requests.update_one({"req_id": req_id}, {"$set": {"status": "approved" if body.approve else "rejected", "by": user["user_id"]}})
+    await gov.audit(user, "chip_request.approve" if body.approve else "chip_request.reject", r["user_id"], {"valor": r["amount"], "tipo": r["type"]})
+    return {"ok": True}
+
+
 @api.get("/wallet/transactions")
 async def my_transactions(user=Depends(get_user), limit: int = Query(50, ge=1, le=200)):
     txs = await db.transactions.find({"user_id": user["user_id"]}, {"_id": 0}).sort("created_at", -1).to_list(limit)
-    return {"balance": user.get("balance", 0), "transactions": [tx_out(t) for t in txs]}
+    return {"balance": user.get("balance", 0) + (user.get("cents") or 0) / 100, "transactions": [tx_out(t) for t in txs]}
 
 
 # ---------------------------------------------------------------- promoter
@@ -207,18 +410,28 @@ async def promoter_users(q: str = "", promoter=Depends(get_promoter)):
     if q.strip():
         import re
         rx = {"$regex": re.escape(q.strip()), "$options": "i"}
-        filt = {"$or": [{"name": rx}, {"email": rx}, {"user_id": rx}]}
-    users = await db.users.find(filt, {"_id": 0}).sort("name", 1).to_list(100)
+        filt = id_query(q) or {"$or": [{"name": rx}, {"email": rx}, {"user_id": rx}]}
+    users = await db.users.find(filt, {"_id": 0}).sort("player_number", 1).to_list(100)
     return [public_user(u) for u in users]
 
 
 @api.post("/promoter/adjust")
-async def promoter_adjust(body: AdjustIn, promoter=Depends(get_promoter)):
+async def promoter_adjust(body: AdjustIn, request: Request, promoter=Depends(get_promoter)):
+    await gov.require_critical(request, promoter)
     target = await db.users.find_one({"user_id": body.user_id}, {"_id": 0})
     if not target:
         raise HTTPException(404, "Jogador não encontrado")
-    by = promoter["name"] or promoter["email"]
+    await gov.step_up(request, promoter, body.amount, target)
+    out = await do_adjust(target, body.amount, body.type, body.note, promoter)
+    await gov.audit(promoter, f"balance.{body.type}", body.user_id, {"nome": target.get("name"), "valor": body.amount, "motivo": body.note})
+    return out
+
+
+async def do_adjust(target, amount, kind, note, actor):
+    body = AdjustIn(user_id=target["user_id"], amount=amount, type=kind, note=note[:140])
+    by = actor["name"] or actor["email"]
     if body.type == "credit":
+        await gov.check_transfer(target, body.amount)
         await credit(body.user_id, body.amount, "promoter_credit", note=body.note, by=by)
         # referral: the inviter earns 1 chip once their friend has signed up and made a first deposit
         if target.get("referred_by"):
@@ -254,22 +467,38 @@ def room_lock(code):
     return _locks.setdefault(code, asyncio.Lock())
 
 
+# heartbeat: every room poll/action marks the player as connected at that table
+OFFLINE_SECS = 8
+_seen: dict[tuple, float] = {}
+
+
+def mark_seen(code, uid):
+    _seen[(code, uid)] = time.time()
+
+
+def is_offline(code, uid):
+    t = _seen.get((code, uid))
+    return t is not None and time.time() - t > OFFLINE_SECS
+
+
 class CreateRoomIn(BaseModel):
     game: Literal["truco", "poker"]
     variant: Literal["paulista", "mineiro", "holdem", "omaha"]
     stake: int = Field(ge=1, le=1_000_000)  # truco: aposta por jogador; poker: big blind
-    players: int = Field(4, ge=2, le=6)
-    buy_in: Optional[int] = None
+    players: int = Field(4, ge=2, le=9)  # poker: 2–9 seats (9-max), truco: 2 or 4
+    buy_in: Optional[float] = None  # chips; micro-stakes tables accept centavos (e.g. 1.50)
     public: bool = False  # open table: listed in "Mesas livres", anyone can sit
+    micro: Optional[Literal["0.01/0.02", "0.02/0.05", "0.05/0.10"]] = None  # poker cash micro-stakes blinds
 
 
 class JoinIn(BaseModel):
-    buy_in: Optional[int] = None
+    buy_in: Optional[float] = None
 
 
 class ActionIn(BaseModel):
     action: str
     card: Optional[str] = None
+    covered: bool = False
     amount: int = 0
 
 
@@ -283,22 +512,28 @@ def seat_of(room, user_id):
 def room_view(room, user_id):
     seat = seat_of(room, user_id)
     out = {k: room.get(k) for k in ("code", "game", "variant", "host_id", "stake", "status", "max_players",
-                                    "version", "tournament", "tinfo")}
+                                    "version", "tournament", "tinfo", "notice", "micro")}
+    out["cents"] = bool(room.get("cents"))
     out["seats"] = [{"user_id": s["user_id"], "name": s["name"], "picture": s.get("picture"),
                      "stack": s.get("stack"), "out": s.get("out", False), "rebuys": s.get("rebuys", 0),
-                     "addon_used": s.get("addon_used", False), "pending_add": s.get("pending_add", 0)}
+                     "addon_used": s.get("addon_used", False), "pending_add": s.get("pending_add", 0),
+                     "away": s.get("away", False)}
                     if s else None for s in room["seats"]]
     out["my_seat"] = seat
     out["server_time"] = datetime.now(timezone.utc).timestamp()
     out["chat"] = room.get("chat", [])[-40:]
-    out["rake_percent"] = 0 if room.get("tournament") else RAKE_PERCENT
+    out["rake_percent"] = 0 if room.get("tournament") else (
+        gov.SETTINGS["truco_fee_percent"] if room["game"] == "truco" else gov.SETTINGS["rake_percent"])
+    out["paused"] = bool(room.get("paused"))
+    dc = (room.get("disconnected") or {}).get(user_id)
+    out["you_disconnected"] = bool(dc and seat is None and time.time() - dc < 600)
     if room["game"] == "truco":
         out["state"] = truco.view(room.get("state"), seat) if room.get("state") else None
         out["pot"] = room["stake"] * room["max_players"] if room["status"] != "waiting" else 0
     else:
         out["state"] = poker.view({"game": room.get("state") or {}, "seats": room["seats"],
-                                   "variant": room["variant"]}, seat)
-        out["min_buy_in"], out["max_buy_in"] = room["stake"] * 20, room["stake"] * 200
+                                   "variant": room["variant"], "code": room["code"]}, seat)
+        out["min_buy_in"], out["max_buy_in"] = buyin_range(room)
     return out
 
 
@@ -309,7 +544,6 @@ async def load_room(code):
     return room
 
 
-RAKE_PERCENT = 1  # house fee: 1% of each cash-game poker pot and of each truco match pot (not tournaments)
 
 
 async def promoter_user_id():
@@ -321,8 +555,17 @@ async def save_room(room):
     st = room.get("state") or {}
     if st.get("rake_pending"):
         pid = await promoter_user_id()
+        res = st.get("results") or []
+        net = sum(r.get("amount", 0) for r in res)
+        k = 100 if room.get("cents") else 1  # rake_events always recorded in chips
+        cv = (lambda v: v / k) if k > 1 else (lambda v: v)
+        await db.rake_events.insert_one({"room": room["code"], "amount": cv(st["rake_pending"]), "at": now_utc(), "game": "poker",
+                                         "unit": "cents" if k > 1 else "chips", "hand_no": st.get("hand_no"),
+                                         "gross": cv(net + st["rake_pending"]), "net": cv(net),
+                                         "user_ids": [x["user_id"] for x in room["seats"] if x]})
         if pid:
-            await credit(pid, st["rake_pending"], "rake", room=room["code"], note=f"Taxa {room['game']}")
+            await room_credit(room, pid, st["rake_pending"], "rake",
+                              note=f"Taxa poker mão #{st.get('hand_no')} · pote {money_txt(room, net + st['rake_pending'])} · líquido {money_txt(room, net)}")
             st["rake_pending"] = 0
     room["version"] = room.get("version", 0) + 1
     room["updated_at"] = now_utc()
@@ -338,29 +581,41 @@ async def settle_truco(room):
         await truco_match_done(room, st["winner_team"])
         return
     pot = room["stake"] * room["max_players"]
-    rake = pot * RAKE_PERCENT // 100
+    rake = int(pot * gov.SETTINGS["truco_fee_percent"] // 100)
     st["rake"] = rake
     if rake:
         pid = await promoter_user_id()
         if pid:
-            await credit(pid, rake, "rake", room=room["code"], note="Taxa truco")
+            await credit(pid, rake, "rake", room=room["code"],
+                         note=f"Taxa truco {gov.SETTINGS['truco_fee_percent']}% · pote {pot} · líquido {pot - rake}")
+        await db.rake_events.insert_one({"room": room["code"], "amount": rake, "at": now_utc(), "game": "truco",
+                                         "gross": pot, "net": pot - rake,
+                                         "user_ids": [x["user_id"] for x in room["seats"] if x]})
     winners = [s for i, s in enumerate(room["seats"]) if s and i % 2 == st["winner_team"]]
+    st["gross"], st["net"] = pot, pot - rake
     share, rem = divmod(pot - rake, len(winners))
     for i, w in enumerate(winners):
-        await credit(w["user_id"], share + (1 if i < rem else 0), "truco_win", room=room["code"])
+        await credit(w["user_id"], share + (1 if i < rem else 0), "truco_win", room=room["code"],
+                     note=f"Pote {pot} − taxa {rake}")
 
 
 async def poker_engine_room(room):
     """Poker engine expects game state at room['game']; adapt the stored doc."""
-    return {"game": room["state"], "seats": room["seats"], "variant": room["variant"],
-            "rake_pct": 0 if room.get("tournament") else RAKE_PERCENT}
+    return {"game": room["state"], "seats": room["seats"], "variant": room["variant"], "code": room["code"],
+            "rake_pct": 0 if room.get("tournament") else gov.SETTINGS["rake_percent"],
+            "rake_cap": gov.SETTINGS["rake_cap"], "nfnd": gov.SETTINGS["no_flop_no_drop"]}
 
 
 async def tick_room(room):
-    if room["status"] != "playing":
+    if room["status"] != "playing" or room.get("paused"):
         return False
     if room["game"] == "truco":
-        changed = truco.tick(room["state"])
+        st = room["state"]
+        a = truco.actor(st)
+        if a is not None and a not in st.setdefault("bots", []) and is_offline(room["code"], room["seats"][a]["user_id"]):
+            st["bots"].append(a)  # disconnected: the bot takes over right away
+            st["deadline"] = min(st.get("deadline", time.time()), time.time() + truco.BOT_DELAY)
+        changed = truco.tick(st)
         if room["state"]["phase"] == "game_over" and room["status"] != "finished":
             await settle_truco(room)
             return True  # persist "finished" so the prize is never paid twice
@@ -369,11 +624,37 @@ async def tick_room(room):
         g = room["state"]
         if g.get("phase") == "waiting" or (g.get("phase") == "hand_over" and time.time() - g.get("ended_at", time.time()) > 5):
             res = await poker_tournament_break(room)
-            if res == "finished":
+            if res in ("finished", "closed"):
                 return True
             if res == "wait":
                 return False
+            if g.get("phase") == "waiting":
+                poker.start_hand(await poker_engine_room(room))
+                return True
+    g = room["state"] or {}
+    if room.get("tournament") and g.get("phase") == "playing" and g.get("turn") is not None:
+        s = room["seats"][g["turn"]]
+        if s and (s.get("away") or is_offline(room["code"], s["user_id"])):
+            s["away"] = True  # Ausente (sit out): auto check/fold instantly, never eliminated for being offline
+            p = g["players"][str(g["turn"])]
+            poker.act(await poker_engine_room(room), g["turn"], "check" if p["bet"] >= g["current_bet"] else "fold")
+            return True
     return poker.tick(await poker_engine_room(room))
+
+
+async def poker_disconnects():
+    """Cash poker: a player offline for OFFLINE_SECS folds, stands up and gets the stack back in the wallet."""
+    rooms = db.rooms.find({"game": "poker", "status": {"$in": ["playing", "waiting"]}, "tournament": {"$exists": False}},
+                          {"_id": 0, "code": 1, "seats": 1})
+    async for r in rooms:
+        for s in r["seats"]:
+            if s and is_offline(r["code"], s["user_id"]):
+                u = await db.users.find_one({"user_id": s["user_id"]}, {"_id": 0})
+                if not u:
+                    continue
+                await leave_room(r["code"], u)
+                _seen.pop((r["code"], s["user_id"]), None)
+                await db.rooms.update_one({"code": r["code"]}, {"$set": {f"disconnected.{s['user_id']}": time.time()}})
 
 
 def new_code():
@@ -385,22 +666,30 @@ def new_code():
 async def create_room(body: CreateRoomIn, user=Depends(get_user)):
     if body.variant not in VARIANTS[body.game]:
         raise HTTPException(400, "Variante inválida")
+    gov.feature("truco" if body.game == "truco" else "cash_poker")
+    micro = {"0.01/0.02": (1, 2), "0.02/0.05": (2, 5), "0.05/0.10": (5, 10)}.get(body.micro) if body.game == "poker" else None
+    proto = {"stake": micro[1] if micro else body.stake, "cents": bool(micro), "code": ""}
+    buy = unit_amount(proto, body.buy_in) if body.game == "poker" else None
+    await gov.check_new_table(user, 1 if micro else body.stake, (buy / 100 if micro else buy) if buy else None)
     if body.game == "truco" and user.get("balance", 0) < body.stake:
         raise HTTPException(400, "Saldo insuficiente para a aposta da mesa")
     if body.game == "poker":
-        lo, hi = body.stake * 20, body.stake * 200
-        amt = body.buy_in or lo
+        lo, hi = buyin_range(proto)
+        amt = buy or lo
         if not lo <= amt <= hi:
-            raise HTTPException(400, f"Buy-in deve ser entre {lo} e {hi}")
-        if user.get("balance", 0) < amt:
+            raise HTTPException(400, f"Buy-in deve ser entre {money_txt(proto, lo)} e {money_txt(proto, hi)}")
+        if (wallet_cents(user) if micro else user.get("balance", 0)) < amt:
             raise HTTPException(400, "Saldo insuficiente para o buy-in")
-    n = body.players if body.game == "poker" else (2 if body.players == 2 else 4)
+    n = min(body.players, 9) if body.game == "poker" else (2 if body.players == 2 else 4)
     code = new_code()
     room = {"code": code, "game": body.game, "variant": body.variant, "host_id": user["user_id"],
             "stake": body.stake, "status": "waiting", "max_players": n, "seats": [None] * n, "state": None,
             "version": 0, "created_at": now_utc(), "public": body.public}
     if body.game == "poker":
         room["state"] = {"phase": "waiting", "sb": max(1, body.stake // 2), "bb": body.stake}
+        if micro:  # engine runs in centavos; stake = big blind in centavos
+            room.update({"stake": micro[1], "cents": True, "micro": body.micro})
+            room["state"].update({"sb": micro[0], "bb": micro[1]})
     await db.rooms.insert_one(room)
     try:
         await _join(code, user, body.buy_in)
@@ -417,6 +706,9 @@ async def _join(code, user, buy_in):
             return room
         if room.get("tournament"):
             raise HTTPException(400, "Mesa de torneio: inscreva-se pelo torneio")
+        gov.feature("truco" if room["game"] == "truco" else "cash_poker")
+        buy_in = unit_amount(room, buy_in) if room["game"] == "poker" else None
+        await gov.check_new_table(user, None, (buy_in / 100 if room.get("cents") else buy_in) if buy_in else None)
         if room["status"] == "finished":
             raise HTTPException(400, "Partida encerrada")
         if room["game"] == "truco" and room["status"] != "waiting":
@@ -430,11 +722,11 @@ async def _join(code, user, buy_in):
             if user.get("balance", 0) < room["stake"]:
                 raise HTTPException(400, "Saldo insuficiente para a aposta da mesa")
         else:
-            lo, hi = room["stake"] * 20, room["stake"] * 200
+            lo, hi = buyin_range(room)
             amt = buy_in or lo
             if not lo <= amt <= hi:
-                raise HTTPException(400, f"Buy-in deve ser entre {lo} e {hi}")
-            if not await debit(user["user_id"], amt, "poker_buyin", room=code):
+                raise HTTPException(400, f"Buy-in deve ser entre {money_txt(room, lo)} e {money_txt(room, hi)}")
+            if not await room_debit(room, user["user_id"], amt, "poker_buyin"):
                 raise HTTPException(400, "Saldo insuficiente para o buy-in")
             seat["stack"] = amt
         room["seats"][free[0]] = seat
@@ -454,7 +746,7 @@ async def open_rooms(user=Depends(get_user)):
     """Open (public) tables with a free seat — the 'Mesas livres' list."""
     rooms = await db.rooms.find({"public": True, "seats": None, "status": {"$in": ["waiting", "playing"]},
                                  "tournament": {"$exists": False}}, {"_id": 0}).sort("created_at", -1).to_list(30)
-    return [{"code": r["code"], "game": r["game"], "variant": r["variant"], "stake": r["stake"], "status": r["status"],
+    return [{"code": r["code"], "game": r["game"], "variant": r["variant"], "stake": r["stake"], "status": r["status"], "micro": r.get("micro"),
              "players": sum(1 for s in r["seats"] if s), "max_players": r["max_players"],
              "host": next((s["name"] for s in r["seats"] if s), None)}
             for r in rooms if not (r["game"] == "truco" and r["status"] != "waiting")
@@ -465,13 +757,14 @@ async def open_rooms(user=Depends(get_user)):
 async def my_rooms(user=Depends(get_user)):
     rooms = await db.rooms.find({"seats.user_id": user["user_id"], "status": {"$ne": "finished"}},
                                 {"_id": 0}).sort("created_at", -1).to_list(20)
-    return [{"code": r["code"], "game": r["game"], "variant": r["variant"], "stake": r["stake"],
+    return [{"code": r["code"], "game": r["game"], "variant": r["variant"], "stake": r["stake"], "micro": r.get("micro"),
              "status": r["status"], "players": sum(1 for s in r["seats"] if s), "max_players": r["max_players"]}
             for r in rooms]
 
 
 @api.post("/rooms/{code}/join")
 async def join_room(code: str, body: JoinIn, user=Depends(get_user)):
+    mark_seen(code.upper(), user["user_id"])
     room = await _join(code.upper(), user, body.buy_in)
     return room_view(room, user["user_id"])
 
@@ -479,15 +772,39 @@ async def join_room(code: str, body: JoinIn, user=Depends(get_user)):
 @api.get("/rooms/{code}")
 async def get_room(code: str, user=Depends(get_user)):
     code = code.upper()
+    mark_seen(code, user["user_id"])
     async with room_lock(code):
         room = await load_room(code)
-        if await tick_room(room):
+        changed = await tick_room(room)
+        seat = seat_of(room, user["user_id"])
+        if seat is not None and room["seats"][seat].get("away"):
+            room["seats"][seat]["away"] = False  # back from "Ausente"
+            changed = True
+        if changed:
+            await save_room(room)
+    return room_view(room, user["user_id"])
+
+
+@api.post("/rooms/{code}/resume")
+async def resume_control(code: str, user=Depends(get_user)):
+    """Reassumir: take the seat back from the bot."""
+    code = code.upper()
+    mark_seen(code, user["user_id"])
+    async with room_lock(code):
+        room = await load_room(code)
+        seat = seat_of(room, user["user_id"])
+        st = room.get("state") or {}
+        if seat is not None and seat in (st.get("bots") or []):
+            st["bots"].remove(seat)
+            if truco.actor(st) == seat:
+                st["deadline"] = time.time() + truco.TURN_SECONDS
             await save_room(room)
     return room_view(room, user["user_id"])
 
 
 @api.post("/rooms/{code}/start")
 async def start_room(code: str, user=Depends(get_user)):
+    mark_seen(code.upper(), user["user_id"])
     code = code.upper()
     async with room_lock(code):
         room = await load_room(code)
@@ -535,9 +852,14 @@ async def room_action(code: str, body: ActionIn, user=Depends(get_user)):
         seat = seat_of(room, user["user_id"])
         if seat is None or room["status"] != "playing":
             raise HTTPException(400, "Você não está jogando nesta mesa")
+        if room.get("paused"):
+            raise HTTPException(423, "Mesa pausada pela administração")
+        gov.check_player(user)
         try:
             if room["game"] == "truco":
-                truco.act(room["state"], seat, body.action, body.card)
+                if seat in (room["state"].get("bots") or []):
+                    room["state"]["bots"].remove(seat)  # any manual move takes control back from the bot
+                truco.act(room["state"], seat, body.action, body.card, body.covered)
                 if room["state"]["phase"] == "game_over":
                     await settle_truco(room)
             else:
@@ -567,6 +889,8 @@ async def room_chat(code: str, body: ChatIn, user=Depends(get_user)):
         raise HTTPException(400, "Emoji inválido")
     if not text:
         raise HTTPException(400, "Mensagem vazia")
+    if user.get("muted"):
+        raise HTTPException(403, "Você foi silenciado pela moderação")
     if body.kind == "text" and is_offensive(text):
         raise HTTPException(400, "Mensagem bloqueada: linguagem ofensiva não é permitida")
     now = time.time()
@@ -627,7 +951,7 @@ async def leave_room(code: str, user=Depends(get_user)):
             poker.fold_seat(await poker_engine_room(room), seat)
             stack = room["seats"][seat]["stack"]
             room["seats"][seat] = None
-            await credit(user["user_id"], stack, "poker_cashout", room=code)
+            await room_credit(room, user["user_id"], stack, "poker_cashout")
             if room["state"].get("phase") in ("hand_over", "waiting"):
                 if len([s for s in room["seats"] if s]) < 2:
                     room["status"] = "waiting" if any(room["seats"]) else "finished"
@@ -638,6 +962,39 @@ async def leave_room(code: str, user=Depends(get_user)):
                 room["host_id"] = nxt["user_id"]
         await save_room(room)
     return {"ok": True}
+
+
+class TopUpIn(BaseModel):
+    amount: Optional[float] = None
+
+
+@api.post("/rooms/{code}/topup")
+async def cash_topup(code: str, body: TopUpIn, user=Depends(get_user)):
+    """Cash poker: rebuy / top up your stack from the wallet while not in a live hand (e.g. after busting)."""
+    code = code.upper()
+    async with room_lock(code):
+        room = await load_room(code)
+        seat = seat_of(room, user["user_id"])
+        if room["game"] != "poker" or room.get("tournament") or seat is None or room["status"] == "finished":
+            raise HTTPException(400, "Recompra disponível só em mesas de poker cash")
+        gov.feature("rebuys")
+        gov.check_player(user)
+        st = room.get("state") or {}
+        pl = (st.get("players") or {}).get(str(seat))
+        if st.get("phase") == "playing" and pl and not pl["folded"]:
+            raise HTTPException(400, "Termine a mão atual antes de recomprar")
+        s = room["seats"][seat]
+        lo, hi = buyin_range(room)
+        amt = unit_amount(room, body.amount) or max(lo - s["stack"], 0) or lo
+        if amt <= 0 or s["stack"] + amt > hi:
+            raise HTTPException(400, f"Sua pilha pode ter no máximo {money_txt(room, hi)} fichas")
+        if not await room_debit(room, user["user_id"], amt, "poker_buyin"):
+            raise HTTPException(400, "Saldo insuficiente para a recompra")
+        s["stack"] += amt
+        if room["status"] == "playing" and st.get("phase") == "waiting":
+            poker.start_hand(await poker_engine_room(room))
+        await save_room(room)
+    return room_view(room, user["user_id"])
 
 
 @api.post("/rooms/{code}/rematch")
@@ -659,6 +1016,7 @@ class QuickIn(BaseModel):
     game: Literal["truco", "poker"]
     variant: Literal["paulista", "mineiro", "holdem", "omaha"]
     stake: int = Field(ge=1, le=1_000_000)
+    players: Literal[2, 4] = 2
 
 
 @api.post("/quickmatch")
@@ -666,13 +1024,17 @@ async def quickmatch(body: QuickIn, user=Depends(get_user)):
     """Seat the player at an open public table with the same game/variant/stake, or open a new one."""
     if body.variant not in VARIANTS[body.game]:
         raise HTTPException(400, "Variante inválida")
+    gov.feature("truco" if body.game == "truco" else "cash_poker")
     mine = await db.rooms.find_one({"public": True, "status": {"$ne": "finished"}, "game": body.game,
                                     "seats.user_id": user["user_id"]}, {"_id": 0, "code": 1})
     if mine:
         return room_view(await load_room(mine["code"]), user["user_id"])
     statuses = ["waiting"] if body.game == "truco" else ["waiting", "playing"]
-    cands = await db.rooms.find({"public": True, "game": body.game, "variant": body.variant, "stake": body.stake,
-                                 "status": {"$in": statuses}, "seats": None}, {"_id": 0, "code": 1}
+    q = {"public": True, "game": body.game, "variant": body.variant, "stake": body.stake,
+         "status": {"$in": statuses}, "seats": None}
+    if body.game == "truco":
+        q["max_players"] = body.players
+    cands = await db.rooms.find(q, {"_id": 0, "code": 1}
                                 ).sort("created_at", 1).to_list(10)
     buy_in = body.stake * 50 if body.game == "poker" else None
     for c in cands:
@@ -683,7 +1045,7 @@ async def quickmatch(body: QuickIn, user=Depends(get_user)):
             if "Saldo" in str(e.detail) or "Buy-in" in str(e.detail):
                 raise
     room = await create_room(CreateRoomIn(game=body.game, variant=body.variant, stake=body.stake,
-                                          players=2 if body.game == "truco" else 6, buy_in=buy_in), user)
+                                          players=body.players if body.game == "truco" else 5, buy_in=buy_in), user)
     await db.rooms.update_one({"code": room["code"]}, {"$set": {"public": True}})
     return room
 
@@ -964,7 +1326,8 @@ class TournamentIn(BaseModel):
     game: Literal["truco", "poker"]
     variant: Literal["paulista", "mineiro", "holdem", "omaha"]
     team_size: int = Field(1, ge=1, le=2)
-    max_players: int = Field(ge=2, le=32)
+    max_players: int = Field(ge=0, le=1000)  # poker: 0 = open registration (no cap)
+    seats_per_table: int = Field(9, ge=2, le=9)
     entry_fee: int = Field(ge=0, le=10_000_000)
     bonus: int = Field(0, ge=0, le=10_000_000)
     prize_split: list[int] = Field(min_length=1, max_length=10)
@@ -979,6 +1342,11 @@ class TournamentIn(BaseModel):
     addon_enabled: bool = False
     addon_fee: int = Field(0, ge=0, le=10_000_000)
     addon_stack: int = Field(0, ge=0, le=1_000_000)
+    start_at: Optional[datetime] = None  # Hora de início: auto-start when reached
+    late_reg_levels: int = Field(0, ge=0, le=10)
+    level_minutes: int = Field(0, ge=0, le=120)  # 0 = blinds go up by hands_per_level
+    blind_schedule: Optional[list[int]] = Field(None, max_length=30)
+    rebuy_condition: Literal["zero", "le_start"] = "zero"
 
 
 def t_lock(tid):
@@ -996,6 +1364,30 @@ async def save_t(t):
     await db.tournaments.replace_one({"tid": t["tid"]}, t)
 
 
+def t_level(t, g):
+    if t.get("level_minutes") and t.get("started_ts"):
+        return int((time.time() - t["started_ts"]) // (t["level_minutes"] * 60)) + 1
+    return g.get("hand_no", 0) // t["hands_per_level"] + 1
+
+
+def t_bb(t, level):
+    sch = t.get("blind_schedule")
+    if sch:
+        return sch[min(level - 1, len(sch) - 1)]
+    return max(2, int(t["big_blind"] * BLIND_MULTS[min(level - 1, len(BLIND_MULTS) - 1)]))
+
+
+async def t_fee(t, gross, what):
+    """Split a tournament payment: fee % to the house, the rest to the prize pool."""
+    fee = int(gross * t.get("fee_percent", 0) // 100)
+    if fee:
+        pid = await promoter_user_id()
+        if pid:
+            await credit(pid, fee, "tournament_fee", note=f"{t['name']} · {what}")
+    t["fees"] = t.get("fees", 0) + fee
+    return gross - fee
+
+
 def rebuy_open(t, level):
     return t["rebuy_enabled"] and level <= t["rebuy_levels"]
 
@@ -1006,8 +1398,11 @@ def addon_open(t, level):
 
 def poker_tinfo(t, g, level):
     hpl = t["hands_per_level"]
+    nxt = t["started_ts"] + level * t["level_minutes"] * 60 if t.get("level_minutes") and t.get("started_ts") else None
     return {"tid": t["tid"], "name": t["name"], "level": level, "sb": g["sb"], "bb": g["bb"],
-            "hands_to_next": hpl - (g.get("hand_no", 0) % hpl),
+            "hands_to_next": hpl - (g.get("hand_no", 0) % hpl), "next_level_at": nxt,
+            "late_reg_open": t.get("game") == "poker" and level <= t.get("late_reg_levels", 0),
+            "rebuy_condition": t.get("rebuy_condition", "zero"), "starting_stack": t["starting_stack"],
             "rebuy_open": rebuy_open(t, level), "addon_open": addon_open(t, level),
             "rebuy_fee": t["rebuy_fee"], "rebuy_stack": t["rebuy_stack"], "max_rebuys": t["max_rebuys"],
             "addon_fee": t["addon_fee"], "addon_stack": t["addon_stack"],
@@ -1031,8 +1426,10 @@ async def pay_tournament(t, groups):
     for i, r in enumerate(champs):
         r["prize"] += rem // len(champs) + (1 if i < rem % len(champs) else 0)
     names = {p["user_id"]: p["name"] for p in t["players"]}
+    nums = {p["user_id"]: p.get("num") for p in t["players"]}
     for r in results:
         r["name"] = names.get(r["user_id"])
+        r["num"] = nums.get(r["user_id"])
         if r["prize"] > 0:
             await credit(r["user_id"], r["prize"], "tournament_prize", note=t["name"])
     t["results"] = sorted(results, key=lambda r: r["place"])
@@ -1040,16 +1437,102 @@ async def pay_tournament(t, groups):
     t["finished_at"] = now_utc()
 
 
+def t_tables(t):
+    return t.get("tables") or ([t["room_code"]] if t.get("room_code") else [])
+
+
+def _alive(room):
+    return [i for i, s in enumerate(room["seats"]) if s and not s.get("out")]
+
+
+def t_remaining(t):
+    return len(t["players"]) - len(t["places"])
+
+
+def _chips(room):
+    g = room.get("state") or {}
+    total = sum((s.get("stack") or 0) + s.get("pending_add", 0) for s in room["seats"] if s and not s.get("out"))
+    if g.get("phase") == "playing":
+        total += sum(p["total"] for p in (g.get("players") or {}).values())
+    return total
+
+
+async def _mtt_counts(t, room):
+    """Alive players and chips per open table (this room from memory, the others from the DB)."""
+    counts, chips = {}, sum(q.get("stack", 0) for q in t.get("queue", []))
+    for c in t_tables(t):
+        r = room if c == room["code"] else await db.rooms.find_one({"code": c}, {"_id": 0, "seats": 1, "state": 1, "status": 1})
+        if not r or r.get("status") == "finished":
+            continue
+        counts[c] = len(_alive(r))
+        chips += _chips(r)
+    return counts, chips
+
+
+def _seat_out(t, room, i):
+    """Lift a player off this table (between hands) into the tournament's seating queue."""
+    s = dict(room["seats"][i])
+    s.pop("pending_add", None)
+    s["from"] = room["code"]
+    room["seats"][i] = None
+    (room["state"].get("players") or {}).pop(str(i), None)
+    t.setdefault("seat_map", {})[s["user_id"]] = None
+    t.setdefault("queue", []).append(s)
+    return s
+
+
+def _seat_in(t, room, q):
+    free = [i for i, s in enumerate(room["seats"]) if s is None or s.get("out")]
+    if not free:
+        return False
+    free.sort(key=lambda i: room["seats"][i] is not None)  # empty chairs first, then busted players' chairs
+    i = free[0]
+    (room["state"].get("players") or {}).pop(str(i), None)
+    src = q.pop("from", None)
+    room["seats"][i] = q
+    mark_seen(room["code"], q["user_id"])  # the 8s offline clock starts at seating
+    t.setdefault("seat_map", {})[q["user_id"]] = room["code"]
+    if src and src != room["code"]:
+        t.setdefault("moves", {})[q["user_id"]] = {"from": src, "to": room["code"], "at": time.time()}
+    return True
+
+
+async def _open_table(t, entries):
+    spt = t.get("seats_per_table", 9)
+    code = new_code()
+    bb = t_bb(t, t.get("level", 1))
+    g = {"phase": "waiting", "sb": bb // 2, "bb": bb, "dealer": secrets.randbelow(len(entries)) - 1}
+    room = {"code": code, "game": "poker", "variant": t["variant"], "host_id": t["created_by"], "stake": bb,
+            "status": "playing", "max_players": spt, "state": g, "seats": [None] * spt,
+            "version": 0, "created_at": now_utc(), "tournament": t["tid"]}
+    t.setdefault("tables", []).append(code)
+    for e in entries:
+        _seat_in(t, room, e)
+    room["tinfo"] = poker_tinfo(t, g, t.get("level", 1)) | {"table_no": len(t["tables"]), "tables": len(t["tables"])}
+    if len(entries) >= 2:
+        poker.start_hand(await poker_engine_room(room))
+    await db.rooms.insert_one(room)
+    return code
+
+
 async def poker_tournament_break(room):
-    """Between hands: apply rebuys/add-ons, eliminate busted players, raise blinds, finish & pay."""
+    async with t_lock(room["tournament"]):
+        return await _t_break(room)
+
+
+async def _t_break(room):
+    """Between hands: rebuys/add-ons, eliminations, blinds, table balancing/breaking, finish & pay."""
     t = await load_t(room["tournament"])
     g = room["state"]
+    code = room["code"]
+    spt = t.get("seats_per_table", 9)
     seats = [s for s in room["seats"] if s]
     for s in seats:
         if s.get("pending_add"):
             s["stack"] += s["pending_add"]
             s["pending_add"] = 0
-    level = g.get("hand_no", 0) // t["hands_per_level"] + 1
+    level = max(t_level(t, g), t.get("level", 1))
+    t["level"] = level
     r_open = rebuy_open(t, level)
     alive = [s for s in seats if s["stack"] > 0]
     waiting = [s for s in seats if s["stack"] == 0 and not s.get("out") and not s.get("left") and r_open
@@ -1058,15 +1541,16 @@ async def poker_tournament_break(room):
         if not g.get("rebuy_wait_until"):
             g["rebuy_wait_until"] = time.time() + 20
         if time.time() < g["rebuy_wait_until"]:
-            room["tinfo"] = poker_tinfo(t, g, level)
+            room["tinfo"] = (room.get("tinfo") or {}) | poker_tinfo(t, g, level)
+            await save_t(t)
             return "wait"
         waiting = []
     g.pop("rebuy_wait_until", None)
-    remaining = len([s for s in seats if not s.get("out")])
+    remaining = t_remaining(t)
     contrib = {k: p["total"] for k, p in (g.get("players") or {}).items()}
     idx = {id(s): i for i, s in enumerate(room["seats"]) if s}
     busted = [s for s in seats if s["stack"] == 0 and not s.get("out") and s not in waiting]
-    # worst place first: players who left rank below busted ones; then fewer chips at hand start; later leavers rank higher
+
     def rank_key(s):  # ascending = worse place first
         if s.get("left"):
             return (2 if s.get("left_stack", 0) > 0 else 0, s.get("left_at", 0))
@@ -1076,21 +1560,73 @@ async def poker_tournament_break(room):
         s["out"] = True
         t["places"][s["user_id"]] = remaining
         remaining -= 1
-    g["bb"] = max(2, int(t["big_blind"] * BLIND_MULTS[min(level - 1, len(BLIND_MULTS) - 1)]))
+    g["bb"] = t_bb(t, level)
     g["sb"] = g["bb"] // 2
     room["stake"] = g["bb"]
-    room["tinfo"] = poker_tinfo(t, g, level)
-    if (len(alive) == 1 and not waiting) or not alive:
-        if alive:
-            t["places"][alive[0]["user_id"]] = 1
+
+    if remaining <= 1:
+        champ = [p["user_id"] for p in t["players"] if p["user_id"] not in t["places"]]
+        if champ:
+            t["places"][champ[0]] = 1
         room["status"] = "finished"
         g["phase"] = "finished"
         await pay_tournament(t, [(p, [[uid]]) for uid, p in sorted(t["places"].items(), key=lambda kv: kv[1])])
-        room["tinfo"]["finished"] = True
-        await db.tournaments.update_one({"tid": t["tid"]}, {"$set": {
-            "places": t["places"], "results": t["results"], "status": "finished", "finished_at": t["finished_at"]}})
+        others = [c for c in t_tables(t) if c != code]
+        if others:
+            await db.rooms.update_many({"code": {"$in": others}}, {"$set": {"status": "finished"}})
+        t["seat_map"] = {}
+        room["tinfo"] = (room.get("tinfo") or {}) | poker_tinfo(t, g, level) | {"finished": True, "tables": 0, "remaining": 1}
+        await save_t(t)
         return "finished"
-    await db.tournaments.update_one({"tid": t["tid"]}, {"$set": {"places": t["places"]}})
+
+    counts, chips = await _mtt_counts(t, room)
+    tables = [c for c in t_tables(t) if c in counts]
+    t["tables"] = tables
+    q = t.setdefault("queue", [])
+    needed = max(1, -(-remaining // spt))
+    mine = counts.get(code, 0)
+    notices = []
+    # 1) table breaking: too many tables for the players left -> the shortest table closes
+    if len(tables) > needed:
+        breaker = min(tables, key=lambda c: (counts[c], -tables.index(c)))
+        if breaker == code:
+            for i in _alive(room):
+                _seat_out(t, room, i)
+            room["status"] = "finished"
+            g["phase"] = "finished"
+            t["tables"] = [c for c in tables if c != code]
+            room["tinfo"] = (room.get("tinfo") or {}) | {"closed": True, "tables": len(t["tables"])}
+            room["notice"] = {"text": "Mesa encerrada: jogadores redistribuídos", "at": time.time()}
+            await save_t(t)
+            return "closed"
+    # 2) balancing: a table with more than its fair share sends the players about to post the big blind
+    n_tables = len(tables)
+    target = -(-remaining // n_tables)
+    deficit = sum(max(0, target - c) for c in counts.values()) - len(q)
+    if mine > target and mine - min(counts.values()) > 1 and deficit > 0:
+        idxs = [i for i in _alive(room) if room["seats"][i]["stack"] > 0]
+        order = poker._order_from(idxs, g.get("dealer", -1))
+        order = order[2:] + order[:2]
+        for i in order[:min(mine - target, deficit)]:
+            s = _seat_out(t, room, i)
+            notices.append(f"{s['name'].split(' ')[0]} trocou de mesa")
+            mine -= 1
+    # 3) fill open seats from the queue (moved, broken-table and late-registered players)
+    while q and mine < target and _seat_in(t, room, q[0]):
+        arrived = q.pop(0)
+        notices.append(f"{arrived['name'].split(' ')[0]} chegou à mesa")
+        mine += 1
+    # 4) more players than seats (late registration): open a new table
+    if len(q) >= 2 and remaining > sum(spt for _ in tables):
+        batch, t["queue"] = q[:spt], q[spt:]
+        await _open_table(t, batch)
+    if notices:
+        room["notice"] = {"text": " · ".join(notices), "at": time.time()}
+    room["tinfo"] = poker_tinfo(t, g, level) | {
+        "tables": len(t["tables"]), "table_no": t["tables"].index(code) + 1 if code in t["tables"] else 1,
+        "remaining": remaining, "avg_stack": chips // max(1, remaining), "final_table": len(t["tables"]) == 1,
+        "seats_per_table": spt}
+    await save_t(t)
     return "go"
 
 
@@ -1151,8 +1687,11 @@ def t_public(t, user_id):
     out = {k: t.get(k) for k in ("tid", "name", "game", "variant", "team_size", "max_players", "entry_fee", "bonus",
                                  "prize_split", "prize_pool", "status", "starting_stack", "big_blind",
                                  "hands_per_level", "rebuy_enabled", "rebuy_fee", "rebuy_stack", "rebuy_levels",
-                                 "max_rebuys", "addon_enabled", "addon_fee", "addon_stack", "results", "room_code")}
+                                 "max_rebuys", "addon_enabled", "addon_fee", "addon_stack", "results", "room_code",
+                                 "late_reg_levels", "level_minutes", "blind_schedule", "rebuy_condition", "fee_percent", "fees")}
     out["created_at"] = t["created_at"].isoformat()
+    out["start_at"] = t["start_at"].isoformat() if t.get("start_at") else None
+    out["paused"] = bool(t.get("paused"))
     out["players"] = t["players"]
     out["registered"] = any(p["user_id"] == user_id for p in t["players"])
     out["places"] = t.get("places", {})
@@ -1166,21 +1705,60 @@ def t_public(t, user_id):
             for m in rnd:
                 if m["winner"] is None and m["room"] and any(u and user_id in u for u in m["units"]):
                     my_room = m["room"]
+    elif t.get("seat_map") is not None and t.get("tables") is not None:
+        my_room = t["seat_map"].get(user_id)
     elif t.get("room_code") and out["registered"]:
         my_room = t["room_code"]
     out["my_room"] = my_room if t["status"] == "running" else None
+    out["seats_per_table"] = t.get("seats_per_table", 6 if t["game"] == "poker" else None)
+    out["tables"] = t_tables(t) if t["status"] == "running" else []
+    out["level"] = t.get("level", 1)
+    out["waiting_seat"] = t["status"] == "running" and user_id in (t.get("seat_map") or {}) and my_room is None \
+        and user_id not in out["places"]
+    mv = (t.get("moves") or {}).get(user_id)
+    out["my_move"] = mv if mv and time.time() - mv["at"] < 60 else None
+    return out
+
+
+async def t_live(t, out):
+    """Multi-table live view: per-table status, players left, average stack, current blinds."""
+    tables, chips = [], sum(q.get("stack", 0) for q in t.get("queue", []))
+    for i, c in enumerate(t_tables(t) if t["status"] == "running" else []):
+        r = await db.rooms.find_one({"code": c}, {"_id": 0, "seats": 1, "state": 1, "status": 1})
+        if not r or r["status"] == "finished":
+            continue
+        alive = [r["seats"][k] for k in _alive(r)]
+        chips += _chips(r)
+        st = r.get("state") or {}
+        tables.append({"code": c, "no": i + 1, "players": len(alive), "seats": len(r["seats"]),
+                       "phase": st.get("phase"), "hand_no": st.get("hand_no", 0),
+                       "chip_leader": max(alive, key=lambda s: s.get("stack") or 0)["name"] if alive else None,
+                       "names": [s["name"] for s in alive]})
+    rem = t_remaining(t) if t["status"] == "running" else (1 if t["status"] == "finished" else len(t["players"]))
+    bb = t_bb(t, t.get("level", 1)) if t["game"] == "poker" else None
+    out["live"] = {"tables": tables, "active_tables": len(tables), "remaining": rem,
+                   "avg_stack": chips // rem if rem and t["status"] == "running" else (None if t["status"] == "finished" else t.get("starting_stack")),
+                   "level": t.get("level", 1), "sb": bb // 2 if bb else None, "bb": bb,
+                   "queue": len(t.get("queue", [])), "final_table": len(tables) == 1 and t["status"] == "running"}
     return out
 
 
 @api.post("/tournaments")
-async def create_tournament(body: TournamentIn, promoter=Depends(get_promoter)):
+async def create_tournament(body: TournamentIn, request: Request, promoter=Depends(get_promoter)):
+    await gov.need("tournaments")(request, promoter)
+    gov.feature("tournaments")
+    lim = gov.SETTINGS["limits"]
+    if body.rebuy_enabled and body.max_rebuys > lim["max_rebuys"]:
+        raise HTTPException(400, f"Máximo de recompras permitido: {lim['max_rebuys']}")
+    if body.addon_enabled and lim["max_addons"] < 1:
+        raise HTTPException(400, "Add-ons estão bloqueados pelos limites da plataforma")
     if body.variant not in VARIANTS[body.game]:
         raise HTTPException(400, "Variante inválida")
     if sum(body.prize_split) != 100 or any(p <= 0 for p in body.prize_split):
         raise HTTPException(400, "A divisão do prêmio deve somar 100%")
     if body.game == "poker":
-        if body.max_players > 6:
-            raise HTTPException(400, "Torneio de poker: máximo de 6 jogadores (mesa única)")
+        if body.max_players == 1:
+            raise HTTPException(400, "Limite de inscritos: 0 (aberto) ou pelo menos 2")
         if body.big_blind * 10 > body.starting_stack:
             raise HTTPException(400, "Fichas iniciais devem ser pelo menos 10x o big blind")
         if body.rebuy_enabled and body.rebuy_stack <= 0:
@@ -1188,9 +1766,18 @@ async def create_tournament(body: TournamentIn, promoter=Depends(get_promoter)):
         if body.addon_enabled and body.addon_stack <= 0:
             raise HTTPException(400, "Defina as fichas do add-on")
     else:
+        if body.max_players > 32:
+            raise HTTPException(400, "Torneio de truco: máximo de 32 jogadores")
         if body.max_players % body.team_size or body.max_players < 2 * body.team_size:
             raise HTTPException(400, "Número de jogadores inválido para o formato")
+    if body.blind_schedule and (any(b < 2 for b in body.blind_schedule) or body.blind_schedule != sorted(body.blind_schedule)):
+        raise HTTPException(400, "A estrutura de blinds deve ser crescente (big blind ≥ 2)")
     t = body.model_dump()
+    if body.blind_schedule:
+        t["big_blind"] = body.blind_schedule[0]
+    if body.start_at and body.start_at.tzinfo is None:
+        t["start_at"] = body.start_at.replace(tzinfo=timezone.utc)
+    t["fee_percent"] = gov.SETTINGS["tournament_fee_percent"]
     t.update({"tid": f"t_{uuid.uuid4().hex[:10]}", "status": "registering", "players": [], "prize_pool": body.bonus,
               "places": {}, "results": None, "bracket": None, "room_code": None,
               "created_by": promoter["user_id"], "created_at": now_utc()})
@@ -1208,25 +1795,50 @@ async def list_tournaments(user=Depends(get_user)):
 
 @api.get("/tournaments/{tid}")
 async def get_tournament(tid: str, user=Depends(get_user)):
-    return t_public(await load_t(tid), user["user_id"])
+    t = await load_t(tid)
+    return await t_live(t, t_public(t, user["user_id"]))
 
 
 @api.post("/tournaments/{tid}/register")
 async def register_tournament(tid: str, user=Depends(get_user)):
+    gov.feature("tournaments")
+    gov.check_player(user)
     async with t_lock(tid):
         t = await load_t(tid)
+        if t["status"] == "running" and t["game"] == "poker" and t_tables(t):
+            return await late_register(t, user)
         if t["status"] != "registering":
             raise HTTPException(400, "Inscrições encerradas")
         if any(p["user_id"] == user["user_id"] for p in t["players"]):
             raise HTTPException(400, "Você já está inscrito")
-        if len(t["players"]) >= t["max_players"]:
+        if t["max_players"] and len(t["players"]) >= t["max_players"]:
             raise HTTPException(400, "Torneio lotado")
         if t["entry_fee"] and not await debit(user["user_id"], t["entry_fee"], "tournament_entry", note=t["name"]):
             raise HTTPException(400, "Saldo insuficiente para a inscrição")
         t["players"].append({"user_id": user["user_id"], "name": user.get("name") or user["email"].split("@")[0],
-                             "picture": user.get("picture")})
+                             "picture": user.get("picture"), "num": user.get("player_number")})
         t["prize_pool"] += t["entry_fee"]
         await save_t(t)
+    return t_public(t, user["user_id"])
+
+
+async def late_register(t, user):
+    """Late entry: the player waits in the seating queue; the next table break seats them (or opens a new table)."""
+    if not t.get("level", 1) <= t.get("late_reg_levels", 0):
+        raise HTTPException(400, "Inscrição tardia encerrada")
+    if any(p["user_id"] == user["user_id"] for p in t["players"]):
+        raise HTTPException(400, "Você já está inscrito")
+    if t["max_players"] and len(t["players"]) >= t["max_players"]:
+        raise HTTPException(400, "Torneio lotado")
+    if t["entry_fee"] and not await debit(user["user_id"], t["entry_fee"], "tournament_entry", note=f"{t['name']} (tardia)"):
+        raise HTTPException(400, "Saldo insuficiente para a inscrição")
+    player = {"user_id": user["user_id"], "name": user.get("name") or user["email"].split("@")[0], "picture": user.get("picture"),
+              "num": user.get("player_number")}
+    t["players"].append(player)
+    t["prize_pool"] += await t_fee(t, t["entry_fee"], "inscrição tardia")
+    t.setdefault("queue", []).append(player | {"stack": t["starting_stack"], "rebuys": 0})
+    t.setdefault("seat_map", {})[user["user_id"]] = None
+    await save_t(t)
     return t_public(t, user["user_id"])
 
 
@@ -1244,7 +1856,8 @@ async def unregister_tournament(tid: str, user=Depends(get_user)):
 
 
 @api.post("/tournaments/{tid}/cancel")
-async def cancel_tournament(tid: str, promoter=Depends(get_promoter)):
+async def cancel_tournament(tid: str, request: Request, promoter=Depends(get_promoter)):
+    await gov.need("tournaments")(request, promoter)
     async with t_lock(tid):
         t = await load_t(tid)
         if t["status"] != "registering":
@@ -1257,27 +1870,31 @@ async def cancel_tournament(tid: str, promoter=Depends(get_promoter)):
 
 
 @api.post("/tournaments/{tid}/start")
-async def start_tournament(tid: str, promoter=Depends(get_promoter)):
+async def start_tournament(tid: str, request: Request, promoter=Depends(get_promoter)):
+    await gov.need("tournaments")(request, promoter)
     async with t_lock(tid):
         t = await load_t(tid)
         if t["status"] != "registering":
             raise HTTPException(400, "Torneio já iniciado")
+        await _start_t(t)
+    return t_public(t, promoter["user_id"])
+
+
+async def _start_t(t):
+    if True:
         players = list(t["players"])
         secrets.SystemRandom().shuffle(players)
         if t["game"] == "poker":
             if len(players) < 2:
                 raise HTTPException(400, "São necessários pelo menos 2 inscritos")
-            code = new_code()
-            g = {"phase": "waiting", "sb": t["big_blind"] // 2, "bb": t["big_blind"]}
-            room = {"code": code, "game": "poker", "variant": t["variant"], "host_id": t["created_by"],
-                    "stake": t["big_blind"], "status": "playing", "max_players": len(players), "state": g,
-                    "version": 0, "created_at": now_utc(), "tournament": tid,
-                    "seats": [{"user_id": p["user_id"], "name": p["name"], "picture": p.get("picture"),
-                               "stack": t["starting_stack"], "rebuys": 0} for p in players]}
-            room["tinfo"] = poker_tinfo(t, g, 1)
-            poker.start_hand(await poker_engine_room(room))
-            await db.rooms.insert_one(room)
-            t["room_code"] = code
+            t["started_ts"] = time.time()
+            t.update({"level": 1, "tables": [], "queue": [], "seat_map": {}, "moves": {}})
+            spt = t.get("seats_per_table", 9)
+            k = -(-len(players) // spt)  # 1-9 -> 1 table, 10-18 -> 2, ...
+            for gi in range(k):
+                await _open_table(t, [{"user_id": p["user_id"], "name": p["name"], "picture": p.get("picture"),
+                                       "stack": t["starting_stack"], "rebuys": 0} for p in players[gi::k]])
+            t["room_code"] = t["tables"][0]
         else:
             ts = t["team_size"]
             if len(players) < 2 * ts or len(players) % ts:
@@ -1298,11 +1915,13 @@ async def start_tournament(tid: str, promoter=Depends(get_promoter)):
             for i in range(len(matches)):
                 await create_truco_match(t, 0, i)
             await advance_bracket(t)
+        entries = t["entry_fee"] * len(players)
+        t["prize_pool"] -= entries - await t_fee(t, entries, "inscrições")
         if t["status"] == "registering":
             t["status"] = "running"
         t["started_at"] = now_utc()
+        t["started_ts"] = t.get("started_ts") or time.time()
         await save_t(t)
-    return t_public(t, promoter["user_id"])
 
 
 async def _tourney_seat(code, user):
@@ -1327,13 +1946,16 @@ def _add_chips(room, seat, s, chips):
 
 @api.post("/rooms/{code}/rebuy")
 async def tourney_rebuy(code: str, user=Depends(get_user)):
+    gov.feature("rebuys")
     code = code.upper()
     async with room_lock(code):
         room, seat, s, t = await _tourney_seat(code, user)
         if not rebuy_open(t, room["tinfo"]["level"]):
             raise HTTPException(400, "Período de recompra encerrado")
-        if s["stack"] + s.get("pending_add", 0) > 0:
-            raise HTTPException(400, "Recompra só quando suas fichas acabarem")
+        limit = t["starting_stack"] if t.get("rebuy_condition") == "le_start" else 0
+        if s["stack"] + s.get("pending_add", 0) > limit:
+            raise HTTPException(400, "Recompra só quando suas fichas acabarem" if not limit else
+                                f"Recompra só com {limit} fichas ou menos")
         p = (room["state"].get("players") or {}).get(str(seat))
         if room["state"].get("phase") == "playing" and p and not p["folded"]:
             raise HTTPException(400, "Aguarde o fim da mão para recomprar")
@@ -1341,7 +1963,9 @@ async def tourney_rebuy(code: str, user=Depends(get_user)):
             raise HTTPException(400, "Limite de recompras atingido")
         if t["rebuy_fee"] and not await debit(user["user_id"], t["rebuy_fee"], "tournament_rebuy", note=t["name"]):
             raise HTTPException(400, "Saldo insuficiente para a recompra")
-        await db.tournaments.update_one({"tid": t["tid"]}, {"$inc": {"prize_pool": t["rebuy_fee"]}})
+        async with t_lock(t["tid"]):
+            net = await t_fee(t, t["rebuy_fee"], "recompra")
+            await db.tournaments.update_one({"tid": t["tid"]}, {"$inc": {"prize_pool": net, "fees": t["rebuy_fee"] - net}})
         s["rebuys"] = s.get("rebuys", 0) + 1
         _add_chips(room, seat, s, t["rebuy_stack"])
         await save_room(room)
@@ -1350,6 +1974,7 @@ async def tourney_rebuy(code: str, user=Depends(get_user)):
 
 @api.post("/rooms/{code}/addon")
 async def tourney_addon(code: str, user=Depends(get_user)):
+    gov.feature("rebuys")
     code = code.upper()
     async with room_lock(code):
         room, seat, s, t = await _tourney_seat(code, user)
@@ -1359,11 +1984,84 @@ async def tourney_addon(code: str, user=Depends(get_user)):
             raise HTTPException(400, "Você já fez o add-on")
         if t["addon_fee"] and not await debit(user["user_id"], t["addon_fee"], "tournament_addon", note=t["name"]):
             raise HTTPException(400, "Saldo insuficiente para o add-on")
-        await db.tournaments.update_one({"tid": t["tid"]}, {"$inc": {"prize_pool": t["addon_fee"]}})
+        async with t_lock(t["tid"]):
+            net = await t_fee(t, t["addon_fee"], "add-on")
+            await db.tournaments.update_one({"tid": t["tid"]}, {"$inc": {"prize_pool": net, "fees": t["addon_fee"] - net}})
         s["addon_used"] = True
         _add_chips(room, seat, s, t["addon_stack"])
         await save_room(room)
     return room_view(room, user["user_id"])
+
+
+# ---------------------------------------------------------------- governance hooks
+async def gov_pause_room(code, paused):
+    async with room_lock(code):
+        room = await load_room(code)
+        room["paused"] = paused
+        st = room.get("state") or {}
+        if not paused and st.get("deadline"):
+            st["deadline"] = time.time() + 30  # fresh turn clock after a pause
+        await save_room(room)
+
+
+async def gov_cancel_room(code):
+    """Cancel a cash table / truco match and give every seated player their chips back."""
+    async with room_lock(code):
+        room = await load_room(code)
+        if room.get("tournament"):
+            raise HTTPException(400, "Mesa de torneio: cancele o torneio")
+        if room["status"] == "finished":
+            raise HTTPException(400, "Mesa já encerrada")
+        refunds = []
+        for s in room["seats"]:
+            if not s:
+                continue
+            amt = (s.get("stack") or 0) + ((room.get("state") or {}).get("players", {}).get(str(room["seats"].index(s)), {}).get("total", 0)
+                                          if room["game"] == "poker" and (room.get("state") or {}).get("phase") == "playing" else 0)
+            if room["game"] == "truco":
+                amt = room["stake"] if room["status"] == "playing" else 0
+            if amt:
+                await room_credit(room, s["user_id"], amt, "admin_refund", note="Mesa cancelada pela administração")
+            refunds.append({"user_id": s["user_id"], "amount": amt})
+        room["status"] = "finished"
+        if room["game"] == "poker" and room.get("state"):
+            room["state"]["phase"] = "waiting"
+            room["state"]["players"] = {}
+        await save_room(room)
+        return refunds
+
+
+async def gov_kick(code, user_id):
+    target = await db.users.find_one({"user_id": user_id}, {"_id": 0})
+    if not target:
+        raise HTTPException(404, "Jogador não encontrado")
+    room = await load_room(code)
+    if seat_of(room, user_id) is None:
+        raise HTTPException(400, "Jogador não está nesta mesa")
+    await leave_room(code, target)
+
+
+async def gov_cancel_tournament(tid):
+    async with t_lock(tid):
+        t = await load_t(tid)
+        if t["status"] in ("finished", "cancelled"):
+            raise HTTPException(400, "Torneio já encerrado")
+        refunds = []
+        for p in t["players"]:
+            if t["entry_fee"]:
+                await credit(p["user_id"], t["entry_fee"], "tournament_refund", note=f"{t['name']} cancelado")
+            refunds.append({"user_id": p["user_id"], "amount": t["entry_fee"]})
+        t["status"] = "cancelled"
+        await save_t(t)
+        codes = t_tables(t) if t["game"] == "poker" else [m["room"] for rnd in (t.get("bracket") or []) for m in rnd if m.get("room")]
+        await db.rooms.update_many({"code": {"$in": codes}}, {"$set": {"status": "finished"}})
+        return refunds
+
+
+gov.init(db=db, get_user=get_user, owner_emails=PROMOTER_EMAILS, credit=credit, debit=debit,
+         adjust=lambda t, amount, kind, note, actor: do_adjust(t, amount, kind, note, actor),
+         pause_room=gov_pause_room, cancel_room=gov_cancel_room, kick=gov_kick, cancel_tournament=gov_cancel_tournament)
+slot.init(db=db, credit=credit, debit=debit)
 
 
 # ---------------------------------------------------------------- background dealer
@@ -1372,12 +2070,24 @@ async def sweeper():
     while True:
         await asyncio.sleep(3)
         try:
+            due = [x["tid"] async for x in db.tournaments.find({"status": "registering", "start_at": {"$lte": now_utc()}}, {"tid": 1})]
+            for tid in due:
+                async with t_lock(tid):
+                    t = await load_t(tid)
+                    if t["status"] == "registering" and not t.get("paused"):
+                        try:
+                            await _start_t(t)
+                        except HTTPException as e:  # not enough players yet: keep registrations open
+                            t["start_note"] = e.detail
+                            t["start_at"] = now_utc() + timedelta(minutes=5)
+                            await save_t(t)
             codes = [r["code"] async for r in db.rooms.find({"status": "playing"}, {"_id": 0, "code": 1})]
             for c in codes:
                 async with room_lock(c):
                     room = await load_room(c)
                     if await tick_room(room):
                         await save_room(room)
+            await poker_disconnects()
         except Exception as exc:
             logger.exception("sweeper: %s", exc)
 
@@ -1431,6 +2141,8 @@ async def direct_download():
 
 
 app.include_router(api)
+app.include_router(gov.router, prefix="/api")
+app.include_router(slot.router, prefix="/api")
 app.add_middleware(CORSMiddleware, allow_credentials=True, allow_origins=["*"], allow_methods=["*"],
                    allow_headers=["*"])
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
@@ -1439,7 +2151,10 @@ logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(level
 @app.on_event("startup")
 async def start_index_build():
     app.state.index_task = asyncio.create_task(ensure_indexes())
+    await gov.load_settings()
     app.state.sweeper = asyncio.create_task(sweeper())
+    await backfill_player_numbers()
+    asyncio.create_task(asyncio.to_thread(slot.base_rtp, float(slot.cfg()["respin_chance"])))
     # Enforce the fixed promoter list: nobody outside PROMOTER_EMAILS keeps the role.
     await db.users.update_many({"role": "promoter", "email": {"$nin": list(PROMOTER_EMAILS)}},
                                {"$set": {"role": "player"}})

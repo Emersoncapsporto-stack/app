@@ -19,8 +19,11 @@ const VARIANTS = {
     { id: "omaha", label: "Omaha (PL)" },
   ],
 };
-const STAKES = { truco: [10, 50, 100, 500, 1000], poker: [2, 10, 20, 50, 100] };
-const PLAYERS = { truco: [2, 4], poker: [2, 3, 4, 5, 6] };
+const STAKES: Record<Game, (number | string)[]> = { truco: [10, 50, 100, 500, 1000], poker: ["0.01/0.02", "0.02/0.05", "0.05/0.10", 2, 10, 20, 50, 100] };
+const PLAYERS = { truco: [2, 4], poker: [2, 6, 9] };
+/** micro-stakes big blind in centavos */
+const MICRO_BB: Record<string, number> = { "0.01/0.02": 2, "0.02/0.05": 5, "0.05/0.10": 10 };
+const brl = (v: number) => v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 function Chips<T extends string | number>({ items, value, onChange, render, idPrefix }: {
   items: T[]; value: T; onChange: (v: T) => void; render: (v: T) => string; idPrefix: string;
@@ -46,7 +49,10 @@ export function CreateRoomModal({ game, onClose }: { game: Game | null; onClose:
   const router = useRouter();
   const g: Game = game ?? "truco";
   const [variant, setVariant] = useState("paulista");
-  const [stake, setStake] = useState(10);
+  const [stake, setStake] = useState<number | string>(10);
+  const micro = typeof stake === "string";
+  const lo = micro ? Math.max(1, (MICRO_BB[stake] * 20) / 100) : (stake as number) * 20;
+  const hi = micro ? Math.max(2, (MICRO_BB[stake] * 200) / 100) : (stake as number) * 200;
   const [players, setPlayers] = useState(4);
   const [buyIn, setBuyIn] = useState("");
   const [isPublic, setIsPublic] = useState(false);
@@ -56,18 +62,19 @@ export function CreateRoomModal({ game, onClose }: { game: Game | null; onClose:
   useEffect(() => {
     if (!game) return;
     setVariant(VARIANTS[game][0].id);
-    setStake(STAKES[game][game === "truco" ? 0 : 1]);
+    setStake(STAKES[game][game === "truco" ? 0 : 4]);
     setPlayers(game === "truco" ? 4 : 6);
     setErr(null);
   }, [game]);
-  useEffect(() => setBuyIn(String(stake * 50)), [stake]);
+  useEffect(() => setBuyIn(typeof stake === "string" ? brl(Math.max(1, (MICRO_BB[stake] * 50) / 100)) : String(stake * 50)), [stake]);
 
   const create = async () => {
     setBusy(true);
     setErr(null);
     try {
       const room = await api("/rooms", {
-        body: { game: g, variant, stake, players, buy_in: g === "poker" ? Number(buyIn) : undefined, public: isPublic },
+        body: { game: g, variant, stake: micro ? 1 : stake, micro: micro ? stake : undefined, players,
+          buy_in: g === "poker" ? Number(buyIn.replace(",", ".")) : undefined, public: isPublic },
       });
       onClose();
       router.push(`/room/${room.code}`);
@@ -97,23 +104,25 @@ export function CreateRoomModal({ game, onClose }: { game: Game | null; onClose:
             <Text style={styles.label}>Jogadores</Text>
             <Chips idPrefix="players" items={PLAYERS[g]} value={players} onChange={setPlayers}
               render={(n) => (g === "truco" ? (n === 2 ? "1 x 1" : "2 x 2") : `${n} lugares`)} />
-            <Text style={styles.label}>{g === "truco" ? "Aposta por jogador" : "Big blind"}</Text>
-            <Chips idPrefix="stake" items={STAKES[g]} value={stake} onChange={setStake} render={(n) => fmt(n)} />
+            <Text style={styles.label}>{g === "truco" ? "Aposta por jogador" : "Blinds"}</Text>
+            <Chips idPrefix="stake" items={STAKES[g]} value={stake} onChange={setStake}
+              render={(n) => (typeof n === "string" ? n.replace(/\./g, ",") : g === "poker" ? `${fmt(Math.max(1, Math.floor(n / 2)))}/${fmt(n)}` : fmt(n))} />
+            {micro ? <Text style={styles.hint}>Micro-stakes: apostas, potes e taxa com centavos exatos. Buy-in a partir de 1,00.</Text> : null}
             {g === "poker" ? (
               <>
-                <Text style={styles.label}>Seu buy-in ({fmt(stake * 20)} – {fmt(stake * 200)})</Text>
+                <Text style={styles.label}>Seu buy-in ({micro ? brl(lo) : fmt(lo)} – {micro ? brl(hi) : fmt(hi)})</Text>
                 <TextInput
                   testID="buy-in-input"
                   value={buyIn}
-                  onChangeText={(t) => { setErr(null); setBuyIn(t.replace(/\D/g, "")); }}
-                  keyboardType="number-pad"
+                  onChangeText={(t) => { setErr(null); setBuyIn(micro ? t.replace(".", ",").replace(/[^\d,]/g, "").replace(/(,\d*),/g, "$1").replace(/(,\d{2})\d+/, "$1") : t.replace(/\D/g, "")); }}
+                  keyboardType={micro ? "decimal-pad" : "number-pad"}
                   style={styles.input}
                   placeholderTextColor={colors.muted}
                 />
               </>
             ) : (
               <Text style={styles.hint}>
-                Prêmio: {fmt(Math.floor((stake * players - Math.floor((stake * players) / 100)) / (players / 2)))} fichas para cada vencedor (12 pontos). Taxa da casa: 1% do total.
+                Prêmio: {fmt(Math.floor(((stake as number) * players - Math.floor(((stake as number) * players) / 100)) / (players / 2)))} fichas para cada vencedor (12 pontos). Taxa da casa: 1% do total.
               </Text>
             )}
             {game === "poker" ? <Text style={styles.hint}>Taxa da casa: 1% de cada pote.</Text> : null}

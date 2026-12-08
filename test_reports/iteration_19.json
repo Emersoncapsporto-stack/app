@@ -1,0 +1,48 @@
+{
+  "summary": "Iteration 19: Tigre da Sorte slot, daily win cap, two-step confirmation for high-value chip adjustments, tournament elevation and offline detection. Backend: new suite test_iter19_slot_stepup.py passed 14/14. Regressions passed: test_iter18_mtt_bot_ids.py 14/14 (7m41s) and smoke_mtt.py (11 players finished, places 11/11). Parallel spin check: 40 concurrent bet-100 spins on fresh users 6 and 10 paid exactly 500 each, no slot_daily row over the cap, and the balance change matched. Monte-Carlo RTP check: 96.9% ±1.4% (target 95). Frontend at 390x844: lobby game-card-slot opens /slot. Grid, bets, turbo, auto, balance, win and daily-left/limit elements all render, and a spin updates the balance (655->650). Admin console: PIN unlock, Tigre da Sorte tab fields/toggle/stats and the high_value_threshold field in Ganho % all work. Two-step flow in the promoter panel and in admin Moderação: 1500/1200 shows the summary modal then PIN 'Confirmar Movimentação' and returns 200; cancel sends no request; 50 shows only the PIN modal. Perfil shows #19 and toggle-banter at 48px tall. Remaining issues are business/UX: after the daily cap is hit the player can still spin and lose bets with no possible payout, and the bet chip row is clipped at the screen edges.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/slot/spin", "issue": "Once daily_left == 0 the endpoint still accepts spins and debits the bet, while every win is paid as 0 (effective RTP 0%). User 8 at the cap spun, a 5-chip win was voided, and the bet was still taken. Business decision: either block with 400 'Limite diário de ganhos atingido' or warn/disable in the UI."},
+      {"endpoint": "slot_daily collection", "issue": "No unique index on (user_id, day). Two concurrent first-win upserts (find_one_and_update upsert=True) could create duplicate rows and let the cap be exceeded. Not reproduced with 40 parallel spins, but add create_index([('user_id',1),('day',1)], unique=True) at startup."},
+      {"endpoint": "audit slot.win_capped", "issue": "After the cap is reached, every winning spin writes an audit row (67 rows today from test users). This floods the audit log. Consider logging only the first capped spin per user per day."},
+      {"endpoint": "slot respin_chance", "issue": "The real feature frequency is ~1.9% against a configured 3%, because the RTP lose-gate drops the feature on gated spins. The admin label 'Chance do bônus' overstates the real rate."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Slot bet chips row", "issue": "At 390px the horizontal bet ScrollView is wider than the screen and is centered by the parent ScrollView's contentContainerStyle alignItems:'center'. slot-bet-1 sits at x=-12 and the 100 chip is cut off on the right. Fix: style={{alignSelf:'stretch'}} on the horizontal ScrollView (app/slot.tsx:208).", "testID": "slot-bet-1", "priority": "MEDIUM"},
+      {"component": "Slot spin when limit hit", "issue": "slot-daily-limit notice is shown, but GIRAR stays enabled. Auto-spin only stops on a capped win (r.capped_daily), not on daily_left==0, so auto keeps running losing spins after the cap (app/slot.tsx:129).", "testID": "slot-spin", "priority": "MEDIUM"},
+      {"component": "Admin numeric Field", "issue": "num() coerces on every keystroke, so 'Number(\"95.\")' becomes 95 and decimals can't be typed in admin-field-slot-rtp or admin-field-slot-respin_chance (float fields) (app/painel-gestao-7x.tsx:197,212).", "testID": "admin-field-slot-rtp", "priority": "LOW"},
+      {"component": "Mega win modal", "issue": "If a full-grid 10x spin is capped to 0 by the daily cap, the modal shows '+0 fichas' with the '10x MULTIPLICADOR TOTAL!' banner (app/slot.tsx:114).", "testID": "slot-mega", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Governança > Moderação", "issues": ["Mini action chips (+ Fichas, − Fichas, Silenciar...) are about 36px tall, below the 44px touch target."]},
+      {"screen": "Slot", "issues": ["slot-daily-left / muted helper texts are 12px; readable but small on dark red gradient."]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_iter19_slot_stepup.py", "/app/backend/tests/slot_concurrency_iter19.py", "/app/test_reports/pytest/iter19.xml"],
+  "action_items": [
+    "Decide the slot behaviour once daily_left==0: block the spin on the backend (preferred) or disable GIRAR and stop auto when daily_left===0 (app/slot.tsx:129, backend/slot.py slot_spin).",
+    "Fix the clipped bet chip row on /slot: add alignSelf:'stretch' to the horizontal ScrollView (app/slot.tsx:208).",
+    "Add a unique index on slot_daily (user_id, day) at startup.",
+    "Throttle slot.win_capped audits (e.g. only the first capped spin per user per day).",
+    "Allow decimal typing in the admin Field for rtp/respin_chance (keep the raw string state and parse on save).",
+    "Optional: raise the admin Mini chip height to 44px."
+  ],
+  "critical_code_review_comments": [
+    "slot.py: the daily cap reservation is conditional on {won: {$lte: cap - paid}}, which is correct, but it depends on a single doc per (user, day). Needs a unique index.",
+    "slot.py spin_outcome: the RTP lose-gate replaces winning outcomes, including features, so the configured respin_chance is not the real frequency (~63% of it at RTP 95).",
+    "governance.step_up only applies to owner/moderator roles. /agent/adjust (agent role) has no high-value two-step. Check whether this is intended.",
+    "The backend uvicorn --reload watches /app/backend/tests. Writing test files there reloads the backend and resets in-memory state (_seen offline map, PIN lockouts)."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter19_slot_stepup.py", "/app/backend/tests/slot_concurrency_iter19.py"],
+  "success_rate": {"backend": "100% (14/14 iter19 + 14/14 iter18 regression + smoke_mtt)", "frontend": "100% of requested flows work; 2 medium UX issues"},
+  "seed_data_creation": "No seeding run. Promoter credits on test users: user_test6 and user_test10 +4000, user_test8 +3000 (for cap tests). These chips were spent on slot spins and not reverted. user_test9 adjustments were reverted. 1 TEST_elev19 tournament was created and cancelled. Users 6, 8 and 10 hit today's slot cap.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Users 5, 6, 8 and 10 have hit today's slot cap (America/Sao_Paulo day); user 7 and 9-12 have not. Run pytest with -n 0 for serial (pytest.ini forces -n 2 loadscope). PIN unlock in the UI: type with the keyboard into admin-pin-input, then click admin-unlock without force. test_iter18_mtt_bot_ids.py takes about 8 min.",
+  "rca_of_issue": ""
+}

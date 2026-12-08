@@ -5,7 +5,7 @@ import React, { useEffect, useState } from "react";
 import { ActivityIndicator, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { api, fmt } from "@/src/api";
+import { api, fmt, fmtUnit } from "@/src/api";
 import { useAuth } from "@/src/auth";
 import { useGameSounds } from "@/src/hooks/use-game-sounds";
 import { InviteFriendsButton } from "@/src/components/invite-friends";
@@ -34,11 +34,21 @@ export default function RoomScreen() {
   useGameSounds(room);
   const isPoker = room?.game === "poker";
   useEffect(() => {
-    // poker table plays horizontally (like the reference app); everything else stays portrait
+    // poker table plays horizontally; truco and everything else stays portrait
     if (Platform.OS === "web" || !isPoker) return;
     ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE).catch(() => undefined);
     return () => { ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => undefined); };
   }, [isPoker]);
+
+  // multi-table tournaments: follow the player when they are moved to another table
+  const tq = useQuery({
+    queryKey: ["tournament", room?.tournament], queryFn: () => api<any>(`/tournaments/${room?.tournament}`),
+    enabled: !!room?.tournament && room?.game === "poker" && room?.my_seat === null, refetchInterval: 3000,
+  });
+  const nextTable = tq.data?.my_room;
+  useEffect(() => {
+    if (nextTable && nextTable !== code && room?.my_seat === null) router.replace(`/room/${nextTable}`);
+  }, [nextTable, code, room?.my_seat, router]);
 
   const call = async (path: string, body: any = {}) => {
     setBusy(true);
@@ -87,7 +97,7 @@ export default function RoomScreen() {
         <View style={{ flex: 1 }}>
           <Text style={styles.title}>{LABEL[room.variant]}</Text>
           <Text style={styles.sub} testID="room-code">
-            Mesa {room.code} · {room.tournament ? `Torneio ${room.tinfo?.name ?? ""}` : room.game === "truco" ? `aposta ${fmt(room.stake)}` : `blinds ${fmt(room.state?.sb)}/${fmt(room.stake)}`}
+            Mesa {room.code} · {room.tournament ? `Torneio ${room.tinfo?.name ?? ""}` : room.game === "truco" ? `aposta ${fmt(room.stake)}` : `blinds ${fmtUnit(room.state?.sb, room.cents)}/${fmtUnit(room.stake, room.cents)}`}
           </Text>
         </View>
         <Pressable testID="room-share" hitSlop={10} style={styles.iconBtn}
@@ -105,6 +115,12 @@ export default function RoomScreen() {
 
       {showLobby ? (
         <ScrollView contentContainerStyle={[styles.lobby, { paddingBottom: insets.bottom + spacing.xl }]}>
+          {room.you_disconnected ? (
+            <View style={styles.dcBanner} testID="poker-disconnected-banner">
+              <Icon name="wifi-off" size={20} color={colors.gold} />
+              <Text style={styles.dcText}>Você ficou offline e saiu da mesa. Sua mão foi encerrada e suas fichas voltaram para a carteira. Sente-se de novo para continuar.</Text>
+            </View>
+          ) : null}
           <View style={styles.codeCard}>
             <Text style={styles.codeLabel}>Código da mesa</Text>
             <Text style={styles.code} selectable testID="room-code-big">{room.code}</Text>
@@ -120,18 +136,18 @@ export default function RoomScreen() {
               {room.game === "truco" && room.max_players === 4 ? (
                 <Text style={styles.team}>{i % 2 === 0 ? "Dupla A" : "Dupla B"}</Text>
               ) : s?.stack !== undefined && s?.stack !== null ? (
-                <Text style={styles.team}>{fmt(s.stack)}</Text>
+                <Text style={styles.team}>{fmtUnit(s.stack, room.cents)}</Text>
               ) : null}
             </View>
           ))}
           {!seated ? (
             room.game === "poker" ? (
               <View style={{ gap: spacing.sm }}>
-                <Text style={styles.section}>Buy-in ({fmt(room.min_buy_in)} – {fmt(room.max_buy_in)}) · saldo {fmt(user?.balance)}</Text>
-                <TextInput testID="room-buyin-input" value={buyIn} onChangeText={(t) => setBuyIn(t.replace(/\D/g, ""))}
-                  placeholder={String(room.min_buy_in)} placeholderTextColor={colors.muted} keyboardType="number-pad" style={styles.input} />
+                <Text style={styles.section}>Buy-in ({fmtUnit(room.min_buy_in, room.cents)} – {fmtUnit(room.max_buy_in, room.cents)}) · saldo {fmt(user?.balance)}</Text>
+                <TextInput testID="room-buyin-input" value={buyIn} onChangeText={(t) => setBuyIn(room.cents ? t.replace(".", ",").replace(/[^\d,]/g, "").replace(/(,\d*),/g, "$1").replace(/(,\d{2})\d+/, "$1") : t.replace(/\D/g, ""))}
+                  placeholder={fmtUnit(room.min_buy_in, room.cents)} placeholderTextColor={colors.muted} keyboardType={room.cents ? "decimal-pad" : "number-pad"} style={styles.input} />
                 <Button testID="room-join-button" label="Sentar à mesa" icon="seat" loading={busy}
-                  onPress={async () => { await call("/join", { buy_in: Number(buyIn) || room.min_buy_in }); refresh(); }} />
+                  onPress={async () => { await call("/join", { buy_in: Number(buyIn.replace(",", ".")) || (room.cents ? room.min_buy_in / 100 : room.min_buy_in) }); refresh(); }} />
               </View>
             ) : (
               <Button testID="room-join-button" label="Entrar na mesa" icon="login" loading={busy} onPress={() => call("/join")} />
@@ -150,11 +166,11 @@ export default function RoomScreen() {
           </View>
         </ScrollView>
       ) : room.game === "truco" ? (
-        <TrucoTable room={room} act={act} busy={busy} bottomInset={insets.bottom}
+        <TrucoTable room={room} act={act} busy={busy} bottomInset={insets.bottom} onResume={() => call("/resume")}
           onRematch={room.tournament ? backToTournament : () => call("/rematch")} />
       ) : (
         <PokerTable room={room} act={act} busy={busy} bottomInset={insets.bottom}
-          onRebuy={() => call("/rebuy")} onAddon={() => call("/addon")} onBackToTournament={backToTournament} />
+          onRebuy={() => call("/rebuy")} onAddon={() => call("/addon")} onTopup={() => call("/topup")} onBackToTournament={backToTournament} />
       )}
 
 
@@ -181,6 +197,8 @@ export default function RoomScreen() {
 }
 
 const styles = StyleSheet.create({
+  dcBanner: { flexDirection: "row", alignItems: "center", gap: spacing.sm, backgroundColor: colors.surfaceSecondary, borderRadius: radius.md, padding: spacing.md, borderWidth: 1, borderColor: colors.gold },
+  dcText: { flex: 1, color: colors.onSurface, fontWeight: "700", fontSize: 13 },
   root: { flex: 1, backgroundColor: colors.surface },
   centered: { alignItems: "center", justifyContent: "center", padding: spacing.xl },
   header: { flexDirection: "row", alignItems: "center", gap: spacing.xs, paddingHorizontal: spacing.sm, paddingBottom: spacing.sm, borderBottomWidth: 1, borderBottomColor: colors.border },

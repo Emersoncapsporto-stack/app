@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useFocusEffect, useRouter } from "expo-router";
-import React, { useCallback } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -18,6 +18,14 @@ export default function Tournaments() {
   const q = useQuery({ queryKey: ["tournaments"], queryFn: () => api<any[]>("/tournaments"), refetchInterval: 5000 });
   useFocusEffect(useCallback(() => { q.refetch(); }, [])); // eslint-disable-line react-hooks/exhaustive-deps
   const isPromoter = user?.role === "promoter";
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { const id = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(id); }, []);
+  const countdown = (iso: string) => {
+    const ms = new Date(iso).getTime() - now;
+    if (ms <= 0) return "começando...";
+    const h = Math.floor(ms / 3600000), m = Math.floor((ms % 3600000) / 60000), sec = Math.floor((ms % 60000) / 1000);
+    return `${h ? `${h}h ` : ""}${m}m ${sec}s`;
+  };
 
   return (
     <View style={styles.root}>
@@ -26,7 +34,7 @@ export default function Tournaments() {
         {isPromoter ? (
           <Pressable testID="new-tournament-button" style={styles.newBtn} onPress={() => router.push("/tournament/new")}>
             <Icon name="plus" size={18} color={colors.onBrand} />
-            <Text style={styles.newText}>Criar</Text>
+            <Text style={styles.newText}>Criar Torneio</Text>
           </Pressable>
         ) : null}
       </View>
@@ -53,6 +61,12 @@ export default function Tournaments() {
                 {item.registered ? <Text style={styles.reg}>Inscrito</Text> : null}
               </View>
               <Text style={styles.name}>{item.name}</Text>
+              {item.start_at ? (
+                <Text style={styles.when} testID={`tournament-start-${item.tid}`}>
+                  Hora: {new Date(item.start_at).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}
+                  {item.status === "registering" ? ` · começa em ${countdown(item.start_at)}` : ""}
+                </Text>
+              ) : null}
               <Text style={styles.sub}>
                 {T_LABEL[item.variant]}{item.game === "truco" ? (item.team_size === 2 ? " · duplas" : " · 1x1") : ""} · {item.players.length}/{item.max_players} inscritos
               </Text>
@@ -64,6 +78,9 @@ export default function Tournaments() {
                 <View style={styles.stat}>
                   <Text style={styles.statLabel}>Inscrição</Text>
                   <Text style={styles.statValSm}>{item.entry_fee ? fmt(item.entry_fee) : "Grátis"}</Text>
+                  {item.entry_fee && item.fee_percent ? (
+                    <Text style={styles.feeText}>{fmt(item.entry_fee - Math.floor((item.entry_fee * item.fee_percent) / 100))} prêmio + {fmt(Math.floor((item.entry_fee * item.fee_percent) / 100))} taxa</Text>
+                  ) : null}
                 </View>
                 {item.game === "poker" ? (
                   <View style={styles.stat}>
@@ -99,5 +116,7 @@ const styles = StyleSheet.create({
   stat: { gap: 2 },
   statLabel: { color: colors.muted, fontSize: 11, fontWeight: "700", textTransform: "uppercase" },
   statVal: { color: colors.brand, fontSize: 20, fontWeight: "900", fontVariant: ["tabular-nums"] },
+  when: { color: colors.neonCyan, fontSize: 13, fontWeight: "800" },
+  feeText: { color: colors.muted, fontSize: 10 },
   statValSm: { color: colors.onSurface, fontSize: 15, fontWeight: "800", marginTop: 3 },
 });

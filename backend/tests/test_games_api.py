@@ -9,6 +9,9 @@ BASE_URL = (os.environ.get("EXPO_PUBLIC_BACKEND_URL") or dotenv_values("/app/fro
 API = BASE_URL + "/api"
 H = {i: {"Authorization": f"Bearer test_token_{i}"} for i in range(1, 5)}
 H["p"] = {"Authorization": "Bearer test_token_promoter"}  # sole promoter (emersonmegane77@gmail.com)
+# iter18: owner actions (adjust/tournament create) need PIN elevation headers
+_EL = requests.post(API + "/admin/elevate", headers=H["p"], json={"pin": "135790"}).json()
+H["p"] = H["p"] | {"X-Admin-Elevation": _EL.get("token", ""), "X-Admin-Pin": "135790"}
 UID = {i: f"user_test{i}" for i in range(1, 5)}
 
 

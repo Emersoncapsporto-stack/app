@@ -1,0 +1,54 @@
+{
+  "summary": "Frontend-only retest at 390x844 (Playwright, two browser contexts for multiplayer). Passing: Lobby, Owner governance console (after a 1-line tab bar fix), player redirect, Poker portrait table, Truco 1v1 full flow up to game end, Profile, Wallet request. Owner unlock RCA: unlock works (POST /admin/elevate 200, then /admin/monitor and /admin/settings 200 with the X-Admin-Elevation header, kpi-rake24 visible). The previous smoke failure came from the test, not the app: admin-unlock stays disabled until GET /admin/security/status resolves, and a click made right after typing the PIN was ignored. The real bug was that after unlock the horizontal admin tab bar collapsed to 13px, so tabs were hidden and could not be tapped. Fixed by tester. Other defects: the Poker HUD right column (Blind badge and the 3 stats) overflows off-screen on my turn; the wallet 'Pedir' button was fully off-screen (fixed by tester); a stale last_action badge carries into the next poker hand; the Truco sound toggle is 24px and overlaps the RIVAL box; the rematch label is truncated; the fee shows '(−0)'. Deprecated API detected: expo-router/unstable-native-tabs.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "poker.start_hand (/app/backend/poker.py:121)", "issue": "g['last_action'] is not reset when a new hand starts. The UI then shows the previous hand's action badge (e.g. 'Fold') on that seat in the new hand, until that seat acts again. Fix: add \"last_action\": None to the g.update(...) in start_hand."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Governance tab bar", "issue": "After unlock, the horizontal ScrollView (style flexGrow:0) shrank to 13px because the KeyboardAwareScrollView below it took the space. Tabs were invisible and could not be tapped. FIXED by adding flexShrink:0 (painel-gestao-7x.tsx:42).", "testID": "admin-tab-*", "priority": "HIGH (fixed)"},
+      {"component": "Poker top HUD (right column)", "issue": "On my turn at 390px, the left group (quick toggle 44 + sound 44 + 'Taxa 1%' badge + 'PRÉ-FLOP' street label) does not shrink. This pushes the right column off-screen: poker-blind-badge x=339 w=79 (right edge 418) and poker-stats right edge 418, so '% Mesa' and 'Blind: 5/10' are clipped. It fits only when Pot Odds is hidden (not my turn). Suggested fix: move poker-street under the pot or wrap the left group (flexShrink:1, flexWrap), and/or make the stats more compact. Reference: /app/frontend/src/components/poker-table.tsx:128-149, styles topBar/topLeft:293-294.", "testID": "poker-blind-badge, poker-stats", "priority": "HIGH"},
+      {"component": "Wallet request row", "issue": "TextInput flex:1 with no minWidth:0. On web its intrinsic width pushed 'Pedir' (wallet-req-send) completely off-screen (x=389 to 469). FIXED by adding minWidth:0 to reqInput (wallet.tsx:118). Button now at x=294 to 374.", "testID": "wallet-req-send", "priority": "HIGH (fixed)"},
+      {"component": "Profile agent link row", "issue": "The 'Vincular' button overflowed into the card padding by 10px for the same flex/minWidth reason. FIXED by adding minWidth:0 to codeInput (profile.tsx:128).", "testID": "profile-agent-link", "priority": "LOW (fixed)"},
+      {"component": "Truco HUD sound toggle", "issue": "truco-sound-toggle is 24x24 (below 44 minimum) and sits on the top-right corner of the RIVAL score box, overlapping it. Reference: /app/frontend/src/components/truco-hud.tsx", "testID": "truco-sound-toggle", "priority": "MEDIUM"},
+      {"component": "Truco game-over modal", "issue": "The rematch button label 'JOGAR NOVAMENTE' is truncated to 'JOGAR NO...' at 390px (button 140px wide). Fee line shows 'Taxa da plataforma: 1% (−0)' when the fee rounds to 0, which is confusing. Also the 'CORREU!' hand-result banner shows behind the modal.", "testID": "truco-rematch-button, truco-game-over-fees", "priority": "LOW"},
+      {"component": "Lobby header", "issue": "The user name is truncated to 'Tester' (53px wide) and the balance pill overlaps it by 3px (name x=68 to 121, balance starts at x=118).", "testID": "lobby-user-name, lobby-balance", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Poker quick reactions", "issues": ["The poker-quick-bar panel is translucent and lavender. White phrase chips ('Você é tão sortudo!') on it have low contrast, and the panel overlaps the dealer image.", "The sent reaction bubble covers the 'Raise' action badge on my seat."]},
+      {"screen": "Poker bet drawer", "issues": ["About 60px of empty space under the amount stepper inside poker-bet-drawer."]}
+    ],
+    "react_native_issues": [
+      {"component": "expo-router/unstable-native-tabs", "issue": "Deprecated import: NativeTabs from 'expo-router/unstable-native-tabs'. The runtime warns: use 'expo-router/native-tabs'. Reference: /app/frontend/app/(tabs)/_layout.tsx:2"}
+    ]
+  },
+  "test_report_links": [".screenshots (browser automation)"],
+  "action_items": [
+    "Fix the poker top HUD overflow at 390px on my turn: Blind badge and % Mesa are clipped off-screen (poker-table.tsx:128-149).",
+    "Reset last_action in poker.start_hand (poker.py:121) so action badges do not carry into the next hand.",
+    "Make truco-sound-toggle at least 44x44 and move it so it does not overlap the RIVAL score box (truco-hud.tsx).",
+    "Shorten the rematch label (e.g. 'REVANCHE') or use numberOfLines/adjustsFontSizeToFit. Hide the fee amount or show '<1' when the fee rounds to 0.",
+    "Give lobby-user-name flexShrink/minWidth so the balance pill does not overlap it.",
+    "Migrate import to 'expo-router/native-tabs' (app/(tabs)/_layout.tsx:2).",
+    "Improve contrast of the poker quick-reaction bar (use an opaque navy background)."
+  ],
+  "critical_code_review_comments": [
+    "admin-gate: admin-unlock stays disabled until /admin/security/status loads, with no loading hint, so an early tap is silently ignored. Consider showing a 'Carregando...' state.",
+    "painel-gestao-7x Monitor: if /admin/monitor fails (e.g. elevation expired, 403), it shows 'Carregando...' forever because q.error is not rendered.",
+    "RN-web pattern: TextInput flex:1 inside a row needs minWidth:0, otherwise siblings overflow. Check other rows (join-code-input, admin forms)."
+  ],
+  "updated_files": [
+    "/app/frontend/app/painel-gestao-7x.tsx (tab ScrollView flexShrink:0)",
+    "/app/frontend/app/(tabs)/wallet.tsx (reqInput minWidth:0)",
+    "/app/frontend/app/(tabs)/profile.tsx (codeInput minWidth:0)"
+  ],
+  "success_rate": {"backend": "N/A (skipped)", "frontend": "~88% of requested checks pass; the HUD overflow is the remaining HIGH UI issue"},
+  "seed_data_creation": "Ran seed_test_users.py. Created poker room F6JMF8 and truco room TRGQJH (test_token_1/2); both players left both rooms. Created wallet deposit request b1e449fa3ae0 (+11, user_test1) and rejected it as owner (no balance change). Settings were saved with unchanged values (one audit entry added). No wrong PINs entered.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Wait about 1.5s after loading /painel-gestao-7x before tapping admin-unlock (status must load first). Poker turn timer is about 30s and auto-folds. Truco end can be forced through the API: truco, raise, raise, accept to value 12, then the loser presses truco-fold-button. Use page.context.browser.new_context() for a second player. Screenshots on secondary pages need a .jpg path when quality is set. Room 885J9P (main agent's) still holds test_token_1/2/3.",
+  "rca_of_issue": "Owner 'kpi not shown after unlock': not reproducible as an app bug. Network trace shows the elevate call and the following admin calls carry X-Admin-Elevation and return 200. The earlier failure was the click landing while admin-unlock was still disabled (aria-disabled=true right after fill, until /admin/security/status returns). The real post-unlock bug was the collapsed tab bar (fixed)."
+}

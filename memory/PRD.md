@@ -38,3 +38,35 @@ Google login (Emergent) · only real-time multiplayer (private rooms by code) ·
 - Poker horizontal: room screen locks LANDSCAPE for poker on native (expo-screen-orientation; app.json orientation "default", app locks PORTRAIT_UP elsewhere). Landscape layout: table left, action panel right (320px scroll).
 - Poker English action labels FOLD/CHECK/CALL/RAISE/ALL-IN, seat shows last action, voice callouts (assets/sounds/p_*.mp3 from scripts/gen_poker_voice.py), reanimated card animations (board flip, hole slide-in, pot zoom).
 - Truco table polish (reference video): VOCÊ/OPONENTE score pills, "12 PONTOS PARA GANHAR"/"MÃO DE ONZE" line, deck + vira zoom-in, played cards slide in from each seat, hand cards deal-in animation, big glowing TRUCO!/SEIS! popup with caller name.
+
+## Iteration Dec 2026 (big redesign + governance)
+- Truco portrait table: navy bg, emerald felt + cyan neon rim, HUD (scores, Primeira/Segunda/Terceira, hand pips, mute), RoundSeat avatars w/ radial timer, blue deck + angled Vira, manilha ✦ highlight, tap/drag card play, trick sweep, arcade buttons, Coberta (rounds 2-3), Mão de Onze decision (onze_play/onze_run, partner hand in 2v2), callout overlay w/ AI mascot, match-end modal (gross, fee %, net).
+- Web Audio procedural sounds (src/synth.ts) + pt-BR speech; native uses bundled files.
+- Poker: landscape on phones (portrait fallback layout exists), gold rail oval, dealer, up to 5 seats, D/SB/BB, status badges, pot/board, English hand pill, live equity (Monte-Carlo server-side cached), pot odds, % mesa, raise drawer (presets + slider), quick reactions, cash RECOMPRAR (/rooms/{code}/topup). last_action reset per hand.
+- Governance (backend/governance.py): roles owner(env PROMOTER_EMAILS/OWNER_EMAIL)/moderator/agent/player; settings (rake %, cap, no-flop-no-drop, truco fee % at 12-pt match end, tournament fee %, revenue split, limits, feature kill-switches, maintenance, apk_url); agents w/ codes, commission, credit limit, metrics, settlement; moderation (mute, freeze/suspend/ban, kick, pause/cancel tables & tournaments, balance adjust); append-only audit; chip requests (/wallet/request, /staff/requests).
+- Security: Master PIN (bcrypt) per staff -> 15-min elevation token (X-Admin-Elevation), critical actions re-check PIN (X-Admin-Pin), optional TOTP, 5 fails = 15-min lockout, security log. Console route /painel-gestao-7x.
+- Tournaments: start_at auto-start, late registration, minutes per level, custom blind schedule, rebuy condition, fee % split.
+- PWA: public/manifest.json, sw.js, icons, iOS meta, "Baixar App" install sheet (Android prompt/APK option, iOS 2-step guide).
+- Lobby: gift/sound/admin icons, quick Truco 1v1/2v2, Poker Cash, Torneios. Profile: stats, promoter link, console. Wallet: request flow.
+
+## Known / next
+- Old pytest suites need X-Admin-Elevation/X-Admin-Pin headers for /promoter/adjust & tournament creation.
+- Minor UI: lobby name truncation, quick-reaction contrast, unstable-native-tabs import.
+
+## Iteration Dec 2026 (b)
+- Multi-table poker tournaments: seats_per_table 2–9, max_players 0 = open; tables opened evenly at start; between-hands balancing (upcoming BB moves), table breaking (shortest table) to final table; seating queue for moved/late players; t.seat_map/my_room; live view (/tournaments/{tid}.live). Room auto-follows player to new table.
+- Truco: 15s turn, bot takeover (state.bots) on first timeout or 8s offline; bot plays after 1.6s; POST /rooms/{code}/resume or any manual action restores control.
+- Poker: cash offline 8s → leave_room (fold + stack back to wallet) + you_disconnected banner; tournaments → seat.away (Ausente) auto check/fold. Heartbeat = room polls (_seen in memory; marked at seating/join/start).
+- Poker visuals: hole 52x72 ±6°, board 46x64 gap 2, opp backs 20x28, dealer banner (poker-fx.tsx), animated status badges, WIN crown, BOT badge, bounce bubbles, client banter toggle (Perfil).
+- Public numeric IDs: users.player_number (#1 owner, counters collection), search '#15'/'15' (promoter & admin), shown in profile (Copiar ID), lists, audit (actor_num/target_num), tournament players/results.
+- Tigre da Sorte slot (backend/slot.py, app/slot.tsx): 3x3, 5 lines, wild tiger, 10x full screen, respin feature, secrets RNG + RTP gate, bets 1–100, max win/spin, daily win cap per player (America/Sao_Paulo), stats /admin/slot/stats, governance tab "Tigre da Sorte" + feature toggle.
+- High-value manual chip adjustments (>= high_value_threshold, default 1000): two-step modal (summary → PIN) + backend 428 unless X-Admin-Confirm == amount and valid PIN; security.step_up audit.
+- Tournament start/cancel now need elevation.
+
+## Iteration Dec 2026 (c)
+- Poker 9-max cash (2/6/9 seats); custom 9-seat anchors (RING_P/RING_L) away from the board band; hero cards above avatar on big tables.
+- Micro-stakes cash poker: CreateRoomIn.micro "0.01/0.02" | "0.02/0.05" | "0.05/0.10"; room.cents=True → engine runs in centavos; wallet = balance (int chips) + cents (0–99) updated atomically by wallet_move (pipeline update, integer math); buy-in from 1,00 (buyin_range); rake/cashout/topup/refund via room_debit/room_credit; rake_events stored in chips (unit field). public_user.balance = balance + cents/100.
+- Poker UI: Fold/Check|Call X/Bet X|Raise X/All-in X + ± sizing drawer (presets 1/2, 2/3, 3/4 Pote, All-in, slider, −/+), turn timer bar, chips collect into pot on street change, "Assento livre", notranslate meta (prevents browser auto-translation "Dobrar/Verificar/persianas").
+- Hand guide modal (poker-guide.tsx) + draw hints (Hold'em ≥1 hole card, Omaha exactly 2).
+- Slot: win roll-up, ribbon overlay, beams, pulsing cells, big-win/10x overlays, lineWin/bigWin/jackpot synth; spins blocked after daily cap.
+- Truco: deal flight from deck, trick-winning card glow, ACEITO!/CORREU!/VITÓRIA! callouts, score bump, bar sounds (cheer, knock, wah-wah, deal), new quick phrases spoken on web.

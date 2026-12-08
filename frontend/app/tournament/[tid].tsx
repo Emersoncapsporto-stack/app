@@ -80,6 +80,43 @@ export default function TournamentDetail() {
 
         <ErrorText message={err} testID="tournament-error" />
 
+        {t.my_move ? (
+          <View style={styles.notice} testID="tournament-move-notice">
+            <Icon name="swap-horizontal" size={18} color={colors.gold} />
+            <Text style={styles.noticeText}>Mudança de mesa: você agora está na mesa {t.my_move.to}</Text>
+          </View>
+        ) : null}
+        {t.waiting_seat ? (
+          <View style={styles.notice} testID="tournament-waiting-seat">
+            <ActivityIndicator color={colors.gold} size="small" />
+            <Text style={styles.noticeText}>Aguardando lugar em uma mesa... você entra na próxima pausa entre mãos.</Text>
+          </View>
+        ) : null}
+        {t.live && t.game === "poker" && t.status === "running" ? (
+          <>
+            <Text style={styles.section}>{t.live.final_table ? "Mesa final" : "Ao vivo"}</Text>
+            <View style={styles.statsRow} testID="tournament-live-stats">
+              {[["Mesas ativas", t.live.active_tables, "live-tables"], ["Restantes", t.live.remaining, "live-remaining"],
+                ["Média de fichas", fmt(t.live.avg_stack), "live-avg"], [`Nível ${t.live.level}`, `${fmt(t.live.sb)}/${fmt(t.live.bb)}`, "live-level"]].map(([l, v, id]) => (
+                <View key={String(id)} style={styles.statBox} testID={String(id)}>
+                  <Text style={styles.statVal}>{v}</Text>
+                  <Text style={styles.statLabel}>{l}</Text>
+                </View>
+              ))}
+            </View>
+            {t.live.tables.map((tb: any) => (
+              <Pressable key={tb.code} testID={`tournament-table-${tb.no}`} onPress={() => router.push(`/room/${tb.code}`)}
+                style={[styles.match, t.my_room === tb.code && { borderColor: colors.brand }]}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.sm }}>
+                  <Text style={[styles.matchSide, { flex: 1 }]}>Mesa {tb.no}{t.live.final_table ? " · FINAL" : ""}{t.my_room === tb.code ? " · sua mesa" : ""}</Text>
+                  <Text style={styles.prize}>{tb.players}/{tb.seats}</Text>
+                </View>
+                <Text style={styles.infoText} numberOfLines={1}>{tb.names.join(", ")}</Text>
+                <Text style={styles.live}>{tb.phase === "playing" ? `AO VIVO · mão #${tb.hand_no}` : "Entre mãos"}{tb.chip_leader ? ` · líder: ${tb.chip_leader}` : ""}</Text>
+              </Pressable>
+            ))}
+          </>
+        ) : null}
         {t.my_room ? (
           <Button testID="tournament-go-table" label="Ir para minha mesa" icon="cards-playing" onPress={() => router.push(`/room/${t.my_room}`)} />
         ) : null}
@@ -88,8 +125,11 @@ export default function TournamentDetail() {
             <Button testID="tournament-unregister" label="Cancelar inscrição" variant="ghost" loading={busy === "/unregister"} onPress={() => call("/unregister")} />
           ) : (
             <Button testID="tournament-register" label={`Inscrever-se${t.entry_fee ? ` · ${fmt(t.entry_fee)}` : ""}`} icon="account-plus"
-              loading={busy === "/register"} disabled={t.players.length >= t.max_players} onPress={() => call("/register")} />
+              loading={busy === "/register"} disabled={!!t.max_players && t.players.length >= t.max_players} onPress={() => call("/register")} />
           )
+        ) : t.status === "running" && t.game === "poker" && !t.registered && t.live?.level <= t.late_reg_levels ? (
+          <Button testID="tournament-late-register" label={`Inscrição tardia${t.entry_fee ? ` · ${fmt(t.entry_fee)}` : ""}`} icon="account-clock"
+            loading={busy === "/register"} onPress={() => call("/register")} />
         ) : null}
         {isPromoter && t.status === "registering" ? (
           <View style={{ flexDirection: "row", gap: spacing.sm }}>
@@ -104,7 +144,7 @@ export default function TournamentDetail() {
             {t.results.map((r: any) => (
               <View key={r.user_id} style={styles.row} testID={`tournament-result-${r.user_id}`}>
                 <Text style={[styles.place, r.place === 1 && { color: colors.brand }]}>{r.place}º</Text>
-                <Text style={styles.rowName}>{r.name}</Text>
+                <Text style={styles.rowName}>{r.num ? `#${r.num} ` : ""}{r.name}</Text>
                 <Text style={styles.prize}>{r.prize ? `+${fmt(r.prize)}` : "—"}</Text>
               </View>
             ))}
@@ -127,7 +167,8 @@ export default function TournamentDetail() {
           <>
             <Text style={styles.section}>Estrutura</Text>
             <View style={styles.info}>
-              <Text style={styles.infoText}>Fichas iniciais: {fmt(t.starting_stack)} · Blinds: {fmt(Math.floor(t.big_blind / 2))}/{fmt(t.big_blind)} · sobem a cada {t.hands_per_level} mãos</Text>
+              <Text style={styles.infoText}>Fichas iniciais: {fmt(t.starting_stack)} · Blinds: {fmt(Math.floor(t.big_blind / 2))}/{fmt(t.big_blind)} · sobem a cada {t.level_minutes ? `${t.level_minutes} min` : `${t.hands_per_level} mãos`}</Text>
+              <Text style={styles.infoText}>Até {t.seats_per_table ?? 9} jogadores por mesa · mesas abertas, balanceadas e unidas automaticamente até a mesa final</Text>
               {t.rebuy_enabled ? <Text style={styles.infoText}>Rebuy: {fmt(t.rebuy_fee)} por {fmt(t.rebuy_stack)} fichas · até o nível {t.rebuy_levels} · máx {t.max_rebuys} por jogador</Text> : null}
               {t.addon_enabled ? <Text style={styles.infoText}>Add-on: {fmt(t.addon_fee)} por {fmt(t.addon_stack)} fichas · 1 por jogador</Text> : null}
             </View>
@@ -156,11 +197,11 @@ export default function TournamentDetail() {
           </>
         ) : null}
 
-        <Text style={styles.section}>Inscritos ({t.players.length}/{t.max_players})</Text>
+        <Text style={styles.section}>Inscritos ({t.players.length}/{t.max_players || "∞"})</Text>
         {t.players.length ? t.players.map((p: any) => (
           <View key={p.user_id} style={styles.row}>
             <Avatar name={p.name} picture={p.picture} size={32} />
-            <Text style={styles.rowName}>{p.name}</Text>
+            <Text style={styles.rowName}>{p.num ? `#${p.num} ` : ""}{p.name}</Text>
             {t.places?.[p.user_id] ? <Text style={styles.place}>{t.places[p.user_id]}º</Text> : null}
           </View>
         )) : <Text style={styles.empty}>Ninguém inscrito ainda.</Text>}
@@ -195,4 +236,10 @@ const styles = StyleSheet.create({
   matchSide: { color: colors.onSurface, fontWeight: "800" },
   live: { color: colors.error, fontSize: 11, fontWeight: "800" },
   empty: { color: colors.muted, textAlign: "center", padding: spacing.md },
+  notice: { flexDirection: "row", alignItems: "center", gap: spacing.sm, backgroundColor: colors.surfaceSecondary, borderRadius: radius.md, padding: spacing.md, borderWidth: 1, borderColor: colors.gold },
+  noticeText: { flex: 1, color: colors.onSurface, fontWeight: "700", fontSize: 13 },
+  statsRow: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
+  statBox: { flexGrow: 1, minWidth: 72, backgroundColor: colors.surfaceSecondary, borderRadius: radius.md, padding: spacing.sm, alignItems: "center" },
+  statVal: { color: colors.brand, fontSize: 18, fontWeight: "900", fontVariant: ["tabular-nums"] },
+  statLabel: { color: colors.muted, fontSize: 11, fontWeight: "700" },
 });

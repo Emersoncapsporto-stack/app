@@ -1,0 +1,45 @@
+{
+  "summary": "Iteration 22 retested the 6 fixes from iteration 21 at 390x844. All 6 are verified. Backend: new suite tests/test_iter22_cents_balance.py passed 6/6 (run with -n 0). /wallet/transactions balance matches /auth/me including centavos for users 3 and 4. /slot/config balance includes cents. /slot/spin returns the balance with cents kept. The new ledger row (slot_bet) has balance_after 23805.06. A micro room has cents=true and waiting state sb/bb 1/2, and /rooms/open and /rooms/mine return micro '0.01/0.02'. Frontend: (1) In 6-max (6 players) and 9-max (7 players), opening poker-size-toggle moves no element: the boxes of every seat, bet chip, the board, the pot and the hero cards are identical before and after. poker-bet-drawer is an overlay (y 576-746) above the action row. The presets are 86x44 and raise-minus/raise-plus are 48x44. (2) The room header reads 'Mesa XXX · blinds 0,01/0,02' in both the waiting and playing states. The waiting seat list shows the host stack '2,37' with no raw '237'. (3) Typing '1.50' in room-buyin-input gives '1,50', and '2.5' in the create modal buy-in-input gives '2,5'. (4) Covered by the backend checks above. (5) The lobby open-room card reads '1/6 jogadores · micro 0,01/0,02'. (6) poker-raise-button labels 'Raise 0,04', 'Raise 0,22/0,28/0,31' and 'All-in 1,50/1,48' render at 14px with scrollWidth equal to clientWidth, so they are not cut. truco-sound-toggle is at y134-178, below truco-scoreboard (ends y130), and no longer covers the RIVAL box. 'Assento livre' wraps to 2 lines (36x18) inside the 40px circle with no overflow. wallet-balance, lobby-balance and the room 'saldo' show '38.412,90'. Postflop presets were checked: 1/2 Pote gives 0,22 on a 0,32 pot with 0,04 to call, which is correct.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /api/rooms/open", "issue": "The response dict literal has the key 'micro' twice (server.py:749). This is harmless but should be cleaned up."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Lobby header (app/(tabs)/index.tsx)", "issue": "At 390px, lobby-balance (x112-229) overlaps lobby-user-name (x68-121), so the name is cut to 'Teste'. lobby-share-app sits at x353-397, about 7px off-screen. The new 2-decimal balance ('38.412,90') makes the pill wider. Let the name column flex/shrink, or shrink the icon buttons and gaps.", "testID": "lobby-balance / lobby-share-app / lobby-user-name", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Poker table with the drawer open (6-max and 9-max)", "issues": [
+        "The overlay no longer shrinks the felt, but it now covers the hero's own hole cards (poker-my-hole is 100% covered), the hero seat and stack, seat 1 (bottom-left) and part of seat 2. The player cannot see their own hand while sizing a bet. Consider a more compact drawer (for example, presets plus amount in about 110px), making the drawer semi-transparent, or raising the hero cards above the drawer."
+      ]},
+      {"screen": "Poker table with the drawer closed (not in this fix list, still present)", "issues": [
+        "9-max: the seat-1 bet chip is partly behind the hero's hole cards ('0,0' visible, 396px² overlap). The seat-2 bet chip overlaps the board (780px²), and the seat-2 box overlaps the board by about 7px.",
+        "6-max flop: the seat-1 bet chip ('0,04') covers the bottom of board cards 1-2 (4♠ 3♣).",
+        "The dealer notice pill ('Flop na mesa!') covers the top seat's avatar and cards in 6-max."
+      ]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_iter22_cents_balance.py", "/app/test_reports/pytest/iter22.xml", "/app/backend/tests/ui_iter21_poker_setup.py"],
+  "action_items": [
+    "Fix the lobby header overflow at 390px: the balance pill overlaps the user name and the share button is 7px off-screen.",
+    "Poker drawer overlay hides the hero's hole cards. Make it more compact or show the hero cards above it.",
+    "(Optional, low) Fix the remaining drawer-closed overlaps: bet chips over the board and the hero cards in 9-max and 6-max, and the dealer notice pill over the top seat.",
+    "(Low) The buy-in inputs accept several separators ('1,5,0' or '1,5.'), which turns into NaN. The room join then falls back silently to the minimum buy-in (room/[code].tsx:150 uses '|| min'). Allow only one separator and at most 2 decimals."
+  ],
+  "critical_code_review_comments": [
+    "server.py:749 has a duplicate 'micro' key in the open_rooms response dict.",
+    "room/[code].tsx:150 and create-room-modal.tsx:77: Number(buyIn.replace(',', '.')) replaces only the first comma, and the regex allows several commas.",
+    "server.py is still about 2193 lines, well over the 700-line guideline."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter22_cents_balance.py"],
+  "success_rate": {"backend": "100% (6/6)", "frontend": "100% of the 6 requested fixes verified. One new MEDIUM lobby header overflow and one drawer-covers-hero-cards design note."},
+  "seed_data_creation": "None. Test rooms YQCRPG, UGPCRV, 6SFPME (poker micro), 45CFZW (waiting micro, user 2), JXU5X4 (user 5) and QS5VXS (truco) were left by every test user. User 3 made one slot spin with bet 1 (balance 23806.06 → 23805.06), and test users moved a few centavos in micro hands. The promoter account was not touched except for possible centavo rake.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Driver: python /app/backend/tests/ui_iter21_poker_setup.py <N> 0.01/0.02 <secs> <seats>. Open the browser right after it prints 'start'. In one run (YQCRPG) all seats were dropped as offline within about 40s; a restart of the driver worked. The likely cause is the sequential 6-user polling through public ingress going past OFFLINE_SECS=8, or a backend hot reload, because creating files under /app/backend triggers WatchFiles. Create the test files before starting drivers. Truco driver: /tmp/truco_helper.py. The create-modal buy-in is pre-filled with '1,00' when a micro stake is picked, so clear it before typing.",
+  "rca_of_issue": "Lobby header: the name, balance pill and 3-4 fixed 44px icon buttons are in one row with no shrink, and the wider fractional balance pushes the share button out of the viewport."
+}

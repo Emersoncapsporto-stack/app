@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 
-import { initSound, play, SoundName, VOICE } from "@/src/sound";
+import { fx, initSound, play, SoundName, soundSettings, speakLine, trucoSfx } from "@/src/sound";
 
 /** Plays table sounds by diffing consecutive room snapshots (cards, chips, truco shouts, win/lose). */
 export function useGameSounds(room: any) {
@@ -16,18 +16,38 @@ export function useGameSounds(room: any) {
     const st = room.state ?? {};
     const ps = p.state ?? {};
     const me = room.my_seat;
+    // a new chat bubble / reaction on the table
+    const lastChat = room.chat?.[room.chat.length - 1]?.id;
+    if (lastChat && lastChat !== p.chat?.[p.chat.length - 1]?.id) {
+      fx("pop");
+      // quick-chat voice lines on the truco table (web speech, falls back to a chime)
+      const txt = room.chat[room.chat.length - 1]?.text;
+      if (room.game === "truco" && txt && txt.length < 30 && soundSettings.get().sfxOn) speakLine(txt);
+    }
     if (room.game === "truco") {
-      if (room.status === "playing" && (p.status !== "playing" || st.hand_no !== ps.hand_no)) return play("deal");
-      if (st.pending && (!ps.pending || ps.pending.value !== st.pending.value)) {
-        const v = VOICE[st.pending.value];
-        if (v) return play(v);
-      }
+      const bots = (st.bots ?? []) as number[];
+      if (me !== null && me !== undefined && bots.includes(me) && !(ps.bots ?? []).includes(me)) fx("alert");
+      const seated = me !== null && me !== undefined;
+      const myTeam = seated ? me % 2 : 0;
+      if (room.status === "playing" && (p.status !== "playing" || st.hand_no !== ps.hand_no)) return trucoSfx("deal");
+      if (st.pending && (!ps.pending || ps.pending.value !== st.pending.value)) return trucoSfx("call", st.pending.value);
+      const ended = (st.phase === "hand_over" || st.phase === "game_over") && ps.phase === "playing";
+      const ranAway = ended && String(st.last_result?.reason ?? "").startsWith("correu");
+      if (ranAway) trucoSfx("correu");
       if (st.phase === "game_over" && ps.phase !== "game_over") {
-        return me === null || me === undefined ? play("chips") : play(st.winner_team === me % 2 ? "win" : "lose");
+        const fin = () => trucoSfx(!seated ? "hand_win" : st.winner_team === myTeam ? "victory" : "defeat");
+        return ranAway ? void setTimeout(fin, 900) : fin();
       }
-      const count = (x: any) => (x.played?.length ?? 0) + (x.tricks?.length ?? 0) * 10;
-      if (count(st) > count(ps)) return play("card");
-      if (st.phase === "hand_over" && ps.phase !== "hand_over") return play("chips");
+      if (ranAway) return;
+      const tricks = st.tricks?.length ?? 0;
+      const prevTricks = ps.hand_no === st.hand_no ? ps.tricks?.length ?? 0 : 0;
+      const played = (st.played?.length ?? 0) + tricks * 10;
+      if (played > (ps.played?.length ?? 0) + prevTricks * 10) trucoSfx("play");
+      if (tricks > prevTricks || (st.phase === "hand_over" && ps.phase === "playing")) {
+        const last = st.phase === "hand_over" ? st.last_result?.winner_team : st.tricks[tricks - 1];
+        const good = seated && last === myTeam;
+        setTimeout(() => trucoSfx(st.phase === "hand_over" ? (good ? "hand_win" : "trick_lose") : good ? "trick_win" : "trick_lose"), 250);
+      }
       return;
     }
     if (st.hand_no && st.hand_no !== ps.hand_no) return play("shuffle");
@@ -46,10 +66,11 @@ export function useGameSounds(room: any) {
     const la = st.last_action, pla = ps.last_action;
     if (la && st.hand_no === ps.hand_no && JSON.stringify(la) !== JSON.stringify(pla)) {
       const v = `p_${la.action}` as SoundName;
-      if (["p_fold", "p_check", "p_call", "p_raise", "p_allin"].includes(v)) return play(v);
+      if (v === "p_allin") { fx("allin"); return play(v); }
+      if (["p_fold", "p_check", "p_call", "p_raise"].includes(v)) return play(v);
     }
     if ((st.board?.length ?? 0) > (ps.board?.length ?? 0)) return play("deal");
-    if ((st.pot ?? 0) > (ps.pot ?? 0)) return play("chips");
+    if ((st.pot ?? 0) > (ps.pot ?? 0)) return fx("clink");
     if (st.turn !== ps.turn) return play("card");
   }, [room?.version, room?.code]); // eslint-disable-line react-hooks/exhaustive-deps
 }
