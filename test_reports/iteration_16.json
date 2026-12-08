@@ -1,0 +1,34 @@
+{
+  "summary": "Frontend retest on the web preview with two browser contexts. Truco 2p paulista room L7WUX9 (t1/t2, 390x844): PASS. Scoreboard pills VOCÊ (green) and OPONENTE (red) are shown. truco-goal reads '12 PONTOS PARA GANHAR'. The vira (5♥, Manilha: 6) shows next to the face-down deck. Each player gets 3 truco-card-* cards. t1 played 3D: it appeared in t1's bottom slot and in t2's top slot. t2 then tapped 'PEDIR TRUCO' and truco-call-popup showed 'TRUCO! / Tester 2' to the responder and 'TRUCO! / Você' to the caller. The popup's computed pointer-events is none. elementFromPoint at the centers of accept/run/raise (SEIS) returns the buttons themselves, and a real non-forced click on Aceitar worked. After accepting, the popup and banner are gone for both players and MÃO VALE is 3. After the trick completed, the trick dot and 'Última rodada' updated, and the call button turned into 'PEDIR SEIS'. truco-fold-button ('Correr (eles ganham 3)') gave the right result to both players (+3 to the opponent). The next hand dealt 3 new cards and the value reset to 1. Poker heads-up room EJSN76, t1 at 844x390: PASS. The 'PRÉ-FLOP' label is at y264-276 and the opponent's cards end at about y257. elementFromPoint at the label center hits poker-street. The flop is fine in landscape and portrait. There were no reanimated or other console errors or page errors; the only warning was the known expo-router unstable-native-tabs deprecation. All rooms were left and /rooms/mine is empty for t1-t4.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Truco table (390x844)", "issues": [
+        "The call popup (top 34%, about y340-434) covers the top of my played card and the 'Manilha: 6' text in the vira box while a call is pending. This is minor because the popup is temporary.",
+        "The opponent's played card in the top slot (trickTop) touches or overlaps the bottom edge of the top seat tag by a few px.",
+        "When the countdown bubble is on the top seat tag, the name and sub truncate to 'Test… / 3 car…'."
+      ]}
+    ],
+    "react_native_issues": [
+      {"component": "expo-router unstable-native-tabs", "issue": "The console warns that `expo-router/unstable-native-tabs` is deprecated; use `expo-router/native-tabs`. This was already known from earlier iterations."}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/ui_prep_iter13.py", "/app/backend/tests/ui_prep_iter12.py", "/app/.screenshots/responder_popup.jpeg", "/app/.screenshots/p2_sees_played.jpeg", "/app/.screenshots/poker_land_flop.jpeg"],
+  "action_items": [
+    "Optional: move truco-call-popup a bit higher (e.g. top '18%') so it doesn't cover the played cards and the vira text.",
+    "Optional: add a small marginTop to the trick's top slot, or move topSeat up, so the opponent's played card doesn't touch the seat tag.",
+    "Optional: migrate the import from expo-router/unstable-native-tabs to expo-router/native-tabs."
+  ],
+  "critical_code_review_comments": [
+    "truco-table.tsx: the popup sits inside the felt and has pointerEvents='none', so it cannot block the bottom action buttons. It was verified via elementFromPoint.",
+    "truco-table.tsx: the hand cards use SlideInUp, which on web slides from the top edge, not from the deck. This is cosmetic only."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "N/A", "frontend": "100%"},
+  "seed_data_creation": "Ran seed_test_users.py. Created rooms L7WUX9 (truco) and EJSN76 (poker) via ui_prep_iter13.py, and both players left both rooms.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "ui_prep_iter13.py truco|poker creates and starts a 2p room. Set localStorage session_token and go to /room/CODE. Screenshot paths must be .jpeg when using quality. Clean up with ui_prep_iter12.py leave."
+}

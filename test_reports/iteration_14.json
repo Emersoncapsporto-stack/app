@@ -1,0 +1,40 @@
+{
+  "summary": "Frontend tested on web preview with two browser contexts (test_token_1/test_token_2). Portrait poker 390x844 via quick-qp (6-max) and a 2p room: buttons are FOLD / CALL 5 / CHECK / RAISE, and RAISE changes to ALL-IN when Máx is picked. The opponent sees the actor's seat sub as '490 · CALL', '480 · RAISE', '38 · CHECK'. A folded seat shows 'FOLD'. The board shows 9♥ K♣ A♣ on the flop. The reanimated entering animations work: the pot ZoomIn scales from about 0.2 to 1 within roughly 300ms, and the board flip and hole-card slide-in show no errors. p_call/p_check/p_raise.mp3 load (206). Landscape 844x390: table on the left, a 320px action panel on the right, and every action button is visible without scrolling (FOLD 540,215 88x56; CHECK; RAISE; +/−; presets). Fold antecipado also works in landscape. Truco regression passed: quick-qt gave a portrait table, truco-fold-button 'CORRER' moved the score to 1-0 and the other side saw the hand result. Lobby loads. All rooms were left at the end. No reanimated or expo-audio console errors. A one-time 502 on win.wav/lose.wav happened because the Expo supervisor restarted during the run (uptime 25s, 'Disconnected from Metro 1006'). Both files return 200 when fetched again.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Poker voice callouts", "issue": "The p_fold.mp3 callout never plays when a fold ends the hand, which is every fold in heads-up and every fold by the last opponent. In use-game-sounds.ts the hand_over branch (lines 34-38) returns win/lose/chips before the last_action branch (lines 39-43) runs. Verified: t1 folded heads-up and neither context requested p_fold.mp3. Fix: when the hand_over transition is caused by last_action fold, play p_fold first (or queue win/lose after it).", "testID": "poker-fold-button", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Poker room landscape 844x390 (heads-up / 2-player)", "issues": [
+        "The opponent's face-down hole cards (top slot, POS[2] top:6, cards at about y209-256) sit on top of the 'PRÉ-FLOP' street label at about y242, and they almost touch the board row at y256. In landscape the centerBox marginTop (xxxl) and the felt height (~230px) are too small. Reduce the dealer image and the top seat offset in landscape, or move centerBox down.",
+        "The room header (56px) stays in landscape and uses about 15% of the 390px height. Consider making it compact in landscape.",
+        "Landscape presets Mín/Pote/Máx are only 35px wide (raise-preset-Máx 35x44), which is under the 44pt touch target. In portrait they are 58px wide, which is OK."
+      ]},
+      {"screen": "Poker room landscape 6-max", "issues": ["The left/right 'Vazio' seat bubbles (left:4/right:4) overlap the gold felt border at the rounded ends of the oval. This is cosmetic."]}
+    ],
+    "react_native_issues": [
+      {"component": "Landscape safe-area", "issue": "With the native LANDSCAPE lock, the iPhone notch/home-indicator insets move to the left/right. Neither room/[code].tsx (the header uses only insets.top) nor PokerTable applies insets.left/insets.right, so the table's left edge and the right action panel can render under the notch. Reference: /app/frontend/app/room/[code].tsx:83, /app/frontend/src/components/poker-table.tsx:81,126"}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/ui_prep_iter13.py", "/app/backend/tests/ui_prep_iter12.py", "/app/.screenshots/portrait_turn.jpg", "/app/.screenshots/after_fold_other.jpg", "/app/.screenshots/landscape.jpg", "/app/.screenshots/land_notturn.jpg", "/app/.screenshots/truco_portrait.jpg"],
+  "action_items": [
+    "use-game-sounds.ts: play the p_fold callout when a fold ends the hand. Right now the hand_over branch returns before the last_action branch.",
+    "Landscape poker: stop the opponent's top-slot cards from overlapping the street label/board in a heads-up room (small felt height).",
+    "Apply safe-area insets.left/right to the room header and the poker root/action panel when in landscape on native.",
+    "Optional: give the landscape presets a 44px minimum width; compact the header in landscape."
+  ],
+  "critical_code_review_comments": [
+    "Seat status: last_action from an earlier street can still show on a seat after a new street starts, for example 'CHECK' carried over from the preflop. It is hidden only while that seat has the turn. This is acceptable, but consider clearing it per street.",
+    "With 1s polling, several actions that land between two polls produce only one voice callout, the latest one. This is a minor limitation.",
+    "The orientation lock cleanup runs lockAsync(PORTRAIT_UP) on unmount. That is correct, and it can't be tested on web."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "N/A (frontend-only)", "frontend": "95%"},
+  "seed_data_creation": "Ran seed_test_users.py. Created rooms ZMGDNH (poker quick-qp), EK3CDP (truco quick-qt) and BH8HZB (poker 2p via ui_prep_iter13). t1 and t2 left all of them; /rooms/mine is empty for all 4 test users.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Two contexts: page.context.browser.new_context(). quick-qp joins a 6-max table where t1 is seat 0 and t2 is seat 1. In heads-up the dealer/SB acts first preflop. Seat sub text comes from [data-testid=poker-seat-N] innerText. Expo may get restarted by supervisor during a run (502 on assets). Use ui_prep_iter12.py leave to clean up.",
+  "rca_of_issue": "p_fold missing: the sound hook branches are ordered hand_no change -> hand_over -> last_action. A fold that ends the hand flips the phase to hand_over in the same snapshot, so the function returns play('win'/'lose') before it reaches the voice callout."
+}

@@ -1,0 +1,29 @@
+{
+  "summary": "Retest of the iteration 14 fixes on the web preview with two contexts: t1 in landscape 844x390, t2 in portrait 390x844, 2-player poker room L99KGJ. (1) p_fold callout: PASS. t1 folded heads-up preflop. t1's network showed p_fold.mp3 then chips.wav, and t2's showed p_fold.mp3 then win.wav. No console errors. (2) Landscape presets: PASS. Mín/Pote/Máx are now 44x44 (x 704/752/800). (3) Landscape overlap: STILL FAILING. centerBox marginTop is 64px in the computed style, but the 'PRÉ-FLOP' label is at y244-256 and the opponent's face-down cards (top slot) are at about y209-257, so the cards still cover the label. The felt is 235px tall with justifyContent center, so marginTop m moves the street label only to 212 + m/2. (4) Safe-area left/right: applied in the code (header paddingLeft/Right + insets, poker root paddingLeft/Right in landscape). Insets are 0 on web, so this is native-only and not verifiable here. (5) Portrait regression: PASS. Buttons show FOLD 110x56, CALL 1 116x56 and RAISE. Landscape showed CHECK after the call. Seat sub shows '39 · CALL'. The flop renders. All rooms were left; /rooms/mine is empty for t1-t4.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Poker room landscape 844x390 heads-up", "issues": [
+        "The opponent's face-down hole cards (top slot, about y209-257) still sit on top of the 'PRÉ-FLOP' street label (y244-256), and their bottom almost touches the board row (y264). The marginTop:64 fix moved the label only about 2px because the centerBox is vertically centered in a 235px felt (label top = 212 + marginTop/2). Fix: use marginTop of about 104 in landscape (the pot would end at about y359, still inside the felt, which ends at about y370). Alternatively, use justifyContent:'flex-end' with paddingBottom ~12 on the felt in landscape, or render the top opponent's cards beside the seat tag instead of below it."
+      ]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/ui_prep_iter13.py", "/app/backend/tests/ui_prep_iter12.py", "/app/.screenshots/it15_land.jpg", "/app/.screenshots/it15_land2.jpg", "/app/.screenshots/it15_portrait.jpg"],
+  "action_items": [
+    "poker-table.tsx:111: in landscape, the 64 marginTop is not enough. Use marginTop ~104 or align the centerBox to the bottom (justifyContent flex-end on the felt in landscape) so the top-slot opponent's cards stop covering the street label."
+  ],
+  "critical_code_review_comments": [
+    "use-game-sounds.ts: the fold-on-hand_over path uses a setTimeout without cleanup. If the component unmounts within 700ms, the result sound still plays. This is minor.",
+    "The 'won' computation is duplicated in lines 38 and 42. This is a trivial DRY issue."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "N/A (frontend-only)", "frontend": "80% (4/5 checks pass; landscape overlap still present)"},
+  "seed_data_creation": "Ran seed_test_users.py. Created 2p poker room L99KGJ via ui_prep_iter13.py poker. t1 and t2 left it; /rooms/mine is empty for all 4 test users.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "ui_prep_iter13.py poker creates and starts a 2p room (t1 host). In heads-up the dealer acts first preflop. Read the geometry from [data-testid=poker-street] and from poker-seat-1.nextElementSibling (opponent cards). Clean up with: ui_prep_iter12.py leave.",
+  "rca_of_issue": "The landscape overlap remains because the felt uses justifyContent:'center'. Adding marginTop to the centered child moves it down by only half the margin, relative to its previous centered position: street label top = feltTop(143) + (235 - (97 + m)) / 2 + m = 212 + m/2. With m=64 that gives y244, while the opponent's cards end at y257. m must be >= ~100."
+}

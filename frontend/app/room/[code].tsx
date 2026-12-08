@@ -1,7 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import * as ScreenOrientation from "expo-screen-orientation";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import React, { useState } from "react";
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import React, { useEffect, useState } from "react";
+import { ActivityIndicator, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { api, fmt } from "@/src/api";
@@ -31,6 +32,13 @@ export default function RoomScreen() {
   const q = useQuery({ queryKey: key, queryFn: () => api(`/rooms/${code}`), refetchInterval: 1000 });
   const room = q.data;
   useGameSounds(room);
+  const isPoker = room?.game === "poker";
+  useEffect(() => {
+    // poker table plays horizontally (like the reference app); everything else stays portrait
+    if (Platform.OS === "web" || !isPoker) return;
+    ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE).catch(() => undefined);
+    return () => { ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => undefined); };
+  }, [isPoker]);
 
   const call = async (path: string, body: any = {}) => {
     setBusy(true);
@@ -72,7 +80,7 @@ export default function RoomScreen() {
 
   return (
     <View style={styles.root} testID="room-screen">
-      <View style={[styles.header, { paddingTop: insets.top + spacing.xs }]}>
+      <View style={[styles.header, { paddingTop: insets.top + spacing.xs, paddingLeft: spacing.md + insets.left, paddingRight: spacing.md + insets.right }]}>
         <Pressable testID="room-back" onPress={goBack} hitSlop={10} style={styles.iconBtn}>
           <Icon name="arrow-left" size={24} color={colors.onSurface} />
         </Pressable>

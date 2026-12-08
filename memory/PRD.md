@@ -35,3 +35,6 @@ Google login (Emergent) · only real-time multiplayer (private rooms by code) ·
 - Casino table style: purple gradient, bright felt with gold rim, AI dealer illustration (assets/images/dealer.png).
 - Backlog: Dominó and Cacheta engines; voice chat; VIP.
 - Table polish (Truco Vamos video): per-seat turn timer badge (red <=10s), chat bubbles above the sender's seat, pulsing WIN under winners, poker "Você tem: <mão>" banner (state.my_hand_name), "VOCÊ GANHOU!".
+- Poker horizontal: room screen locks LANDSCAPE for poker on native (expo-screen-orientation; app.json orientation "default", app locks PORTRAIT_UP elsewhere). Landscape layout: table left, action panel right (320px scroll).
+- Poker English action labels FOLD/CHECK/CALL/RAISE/ALL-IN, seat shows last action, voice callouts (assets/sounds/p_*.mp3 from scripts/gen_poker_voice.py), reanimated card animations (board flip, hole slide-in, pot zoom).
+- Truco table polish (reference video): VOCÊ/OPONENTE score pills, "12 PONTOS PARA GANHAR"/"MÃO DE ONZE" line, deck + vira zoom-in, played cards slide in from each seat, hand cards deal-in animation, big glowing TRUCO!/SEIS! popup with caller name.

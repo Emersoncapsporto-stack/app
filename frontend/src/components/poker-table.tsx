@@ -1,7 +1,9 @@
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import React, { useEffect, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import Animated, { FlipInEasyY, SlideInUp, ZoomIn } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { fmt } from "@/src/api";
 import { PlayingCard } from "@/src/components/playing-card";
@@ -46,6 +48,9 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
   const clamp = (v: number) => Math.max(info?.min_raise_to ?? 0, Math.min(info?.max_raise_to ?? 0, Math.round(v)));
   const potRaise = clamp((st.current_bet ?? 0) + (st.pot ?? 0) + (info?.to_call ?? 0));
   const step = st.bb ?? 1;
+  const { width, height } = useWindowDimensions();
+  const isLand = width > height;
+  const insets = useSafeAreaInsets();
   const ti = room.tinfo;
   const mySeat = me !== null ? room.seats[me] : null;
   const canRebuy = ti?.rebuy_open && mySeat && !mySeat.out && mySeat.stack + mySeat.pending_add === 0 && mySeat.rebuys < ti.max_rebuys;
@@ -68,13 +73,16 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
     if (!seat) return "";
     if (seat.out) return "Eliminado";
     if (!pl) return `${fmt(seat.stack)}`;
-    if (pl.folded) return "Desistiu";
+    if (pl.folded) return "FOLD";
+    const la = st.last_action;
+    if (la && la.seat === s && st.turn !== s) return `${fmt(seat.stack)} · ${ACTION_WORD[la.action] ?? ""}`;
     return `${fmt(seat.stack)}${pl.allin ? " · ALL-IN" : ""}`;
   };
 
   return (
-    <View style={styles.root}>
+    <View style={[styles.root, isLand && { flexDirection: "row", paddingLeft: insets.left, paddingRight: insets.right }]}>
       <LinearGradient colors={[colors.casinoTop, colors.casinoBottom]} style={StyleSheet.absoluteFill} />
+      <View style={{ flex: 1 }}>
       {ti ? (
         <View style={styles.tbar} testID="tournament-bar">
           <Icon name="trophy" size={16} color={colors.brand} />
@@ -100,18 +108,25 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
             </View>
           </View>
         ))}
-        <View style={styles.centerBox}>
+        <View style={[styles.centerBox, isLand && { marginTop: 104 }]}>
           <Text style={styles.street} testID="poker-street">{room.status === "finished" ? "Encerrado" : STREET[st.street] ?? "Aguardando"}</Text>
           <View style={styles.board} testID="poker-board">
             {[0, 1, 2, 3, 4].map((i) =>
-              st.board?.[i] ? <PlayingCard key={i} card={st.board[i]} size="sm" /> : <View key={i} style={styles.emptyCard} />,
+              st.board?.[i] ? (
+                <Animated.View key={`${st.hand_no}-${i}`} entering={FlipInEasyY.duration(450).delay(i < 3 ? i * 120 : 0)}>
+                  <PlayingCard card={st.board[i]} size="sm" />
+                </Animated.View>
+              ) : <View key={i} style={styles.emptyCard} />,
             )}
           </View>
-          {room.status !== "finished" ? <Text style={styles.pot} testID="poker-pot">Pote: {fmt(st.pot)}</Text> : null}
+          {room.status !== "finished" ? <Animated.Text key={st.pot} entering={ZoomIn.duration(250)} style={styles.pot} testID="poker-pot">Pote: {fmt(st.pot)}</Animated.Text> : null}
         </View>
       </View>
 
-      <View style={[styles.bottom, { paddingBottom: bottomInset + spacing.md }]}>
+      </View>
+
+      <ScrollView style={isLand ? styles.bottomLand : styles.bottomPortrait} contentContainerStyle={[styles.bottom, { paddingBottom: bottomInset + spacing.md }]}
+        scrollEnabled={isLand} showsVerticalScrollIndicator={false}>
         {st.my_hand_name && st.phase === "playing" ? (
           <View style={styles.handBanner} testID="poker-my-hand">
             <Icon name="cards" size={16} color={colors.gold} />
@@ -161,7 +176,11 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
         <View style={styles.meRow}>
           <View style={{ flexDirection: "row", gap: 4 }} testID="poker-my-hole">
             {me !== null && p(me)?.hole
-              ? p(me).hole.map((c: string) => <PlayingCard key={c} card={c} size={p(me).hole.length > 2 ? "md" : "lg"} dim={p(me).folded} highlight={winnerSeats.has(me)} />)
+              ? p(me).hole.map((c: string, k: number) => (
+                  <Animated.View key={`${st.hand_no}-${c}`} entering={SlideInUp.duration(420).delay(k * 140)}>
+                    <PlayingCard card={c} size={p(me).hole.length > 2 ? "md" : "lg"} dim={p(me).folded} highlight={winnerSeats.has(me)} />
+                  </Animated.View>
+                ))
               : null}
           </View>
           <View style={{ alignItems: "flex-end", flex: 1 }}>
@@ -189,11 +208,11 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
             <View style={styles.actions}>
               <Button testID="poker-fold-button" label="FOLD" icon="close-thick" variant="danger" disabled={busy} onPress={() => act("fold")} style={styles.foldBtn} />
               {info.to_call > 0 ? (
-                <Button testID="poker-call-button" label={`Pagar ${fmt(info.to_call)}`} variant="ghost" disabled={busy} onPress={() => act("call")} style={{ flex: 1.3 }} />
+                <Button testID="poker-call-button" label={`CALL ${fmt(info.to_call)}`} variant="ghost" disabled={busy} onPress={() => act("call")} style={{ flex: 1.3 }} />
               ) : (
-                <Button testID="poker-check-button" label="Mesa" variant="ghost" disabled={busy} onPress={() => act("check")} style={{ flex: 1.3 }} />
+                <Button testID="poker-check-button" label="CHECK" variant="ghost" disabled={busy} onPress={() => act("check")} style={{ flex: 1.3 }} />
               )}
-              <Button testID="poker-raise-button" label={raiseTo >= info.max_raise_to ? "All-in" : "Aumentar"} disabled={busy || info.max_raise_to <= (st.current_bet ?? 0)}
+              <Button testID="poker-raise-button" label={raiseTo >= info.max_raise_to ? "ALL-IN" : "RAISE"} disabled={busy || info.max_raise_to <= (st.current_bet ?? 0)}
                 onPress={() => act(raiseTo >= info.max_raise_to && room.variant !== "omaha" ? "allin" : "raise", { amount: raiseTo })} style={{ flex: 1.3 }} />
             </View>
           </>
@@ -207,16 +226,20 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
             </Text>
           </Pressable>
         ) : null}
-      </View>
+      </ScrollView>
     </View>
   );
 }
+
+const ACTION_WORD: Record<string, string> = { fold: "FOLD", check: "CHECK", call: "CALL", raise: "RAISE", allin: "ALL-IN" };
 
 const DEALER = require("../../assets/images/dealer.png");
 
 const styles = StyleSheet.create({
   dealer: { width: 86, height: 112, alignSelf: "center", marginBottom: -26 },
   root: { flex: 1 },
+  bottomPortrait: { flexGrow: 0 },
+  bottomLand: { width: 320, flexGrow: 0 },
   handBanner: { flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", backgroundColor: "rgba(10,4,25,0.85)", borderColor: colors.gold, borderWidth: 1, borderRadius: radius.pill, paddingHorizontal: spacing.md, height: 32 },
   handBannerText: { color: colors.gold, fontWeight: "900", fontSize: 13 },
   bigWin: { color: colors.gold, fontSize: 28, fontWeight: "900", textAlign: "center", letterSpacing: 2 },
@@ -240,11 +263,11 @@ const styles = StyleSheet.create({
   small: { color: colors.muted, fontSize: 12, textAlign: "center" },
   meRow: { flexDirection: "row", alignItems: "center", gap: spacing.md },
   myStack: { color: colors.brand, fontSize: 26, fontWeight: "900", fontVariant: ["tabular-nums"] },
-  raiseRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  raiseRow: { flexDirection: "row", alignItems: "center", gap: 4, flexWrap: "nowrap" },
   step: { width: 44, height: 44, borderRadius: radius.md, backgroundColor: colors.surfaceTertiary, alignItems: "center", justifyContent: "center" },
   stepText: { color: colors.onSurface, fontSize: 22, fontWeight: "900" },
   raiseVal: { color: colors.onSurface, fontSize: 18, fontWeight: "900", minWidth: 64, textAlign: "center", fontVariant: ["tabular-nums"] },
-  preset: { flex: 1, height: 44, borderRadius: radius.md, backgroundColor: colors.brandTertiary, alignItems: "center", justifyContent: "center" },
+  preset: { flex: 1, minWidth: 44, height: 44, borderRadius: radius.md, backgroundColor: colors.brandTertiary, alignItems: "center", justifyContent: "center" },
   presetText: { color: colors.brand, fontWeight: "800", fontSize: 12 },
   actions: { flexDirection: "row", gap: spacing.sm },
 });

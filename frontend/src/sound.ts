@@ -16,6 +16,11 @@ const SOURCES = {
   nove: require("../assets/sounds/nove.mp3"),
   dez: require("../assets/sounds/dez.mp3"),
   doze: require("../assets/sounds/doze.mp3"),
+  p_fold: require("../assets/sounds/p_fold.mp3"),
+  p_check: require("../assets/sounds/p_check.mp3"),
+  p_call: require("../assets/sounds/p_call.mp3"),
+  p_raise: require("../assets/sounds/p_raise.mp3"),
+  p_allin: require("../assets/sounds/p_allin.mp3"),
 };
 export type SoundName = keyof typeof SOURCES;
 

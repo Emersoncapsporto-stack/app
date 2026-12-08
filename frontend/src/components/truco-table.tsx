@@ -2,6 +2,7 @@ import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
+import Animated, { SlideInDown, SlideInLeft, SlideInRight, SlideInUp, ZoomIn } from "react-native-reanimated";
 
 import { fmt } from "@/src/api";
 import { PlayingCard } from "@/src/components/playing-card";
@@ -56,7 +57,7 @@ export function TrucoTable({ room, act, busy, onRematch, bottomInset }: Props) {
       <LinearGradient colors={[colors.casinoTop, colors.casinoBottom]} style={StyleSheet.absoluteFill} />
       <View style={styles.scoreBar} testID="truco-scoreboard">
         <View style={styles.scoreBox}>
-          <Text style={styles.scoreLabel}>NÓS</Text>
+          <Text style={[styles.scorePill, { backgroundColor: colors.success }]}>{n === 4 ? "NÓS" : "VOCÊ"}</Text>
           <Text style={[styles.score, { color: colors.success }]} testID="truco-score-us">{st.scores[myTeam]}</Text>
         </View>
         <View style={styles.center}>
@@ -71,11 +72,14 @@ export function TrucoTable({ room, act, busy, onRematch, bottomInset }: Props) {
           </View>
         </View>
         <View style={styles.scoreBox}>
-          <Text style={styles.scoreLabel}>ELES</Text>
+          <Text style={[styles.scorePill, { backgroundColor: colors.error }]}>{n === 4 ? "ELES" : "OPONENTE"}</Text>
           <Text style={[styles.score, { color: colors.error }]} testID="truco-score-them">{st.scores[1 - myTeam]}</Text>
         </View>
       </View>
 
+      <Text style={[styles.goal, st.locked && { color: colors.gold }]} testID="truco-goal">
+        {st.locked ? "MÃO DE ONZE" : "12 PONTOS PARA GANHAR"}
+      </Text>
       <Image source={DEALER} style={styles.dealer} contentFit="contain" testID="table-dealer" />
       <View style={styles.felt}>
         <View style={styles.topSeat}>{seatTag(positions.top, "top")}</View>
@@ -89,7 +93,10 @@ export function TrucoTable({ room, act, busy, onRematch, bottomInset }: Props) {
         <View style={styles.viraBox} testID="truco-vira">
           {st.variant === "paulista" ? (
             <>
-              <PlayingCard card={st.vira} size="sm" />
+              <View style={styles.deck}><PlayingCard card={null} faceDown size="sm" /></View>
+              <Animated.View key={`vira-${st.hand_no}`} entering={ZoomIn.duration(400).delay(500)}>
+                <PlayingCard card={st.vira} size="sm" />
+              </Animated.View>
               <Text style={styles.viraText}>Vira{"\n"}Manilha: {SUIT_PT[st.manilha] ?? st.manilha}</Text>
             </>
           ) : (
@@ -98,12 +105,12 @@ export function TrucoTable({ room, act, busy, onRematch, bottomInset }: Props) {
         </View>
 
         <View style={styles.trick}>
-          <View style={styles.trickTop}>{cardOf(positions.top) ? <PlayingCard card={cardOf(positions.top)} size="md" /> : null}</View>
+          <View style={styles.trickTop}>{cardOf(positions.top) ? <Animated.View key={cardOf(positions.top)} entering={SlideInUp.duration(320)}><PlayingCard card={cardOf(positions.top)} size="md" /></Animated.View> : null}</View>
           <View style={styles.trickMid}>
-            <View style={styles.slot}>{n === 4 && cardOf(positions.left!) ? <PlayingCard card={cardOf(positions.left!)} size="md" /> : null}</View>
-            <View style={styles.slot}>{n === 4 && cardOf(positions.right!) ? <PlayingCard card={cardOf(positions.right!)} size="md" /> : null}</View>
+            <View style={styles.slot}>{n === 4 && cardOf(positions.left!) ? <Animated.View key={cardOf(positions.left!)} entering={SlideInLeft.duration(320)}><PlayingCard card={cardOf(positions.left!)} size="md" /></Animated.View> : null}</View>
+            <View style={styles.slot}>{n === 4 && cardOf(positions.right!) ? <Animated.View key={cardOf(positions.right!)} entering={SlideInRight.duration(320)}><PlayingCard card={cardOf(positions.right!)} size="md" /></Animated.View> : null}</View>
           </View>
-          <View style={styles.trickTop}>{cardOf(me) ? <PlayingCard card={cardOf(me)} size="md" /> : null}</View>
+          <View style={styles.trickTop}>{cardOf(me) ? <Animated.View key={cardOf(me)} entering={SlideInDown.duration(320)}><PlayingCard card={cardOf(me)} size="md" /></Animated.View> : null}</View>
         </View>
         {!shown.length && st.last_trick?.length && st.phase === "playing" ? (
           <View style={styles.lastTrick}>
@@ -112,6 +119,12 @@ export function TrucoTable({ room, act, busy, onRematch, bottomInset }: Props) {
               {st.last_trick.map((p: any) => <PlayingCard key={p.card} card={p.card} size="sm" dim />)}
             </View>
           </View>
+        ) : null}
+        {pending ? (
+          <Animated.View key={`call-${pending.value}`} entering={ZoomIn.springify()} style={styles.callPop} pointerEvents="none" testID="truco-call-popup">
+            <Text style={styles.callWord}>{CALL_NAME[pending.value] ?? pending.value}!</Text>
+            <Text style={styles.callWho}>{pending.by_seat === me ? "Você" : seatName(pending.by_seat)}</Text>
+          </Animated.View>
         ) : null}
       </View>
 
@@ -165,9 +178,11 @@ export function TrucoTable({ room, act, busy, onRematch, bottomInset }: Props) {
               {myTurn ? `Sua vez · ${left}s` : pending ? "" : `Vez de ${seatName(st.turn)} · ${left}s`}
             </Text>
             <View style={styles.hand} testID="truco-my-hand">
-              {st.my_hand.map((c: string) => (
-                <PlayingCard key={c} testID={`truco-card-${c}`} card={c} size="lg" highlight={myTurn}
+              {st.my_hand.map((c: string, k: number) => (
+                <Animated.View key={`${st.hand_no}-${c}`} entering={SlideInUp.duration(380).delay(k * 140)}>
+                <PlayingCard testID={`truco-card-${c}`} card={c} size="lg" highlight={myTurn}
                   onPress={myTurn && !busy ? () => act("play", { card: c }) : undefined} />
+                </Animated.View>
               ))}
             </View>
             <Button
@@ -193,6 +208,12 @@ const DEALER = require("../../assets/images/dealer.png");
 const styles = StyleSheet.create({
   dealer: { width: 86, height: 112, alignSelf: "center", marginBottom: -26 },
   root: { flex: 1 },
+  scorePill: { color: colors.onSuccess, fontWeight: "900", fontSize: 11, letterSpacing: 1, paddingHorizontal: spacing.sm, paddingVertical: 2, borderRadius: radius.pill, overflow: "hidden" },
+  goal: { color: colors.onSurfaceTertiary, fontSize: 11, fontWeight: "900", letterSpacing: 1.5, textAlign: "center", marginTop: 4 },
+  deck: { marginRight: -18, transform: [{ rotate: "-8deg" }] },
+  callPop: { position: "absolute", alignSelf: "center", top: "16%", alignItems: "center", backgroundColor: "rgba(10,4,25,0.8)", paddingHorizontal: spacing.xl, paddingVertical: spacing.md, borderRadius: radius.lg, borderWidth: 2, borderColor: colors.gold },
+  callWord: { color: colors.gold, fontSize: 44, fontWeight: "900", letterSpacing: 3, textShadowColor: colors.warning, textShadowRadius: 18 },
+  callWho: { color: colors.onSurface, fontSize: 14, fontWeight: "800" },
   scoreBar: { flexDirection: "row", alignItems: "center", paddingHorizontal: spacing.lg, paddingVertical: spacing.sm, backgroundColor: colors.surfaceSecondary },
   scoreBox: { flex: 1, alignItems: "center" },
   scoreLabel: { color: colors.muted, fontWeight: "800", fontSize: 11, letterSpacing: 1.5 },
