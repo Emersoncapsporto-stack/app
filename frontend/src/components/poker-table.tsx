@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { fmt } from "@/src/api";
 import { PlayingCard } from "@/src/components/playing-card";
-import { SeatTag, useCountdown } from "@/src/components/table-bits";
+import { SeatTag, seatBubbles, useCountdown } from "@/src/components/table-bits";
 import { Button, Icon } from "@/src/components/ui";
 import { colors, radius, spacing } from "@/src/theme";
 
@@ -41,6 +41,7 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
   const slots = SLOTS[n - 1];
   const myTurn = st.phase === "playing" && st.turn === me;
   const p = (s: number) => st.players?.[String(s)];
+  const bubbles = seatBubbles(room);
   const winnerSeats = new Set((st.results ?? []).filter((r: any) => r.amount > 0).map((r: any) => r.seat));
   const clamp = (v: number) => Math.max(info?.min_raise_to ?? 0, Math.min(info?.max_raise_to ?? 0, Math.round(v)));
   const potRaise = clamp((st.current_bet ?? 0) + (st.pot ?? 0) + (info?.to_call ?? 0));
@@ -68,7 +69,7 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
     if (seat.out) return "Eliminado";
     if (!pl) return `${fmt(seat.stack)}`;
     if (pl.folded) return "Desistiu";
-    return `${fmt(seat.stack)}${pl.allin ? " · ALL-IN" : ""}${st.turn === s ? ` · ${left}s` : ""}`;
+    return `${fmt(seat.stack)}${pl.allin ? " · ALL-IN" : ""}`;
   };
 
   return (
@@ -87,7 +88,8 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
         {others.map((s, i) => (
           <View key={s} style={[styles.opp, POS[slots[i]]]}>
             <SeatTag testID={`poker-seat-${s}`} seat={room.seats[s]} active={st.turn === s} sub={room.seats[s] ? status(s) : "Lugar livre"}
-              badge={st.dealer === s && room.seats[s] ? "D" : undefined} />
+              badge={st.dealer === s && room.seats[s] ? "D" : undefined} timeLeft={st.turn === s ? left : undefined}
+              winner={st.phase === "hand_over" && winnerSeats.has(s)} bubble={bubbles[s]} />
             <View style={styles.oppCards}>
               {p(s) && !p(s).folded && room.status !== "finished"
                 ? (p(s).hole ?? Array(p(s).cards).fill(null)).map((c: string | null, k: number) => (
@@ -110,6 +112,15 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
       </View>
 
       <View style={[styles.bottom, { paddingBottom: bottomInset + spacing.md }]}>
+        {st.my_hand_name && st.phase === "playing" ? (
+          <View style={styles.handBanner} testID="poker-my-hand">
+            <Icon name="cards" size={16} color={colors.gold} />
+            <Text style={styles.handBannerText}>Você tem: {st.my_hand_name}</Text>
+          </View>
+        ) : null}
+        {me !== null && st.phase === "hand_over" && winnerSeats.has(me) ? (
+          <Text style={styles.bigWin} testID="poker-you-win">VOCÊ GANHOU!</Text>
+        ) : null}
         {room.status === "finished" && ti ? (
           <View style={styles.result} testID="poker-tournament-finished">
             <Icon name="trophy" size={32} color={colors.brand} />
@@ -206,6 +217,9 @@ const DEALER = require("../../assets/images/dealer.png");
 const styles = StyleSheet.create({
   dealer: { width: 86, height: 112, alignSelf: "center", marginBottom: -26 },
   root: { flex: 1 },
+  handBanner: { flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", backgroundColor: "rgba(10,4,25,0.85)", borderColor: colors.gold, borderWidth: 1, borderRadius: radius.pill, paddingHorizontal: spacing.md, height: 32 },
+  handBannerText: { color: colors.gold, fontWeight: "900", fontSize: 13 },
+  bigWin: { color: colors.gold, fontSize: 28, fontWeight: "900", textAlign: "center", letterSpacing: 2 },
   foldBtn: { flex: 1.2, height: 56 },
   prefold: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: spacing.sm, height: 48, borderRadius: radius.md, borderWidth: 2, borderColor: colors.error },
   prefoldText: { color: colors.error, fontWeight: "900", fontSize: 15 },
@@ -215,7 +229,7 @@ const styles = StyleSheet.create({
   opp: { position: "absolute", alignItems: "center", gap: 4 },
   oppCards: { flexDirection: "row", gap: 2, alignItems: "center", minHeight: 20 },
   bet: { color: colors.onBrand, backgroundColor: colors.brand, fontWeight: "900", fontSize: 11, paddingHorizontal: 6, paddingVertical: 2, borderRadius: radius.pill, marginLeft: 4, overflow: "hidden" },
-  centerBox: { alignItems: "center", gap: spacing.sm },
+  centerBox: { alignItems: "center", gap: spacing.sm, marginTop: spacing.xxxl },
   street: { color: colors.onSurfaceTertiary, fontWeight: "800", fontSize: 11, letterSpacing: 1.5, textTransform: "uppercase" },
   board: { flexDirection: "row", gap: 4 },
   emptyCard: { width: 34, height: 48, borderRadius: radius.sm, borderWidth: 1, borderColor: "rgba(255,255,255,0.15)", borderStyle: "dashed" },

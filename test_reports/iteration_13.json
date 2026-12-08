@@ -1,0 +1,39 @@
+{
+  "summary": "Iteration 13: Truco-Vamos-style table elements tested end to end with two browser contexts (test_token_1/2, 375x667) plus backend pytest. Backend: my_hand_name is missing preflop, present after the flop only for the viewer's own non-folded hand ('Par', 'Carta alta'), and missing for spectators and folded players. 5/5 new tests pass and the chat regression passes (51/51 total). Poker UI: the active opponent seat shows poker-seat-0-timer (green, rgb(34,197,94)), which turns red (rgb(239,68,68)) at <=10s. poker-my-hand is hidden preflop and shows 'Você tem: Par' / 'Você tem: Carta alta' after the flop. An emoji sent via room-chat-button -> chat-emoji-0 appears on the opponent's screen as poker-seat-0-bubble. After a fold, the loser sees poker-seat-1-win with a pulsing WIN and the winner sees poker-you-win 'VOCÊ GANHOU!'. Truco UI: truco-seat-top-timer is shown to the waiting player, the chat bubble truco-seat-top-bubble appears and is gone after 5s, truco-fold-button gives the opponent 1 point with the '(correram)' result, and at game_over the loser sees truco-seat-top-win while the winner sees VITÓRIA. table-dealer renders on both tables. Zero console errors. All test rooms were left or are finished. Only minor layout issues found.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Poker table (2 players, 375x667)", "issues": [
+        "The top opponent's cards are drawn over the centre street label (PRÉ-FLOP / FLOP). When the WIN label (or a chat bubble) shows above or below that seat, the seat moves further down and covers the label even more. Fix: give POS slot 2 a fixed height, or position the bubble/WIN absolutely so they do not change the seat's layout height.",
+        "The seat sub-line still adds ' · Xs' (status() in poker-table.tsx:72) even though the new timer badge shows the same countdown. With the timer and the D badge inside maxWidth 150 the tag gets truncated to 'Test… / 41 · …'. Fix: drop the ' · Xs' suffix from status() and/or raise maxWidth."
+      ]},
+      {"screen": "Truco table", "issues": ["My played card (bottom centre of the felt) is partly cut off by the felt's bottom gold border at 375x667."]},
+      {"screen": "Both tables", "issues": ["The sender never sees their own chat bubble on the table because there is no SeatTag for my own seat, only the chat sheet. Truco Vamos shows the bubble for the local player too. Optional."]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_poker_hand_name.py",
+    "/app/backend/tests/ui_prep_iter13.py",
+    "/app/backend/tests/ui_truco_drive_iter13.py",
+    "/app/test_reports/pytest/iter13.xml"
+  ],
+  "action_items": [
+    "(minor) Stop the poker top-seat bubble/WIN/cards from covering the street label: use absolute positioning for the bubble and WIN, or reserve space.",
+    "(minor) Remove the duplicated ' · Xs' countdown from the poker seat sub text now that the timer badge exists (poker-table.tsx:72).",
+    "(minor) Truco: keep my played card fully inside the felt on small screens."
+  ],
+  "critical_code_review_comments": [
+    "poker.view: my_hand_name is computed only for the viewer's own seat when not folded and board>=3. It is also returned during hand_over, but the UI hides it then (phase==='playing'). That is OK, but it could also stay visible at showdown.",
+    "seatBubbles() works from room.server_time, so bubbles only disappear on the next poll. That is fine with the current polling; seen gone within 5s.",
+    "SeatTag hides the timer when timeLeft is 0, which is fine. The low-time red is correct (<=10)."
+  ],
+  "updated_files": ["/app/backend/tests/test_poker_hand_name.py", "/app/backend/tests/ui_prep_iter13.py", "/app/backend/tests/ui_truco_drive_iter13.py"],
+  "success_rate": {"backend": "100% (51/51 incl. chat regression)", "frontend": "100% of requested flows"},
+  "seed_data_creation": "Ran seed_test_users.py. Created temporary rooms: poker S7BZWA (pytest, left), poker MBT9CJ (left), truco 3ZBMDK (played to game_over, test_token_1 won 2 chips). No rooms remain open.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Pytest in this repo needs -n0 (pytest.ini adds xdist). Frontend env key is EXPO_PUBLIC_BACKEND_URL. ui_prep_iter13.py poker|truco creates a 2p room with t1 as host, t2 joined and the game started; 'flop CODE' moves a poker room to the flop. ui_truco_drive_iter13.py CODE 11 brings t1's team to 11 points so the next fold ends the game. Use ui_prep_iter12.py leave to clean up."
+}

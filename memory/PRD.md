@@ -34,3 +34,4 @@ Google login (Emergent) · only real-time multiplayer (private rooms by code) ·
 - Profile edit (/api/me PATCH, avatar presets "icon:x", gallery photo via Emergent Object Storage /api/me/avatar, public /api/avatar/{id}); promoter default name "Emerson ADM"; promoter WhatsApp 11992583606 (EXPO_PUBLIC_PROMOTER_WHATSAPP).
 - Casino table style: purple gradient, bright felt with gold rim, AI dealer illustration (assets/images/dealer.png).
 - Backlog: Dominó and Cacheta engines; voice chat; VIP.
+- Table polish (Truco Vamos video): per-seat turn timer badge (red <=10s), chat bubbles above the sender's seat, pulsing WIN under winners, poker "Você tem: <mão>" banner (state.my_hand_name), "VOCÊ GANHOU!".

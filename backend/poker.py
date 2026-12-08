@@ -322,6 +322,9 @@ def view(room, seat):
                                  "turn", "results", "hand_no", "deadline", "last_action", "sb_seat", "bb_seat", "rake")}
     out["players"] = players
     out["pot"] = pot_total(g)
+    mine = g["players"].get(str(seat)) if seat is not None else None
+    if mine and not mine["folded"] and len(g.get("board") or []) >= 3:
+        out["my_hand_name"] = HAND_NAMES[best_hand(mine["hole"], g["board"], room.get("variant") == "omaha")[0]]
     me = g["players"].get(str(seat)) if seat is not None else None
     if me and room["seats"][seat]:
         stack = room["seats"][seat]["stack"]

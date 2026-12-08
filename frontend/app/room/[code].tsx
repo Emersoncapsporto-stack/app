@@ -9,7 +9,7 @@ import { useAuth } from "@/src/auth";
 import { useGameSounds } from "@/src/hooks/use-game-sounds";
 import { InviteFriendsButton } from "@/src/components/invite-friends";
 import { PokerTable } from "@/src/components/poker-table";
-import { ChatBubbles, RoomChatButton } from "@/src/components/room-chat";
+import { RoomChatButton } from "@/src/components/room-chat";
 import { TrucoTable } from "@/src/components/truco-table";
 import { Avatar, Button, ErrorText, Icon, tap } from "@/src/components/ui";
 import { shareApp } from "@/src/share";
@@ -149,7 +149,6 @@ export default function RoomScreen() {
           onRebuy={() => call("/rebuy")} onAddon={() => call("/addon")} onBackToTournament={backToTournament} />
       )}
 
-      <ChatBubbles room={{ ...room, my_user_id: user?.user_id }} top={insets.top + 150} />
 
       <Modal visible={confirmLeave} transparent animationType="fade" onRequestClose={() => setConfirmLeave(false)}>
         <View style={styles.backdrop}>

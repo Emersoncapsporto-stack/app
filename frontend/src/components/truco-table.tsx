@@ -5,7 +5,7 @@ import { StyleSheet, Text, View } from "react-native";
 
 import { fmt } from "@/src/api";
 import { PlayingCard } from "@/src/components/playing-card";
-import { SeatTag, useCountdown } from "@/src/components/table-bits";
+import { SeatTag, seatBubbles, useCountdown } from "@/src/components/table-bits";
 import { Button, Icon } from "@/src/components/ui";
 import { colors, radius, spacing } from "@/src/theme";
 
@@ -43,8 +43,11 @@ export function TrucoTable({ room, act, busy, onRematch, bottomInset }: Props) {
       testID={`truco-seat-${pos}`}
       seat={room.seats[s]}
       active={st.phase === "playing" && st.turn === s && !pending}
-      sub={`${st.hand_counts?.[String(s)] ?? 0} cartas${st.turn === s && st.phase === "playing" ? ` · ${left}s` : ""}`}
+      sub={`${st.hand_counts?.[String(s)] ?? 0} cartas`}
       badge={st.dealer === s ? "D" : undefined}
+      timeLeft={st.phase === "playing" && st.turn === s && !pending ? left : undefined}
+      winner={st.phase === "game_over" && s % 2 === st.winner_team}
+      bubble={seatBubbles(room)[s]}
     />
   );
 
@@ -199,7 +202,7 @@ const styles = StyleSheet.create({
   value: { color: colors.brand, fontSize: 26, fontWeight: "900" },
   tricks: { flexDirection: "row", gap: 6, marginTop: 4 },
   trickDot: { width: 10, height: 10, borderRadius: 5 },
-  felt: { flex: 1, backgroundColor: colors.tableFeltBright, margin: spacing.md, marginTop: 0, borderRadius: 120, borderWidth: 8, borderColor: colors.gold, alignItems: "center", justifyContent: "center", overflow: "hidden" },
+  felt: { flex: 1, backgroundColor: colors.tableFeltBright, margin: spacing.md, marginTop: 0, borderRadius: 72, borderWidth: 8, borderColor: colors.gold, alignItems: "center", justifyContent: "center", overflow: "hidden" },
   topSeat: { position: "absolute", top: spacing.lg },
   leftSeat: { position: "absolute", left: spacing.sm, top: "42%" },
   rightSeat: { position: "absolute", right: spacing.sm, top: "56%" },
