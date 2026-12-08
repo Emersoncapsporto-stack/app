@@ -15,7 +15,7 @@ import { seatBubbles, useCountdown } from "@/src/components/table-bits";
 import { Callout, TrucoCallout } from "@/src/components/truco-callout";
 import { TrucoHud } from "@/src/components/truco-hud";
 import { Icon } from "@/src/components/ui";
-import { fx } from "@/src/sound";
+import { fx, voice } from "@/src/sound";
 import { colors, radius, spacing } from "@/src/theme";
 
 const CALL_NAME: Record<number, string> = { 3: "TRUCO", 4: "TRUCO", 6: "SEIS", 9: "NOVE", 10: "DEZ", 12: "DOZE" };
@@ -37,7 +37,9 @@ const SLOT: Record<Pos, { left: number; top: number; rot: string }> = {
 const ENTER = { bottom: SlideInDown, top: SlideInUp, left: SlideInLeft, right: SlideInRight };
 const SWEEP: Record<Pos, { x: number; y: number }> = { bottom: { x: 0, y: 280 }, top: { x: 0, y: -280 }, left: { x: -240, y: 0 }, right: { x: 240, y: 0 } };
 
-type Props = { room: any; act: (action: string, extra?: any) => void; busy: boolean; onRematch: () => void; bottomInset: number; onResume: () => void };
+type Props = { room: any; act: (action: string, extra?: any) => void; busy: boolean; onRematch: () => void; bottomInset: number; onResume: () => void;
+  /** room chat button, bottom-left */
+  chat?: React.ReactNode };
 
 /** flag the card that took the trick (covered cards never win; a tie has no single best card) */
 const markBest = (cards: any[], st: any) => {
@@ -49,7 +51,7 @@ const markBest = (cards: any[], st: any) => {
 
 const reasonIsRun = (st: any) => String(st?.last_result?.reason ?? "").startsWith("correu");
 
-export function TrucoTable({ room, act, busy, onRematch, bottomInset, onResume }: Props) {
+export function TrucoTable({ room, act, busy, onRematch, bottomInset, onResume, chat }: Props) {
   const st = room.state;
   const me: number = room.my_seat ?? 0;
   const n: number = room.max_players;
@@ -72,6 +74,7 @@ export function TrucoTable({ room, act, busy, onRematch, bottomInset, onResume }
       seen.current.acc = `${prev.hand}-${prev.value}`;
       fire({ id: `acc-${seen.current.acc}`, text: "ACEITO!", who: `Vale ${prev.value} pontos`, tone: "green" });
       fx("knock", 2);
+      voice("aceito");
       setTimeout(() => fx("clink"), 260);
     }
     seen.current.pend = p ? { hand: st.hand_no, value: p.value } : null;
@@ -80,6 +83,7 @@ export function TrucoTable({ room, act, busy, onRematch, bottomInset, onResume }
       seen.current.win = winKey;
       fire({ id: `win-${winKey}`, text: "VITÓRIA!", who: `+${st.last_result.points ?? st.value ?? 1} ${(st.last_result.points ?? 1) > 1 ? "pontos" : "ponto"}`, tone: "gold" });
       fx("fanfare");
+      voice("vitoria");
       setTimeout(() => fx("cheer"), 200);
     }
     const callKey = p ? `${st.hand_no}-${p.value}-${p.by_seat}` : undefined;
@@ -210,6 +214,7 @@ export function TrucoTable({ room, act, busy, onRematch, bottomInset, onResume }
       </View>
 
       <View style={[styles.bottom, { paddingBottom: bottomInset + spacing.sm }]}>
+        {chat ? <View style={styles.chatFab} testID="truco-chat-fab">{chat}</View> : null}
         {!spectator && bots.includes(me) && st.phase !== "game_over" ? (
           <Pressable testID="truco-bot-banner" onPress={onResume} style={styles.botBanner}>
             <Icon name="robot" size={22} color={colors.onSurfaceInverse} />
@@ -434,6 +439,8 @@ function MatchEnd({ room, myTeam, onRematch }: { room: any; myTeam: number; onRe
 
 const styles = StyleSheet.create({
   bestCard: { shadowColor: colors.gold, shadowOpacity: 1, shadowRadius: 14, shadowOffset: { width: 0, height: 0 }, elevation: 10, zIndex: 3 },
+  chatFab: { position: "absolute", left: 8, top: -58, zIndex: 25, width: 48, height: 48, borderRadius: 24, backgroundColor: colors.hudNavy,
+    borderWidth: 2, borderColor: colors.gold, alignItems: "center", justifyContent: "center" },
   botBanner: { flexDirection: "row", alignItems: "center", gap: spacing.sm, backgroundColor: colors.neonCyan, borderRadius: radius.md, padding: spacing.sm, marginHorizontal: spacing.md, marginBottom: spacing.sm, minHeight: 48 },
   botText: { flex: 1, color: colors.onSurfaceInverse, fontWeight: "800", fontSize: 12 },
   botBtn: { backgroundColor: colors.onSurfaceInverse, borderRadius: radius.pill, paddingHorizontal: spacing.md, height: 32, justifyContent: "center" },

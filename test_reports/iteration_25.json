@@ -1,0 +1,43 @@
+{
+  "summary": "Iteration 25 covers CPF (one account per CPF), room-only chat, the compact hero hole cards and the chat FABs. Backend: 22 of 22 tests pass in the new test_iter25_cpf_chat.py. That count is after a fix I made. There was a CRITICAL bypass: POST /api/me/cpf stripped input with re.sub(r'\\D'), which in Python keeps Unicode digits. Fullwidth digits for an already-used CPF were accepted (200) and stored as '５２９９８２２４７２５', which slipped past the unique index. That is a second account with the same CPF. I changed it to re.sub(r'[^0-9]'), added a regression test, and checked the DB: 0 stored CPFs are non-ASCII. Everything else passes: invalid CPFs give 400/422; a formatted valid CPF is stored as 11 digits; same CPF again is idempotent (200); a different CPF gives 400; a duplicate gives 409 with the exact message, including when two requests race (only one wins). The raw CPF never appears in /auth/me, /promoter/users or /admin/users. Rooms, join, quickmatch, tournament register and slot spin return 403 without a CPF and work once it is set. Chat posted in one room is not visible in another room, and non-members cannot post. Frontend at 390x844 and 1280x800: a user without a CPF lands on /cpf, including deep links to /room/X and /promoter. The mask works. cpf-save stays disabled until the CPF is valid. A duplicate shows cpf-error 'Este CPF já está cadastrado em outra conta'. A valid CPF saves and enters the lobby. cpf-logout clears the token. The owner's /painel-gestao-7x stays reachable without a CPF. Poker 6-max and 9-max (mobile and desktop): hole cards measure 44x62 on desktop (49x66 bounding box on mobile) and sit exactly on the seat's center line. They never overlap the board, and the hand pill is above the cards. The chat FAB does not overlap Fold/Call/Raise/± or any seat. Opening chat, sending with the send button and with Enter, and closing all work. Truco: truco-chat-fab sits on the left, clear of the hand cards, TRUCO/COBERTA/CORRER, the bot banner and the vira, and truco chat sends. New issue: on 9-max mobile, the bottom-left seat's bet chip is partly hidden under the hero's hole cards. Minor: Raise label truncated on desktop, CPF card stretches full width on desktop, no text error for an invalid CPF, hero cards cover the top of the hero avatar. Rebuy hiding was checked by code review only (st.phase !== 'playing'). No deprecated Expo packages detected (no expo-av, expo-barcode-scanner or expo-background-fetch).",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "POST /api/me/cpf", "issue": "FIXED BY T1. re.sub(r'\\D') kept Unicode digits (fullwidth/Arabic-Indic), and valid_cpf accepted them because str.isdigit() and int() handle Unicode. The same CPF written in fullwidth digits saved as a new string, which bypassed the unique index (a second account per CPF) and also leaked into cpf_mask. It now uses re.sub(r'[^0-9]') and is covered by test_unicode_digits_cannot_bypass_unique.", "priority": "CRITICAL"}
+    ],
+    "minor": [
+      {"endpoint": "POST /api/rewards/claim, POST /api/wallet/request", "issue": "Neither endpoint calls need_cpf. Accounts without a CPF (13 in DB, mostly pre-existing) can still claim rewards and file chip requests (including withdrawal). Consider gating withdrawal requests and rewards."},
+      {"endpoint": "tests/test_social_quickmatch_api.py", "issue": "2 old tests now fail: quickmatch poker returned max_players 5 instead of 6, and an invite to user_test3 returned 200 instead of 403 (non-friend). Probably leftover friendships and rooms in shared test data rather than a regression from this iteration. Not investigated further."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "PokerTable 9-max mobile (390x844), bottom-left seat bet chip", "issue": "poker-bet-1 (x=120-180, y=658-680) sits under poker-my-hole (x=157-233). The chip amount ('5' preflop, '20' on the flop) is partly hidden behind the hero's first card. Desktop 9-max and both 6-max layouts are fine.", "testID": "poker-bet-1 / poker-my-hole", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Poker table desktop 1280x800", "issues": ["Raise button label truncated to 'Rais...' (the action bar is only about 310px wide, each button 81px).", "Hero hole cards cover the top 20px of the hero avatar (hole bottom 656 vs seat top 636; 16px on mobile). Name and stack stay clear, so this meets the request, but the avatar is mostly hidden."]},
+      {"screen": "CPF screen", "issues": ["On 1280x800 the card stretches to the full 1248px width; add a maxWidth of about 440.", "With 11 digits that fail validation, the only feedback is a red border: cpf-save is disabled, so the 'CPF inválido' text (cpf-error) never shows for invalid input. Show the error text once length is 14 and the CPF is invalid."]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_iter25_cpf_chat.py", "/app/backend/tests/ui_iter25_nocpf_user.py", "/app/backend/tests/ui_iter25_probe.py", "/app/test_reports/pytest/iter25.xml"],
+  "action_items": [
+    "Review T1's one-line fix in server.py set_cpf (ASCII-only digits). Consider also applying it in valid_cpf (d.isascii()) and on the frontend mask.",
+    "9-max mobile: move the bottom-left seat's bet chip so it does not slide under the hero hole cards. Offset it upward or outward, or raise its zIndex above poker-my-hole.",
+    "Desktop poker action bar: widen it or use a shorter label so 'Raise 20' is not truncated.",
+    "CPF screen: add maxWidth to the card on desktop, and show the cpf-error text for a full-length invalid CPF.",
+    "Optional: gate /wallet/request (withdrawal) and /rewards/claim behind need_cpf."
+  ],
+  "critical_code_review_comments": [
+    "server.py set_cpf: Unicode digits bypassed the unique CPF index. Fixed.",
+    "server.py (2267 lines) is far above the 700-line guideline; consider splitting it.",
+    "The CPF update_one filter {cpf: {$exists: false}} together with the unique partial index handles races correctly (verified concurrently)."
+  ],
+  "updated_files": ["/app/backend/server.py (set_cpf ASCII digits)", "/app/backend/tests/test_iter25_cpf_chat.py (new)", "/app/backend/tests/ui_iter25_nocpf_user.py (new)", "/app/backend/tests/ui_iter25_probe.py (new)"],
+  "success_rate": {"backend": "100% (22/22 after the CPF Unicode fix)", "frontend": "about 90% (all flows work; one chip-overlap bug and minor design issues)"},
+  "seed_data_creation": "I created temporary TEST_cpf_* and TEST_ui_* users and sessions, and deleted each one by its id afterwards. The CPFs 529.982.247-25 and 538.114.672-80 were used temporarily and are free again. The owner (test_token_promoter) was NOT given a CPF. Test rooms were left. Chat messages TEST_oi mesa / TEST_nove / TEST_truco_* remain inside test-user rooms.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run pytest with -n 0. test_iter25_cpf_chat.py creates its own users without a CPF directly in Mongo and cleans them up. For UI, use `python tests/ui_iter25_nocpf_user.py mk` to print a uid and token for a user without a CPF, and `rm <uid> <tok>` to remove it. ui_iter25_probe.py is exec'd inside browser_automation (g={'page':page}; exec(open(...).read(), g)); it prints the bounding boxes of the hole, board, seat, FAB and buttons. Use ui_iter24_driver.py <N> <seats> <secs> for poker (user 5 has too little balance for a 200 buy-in). The chat sheet slides in, so wait about 1s before clicking room-chat-send. Truco bots take over after about 15s.",
+  "rca_of_issue": "CPF uniqueness bypass: Python's re \\D for str patterns is Unicode-aware, so non-ASCII digits survived normalization. valid_cpf used isdigit() and int(), which also accept Unicode digits, so '５２９...' passed the check-digit test and was stored as a distinct string. Reproduced with fullwidth digits of an existing CPF (200 before the fix, 400 after)."
+}

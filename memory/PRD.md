@@ -70,3 +70,14 @@ Google login (Emergent) · only real-time multiplayer (private rooms by code) ·
 - Hand guide modal (poker-guide.tsx) + draw hints (Hold'em ≥1 hole card, Omaha exactly 2).
 - Slot: win roll-up, ribbon overlay, beams, pulsing cells, big-win/10x overlays, lineWin/bigWin/jackpot synth; spins blocked after daily cap.
 - Truco: deal flight from deck, trick-winning card glow, ACEITO!/CORREU!/VITÓRIA! callouts, score bump, bar sounds (cheer, knock, wah-wah, deal), new quick phrases spoken on web.
+
+## Iteration Dec 2026 (d)
+- Compact poker bet panel (one row −/presets/+, slider + amount/pot%/stack%); hero cards lift 92px while it is open (onDrawer).
+- Overlap polish: bet chips lerp 0.27 (9-max) / 0.33, hero chip beside avatar on big tables; dealer banner at 25% height, seat notice at 33%.
+- Micro tournaments: TournamentIn.cents → entry/bonus/rebuy/add-on stored in centavos, wallet via t_debit/t_credit (wallet_move), t_public returns chips (÷100); non-micro decimals → 400.
+- Fix: tournament rebuy wait (rebuy_wait_until) now persisted (was restarting each tick → table stuck in hand_over).
+- Truco voice pack: backend/scripts/gen_truco_voices.py (OpenAI gpt-4o-mini-tts, voice ash, bar-table style) → assets/sounds truco/seis/nove/dez/doze + v_* (correu, aceito, vitoria, quick phrases). Played via expo-audio on web and phones (sound.ts voice(), speakLine()).
+- Iter 23 fixes: bet drawer shows a mini copy of hero cards (poker-drawer-hole) instead of lifting the cards over the board; side-seat chips go straight inward above the name plate; poker_tinfo rebuy/add-on fees ÷100 for micro tournaments; prize boxes keep centavos; switching back to whole chips rounds the fee fields; −/+ 44px.
+- CPF: users.cpf (11 digits, unique partial index), POST /api/me/cpf (check digits, 409 if used, immutable), need_cpf() on create/join room, quickmatch, tournament register, slot spin; frontend gate app/cpf.tsx (Stack.Protected cpf_set). public_user exposes cpf_set + cpf_mask only.
+- Room chat button moved to the bottom-left of both tables (chatFab) — messages are stored per room document.
+- Hero hole cards compact 44x62, centred above the hero seat with hand pills above them; hero bet chip to the right of the avatar; side-seat chips below-inward; no Rebuy button while a hand is running.

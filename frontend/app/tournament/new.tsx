@@ -21,11 +21,16 @@ function Chip({ label, on, onPress, testID }: { label: string; on: boolean; onPr
   );
 }
 
-function Num({ label, value, onChange, testID }: { label: string; value: string; onChange: (v: string) => void; testID: string }) {
+/** keeps digits; with `dec` also one "," and up to 2 centavo digits */
+const clean = (t: string, dec?: boolean) => dec
+  ? t.replace(".", ",").replace(/[^\d,]/g, "").replace(/(,\d*),/g, "$1").replace(/(,\d{2})\d+/, "$1")
+  : t.replace(/\D/g, "");
+
+function Num({ label, value, onChange, testID, dec }: { label: string; value: string; onChange: (v: string) => void; testID: string; dec?: boolean }) {
   return (
     <View style={{ flex: 1, gap: 4 }}>
       <Text style={styles.label}>{label}</Text>
-      <TextInput testID={testID} value={value} onChangeText={(t) => onChange(t.replace(/\D/g, ""))} keyboardType="number-pad"
+      <TextInput testID={testID} value={value} onChangeText={(t) => onChange(clean(t, dec))} keyboardType={dec ? "decimal-pad" : "number-pad"}
         style={styles.input} placeholderTextColor={colors.muted} placeholder="0" />
     </View>
   );
@@ -61,6 +66,7 @@ function NewTournamentInner() {
   const feePct: number = status.data?.tournament_fee_percent ?? 0;
   const [split, setSplit] = useState("60,30,10");
   const [rebuy, setRebuy] = useState(true);
+  const [cents, setCents] = useState(false);
   const [addon, setAddon] = useState(true);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -76,9 +82,11 @@ function NewTournamentInner() {
   const cap = Number(f.max_players || 0);
   const estPlayers = cap || spt * 2; // open registration: estimate with 2 full tables
   const net = (v: number) => v - Math.floor((v * feePct) / 100);
-  const estPool = net(Number(f.entry_fee || 0) * estPlayers) + Number(f.bonus || 0);
-  const perRebuy = net(Number(f.rebuy_fee || 0));
-  const perAddon = net(Number(f.addon_fee || 0));
+  const num = (v: string) => Number(String(v || 0).replace(",", ".")) || 0;
+  const c100 = cents ? 100 : 1;  // estimate in centavos when micro, like the server
+  const estPool = (net(Math.round(num(f.entry_fee) * c100) * estPlayers) + Math.round(num(f.bonus) * c100)) / c100;
+  const perRebuy = net(Math.round(num(f.rebuy_fee) * c100)) / c100;
+  const perAddon = net(Math.round(num(f.addon_fee) * c100)) / c100;
   const estTables = Math.ceil(estPlayers / spt);
   const parseStart = () => {
     if (!startDate && !startTime) return null;
@@ -99,12 +107,12 @@ function NewTournamentInner() {
     setBusy(true);
     setErr(null);
     try {
-      const n = (k: keyof typeof f) => Number(f[k] || 0);
+      const n = (k: keyof typeof f) => Number(String(f[k] || 0).replace(",", "."));
       const t = await api("/tournaments", {
         body: {
           name: name.trim(), game, variant, team_size: game === "truco" ? teamSize : 1, max_players: n("max_players"),
           ...(game === "poker" ? { seats_per_table: spt } : {}),
-          entry_fee: n("entry_fee"), bonus: n("bonus"), prize_split: splitArr, start_at,
+          entry_fee: n("entry_fee"), bonus: n("bonus"), prize_split: splitArr, start_at, cents,
           ...(game === "poker"
             ? {
                 starting_stack: n("starting_stack"), big_blind: n("big_blind"), hands_per_level: n("hands_per_level"),
@@ -168,9 +176,14 @@ function NewTournamentInner() {
           <Num testID="t-max-players" label={game === "poker" ? "Limite total (0 = aberto)" : "Vagas (2-32)"} value={f.max_players} onChange={set("max_players")} />
         </View>
         <View style={styles.row}>
-          <Num testID="t-entry-fee" label="Inscrição" value={f.entry_fee} onChange={set("entry_fee")} />
-          <Num testID="t-bonus" label="Seu bônus" value={f.bonus} onChange={set("bonus")} />
+          <Num testID="t-entry-fee" label="Inscrição" value={f.entry_fee} onChange={set("entry_fee")} dec={cents} />
+          <Num testID="t-bonus" label="Seu bônus" value={f.bonus} onChange={set("bonus")} dec={cents} />
         </View>
+        <View style={styles.row}>
+          <Chip testID="t-cents-off" label="Fichas inteiras" on={!cents} onPress={() => { setCents(false); setF((o) => ({ ...o, ...Object.fromEntries((["entry_fee", "bonus", "rebuy_fee", "addon_fee"] as const).map((k) => [k, String(Math.round(Number(String(o[k] || 0).replace(",", "."))))])) })); }} />
+          <Chip testID="t-cents-on" label="Micro (com centavos)" on={cents} onPress={() => setCents(true)} />
+        </View>
+        {cents ? <Text style={styles.hint}>Ex.: inscrição 1,00 · rebuy 0,50. Prêmios e taxa calculados em centavos exatos.</Text> : null}
 
         <Text style={styles.label}>Divisão do prêmio (% por colocação)</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
@@ -217,7 +230,7 @@ function NewTournamentInner() {
             </View>
             {rebuy ? (
               <View style={styles.row}>
-                <Num testID="t-rebuy-fee" label="Valor" value={f.rebuy_fee} onChange={set("rebuy_fee")} />
+                <Num testID="t-rebuy-fee" label="Valor" value={f.rebuy_fee} onChange={set("rebuy_fee")} dec={cents} />
                 <Num testID="t-rebuy-stack" label="Fichas" value={f.rebuy_stack} onChange={set("rebuy_stack")} />
                 <Num testID="t-rebuy-levels" label="Até nível" value={f.rebuy_levels} onChange={set("rebuy_levels")} />
                 <Num testID="t-max-rebuys" label="Máx/jog." value={f.max_rebuys} onChange={set("max_rebuys")} />
@@ -238,7 +251,7 @@ function NewTournamentInner() {
             </View>
             {addon ? (
               <View style={styles.row}>
-                <Num testID="t-addon-fee" label="Valor" value={f.addon_fee} onChange={set("addon_fee")} />
+                <Num testID="t-addon-fee" label="Valor" value={f.addon_fee} onChange={set("addon_fee")} dec={cents} />
                 <Num testID="t-addon-stack" label="Fichas" value={f.addon_stack} onChange={set("addon_stack")} />
               </View>
             ) : null}

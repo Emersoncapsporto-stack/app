@@ -9,6 +9,15 @@ from motor.motor_asyncio import AsyncIOMotorClient
 load_dotenv("/app/backend/.env")
 
 
+def test_cpf(i):
+    """valid fake CPF for test user i"""
+    base = f"{900000000 + i:09d}"
+    for n in (9, 10):
+        tot = sum(int(base[k]) * (n + 1 - k) for k in range(n))
+        base += str((tot * 10 % 11) % 10)
+    return base
+
+
 async def main():
     db = AsyncIOMotorClient(os.environ["MONGO_URL"])[os.environ["DB_NAME"]]
     now = datetime.now(timezone.utc)
@@ -17,6 +26,7 @@ async def main():
         await db.users.update_one({"user_id": uid}, {"$setOnInsert": {
             "user_id": uid, "email": f"tester{i}@example.com", "name": f"Tester {i}", "picture": None,
             "balance": 0, "role": "player", "created_at": now}}, upsert=True)
+        await db.users.update_one({"user_id": uid, "cpf": {"$exists": False}}, {"$set": {"cpf": test_cpf(i)}})
         await db.user_sessions.update_one({"session_token": f"test_token_{i}"}, {"$set": {
             "session_token": f"test_token_{i}", "user_id": uid, "expires_at": now + timedelta(days=30),
             "created_at": now}}, upsert=True)

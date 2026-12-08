@@ -90,7 +90,7 @@ export function useBanter(room: any): Record<number, string> {
 
 const styles = StyleSheet.create({
   banner: {
-    position: "absolute", top: 18, alignSelf: "center", zIndex: 6, backgroundColor: "rgba(8,6,24,0.82)", borderRadius: radius.pill,
+    position: "absolute", top: "25%", alignSelf: "center", zIndex: 6, backgroundColor: "rgba(8,6,24,0.82)", borderRadius: radius.pill,
     paddingHorizontal: spacing.lg, paddingVertical: 6, borderWidth: 1, borderColor: colors.gold,
     shadowColor: colors.gold, shadowOpacity: 0.6, shadowRadius: 10, shadowOffset: { width: 0, height: 0 }, elevation: 8, maxWidth: "86%",
   },

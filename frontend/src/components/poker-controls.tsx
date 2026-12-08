@@ -5,14 +5,17 @@ import Animated, { FadeInDown } from "react-native-reanimated";
 
 import { api, fmtUnit } from "@/src/api";
 import { ArcadeButton } from "@/src/components/arcade-button";
+import { PlayingCard } from "@/src/components/playing-card";
 import { colors, radius, spacing } from "@/src/theme";
 import { tap } from "./ui";
 
 type Info = { to_call: number; min_raise_to: number; max_raise_to: number };
 
 /** Bottom-right poker controls: Fold / Check-Call / Raise with a sizing drawer (presets + slider + confirm). */
-export function PokerControls({ st, info, busy, act, variant, myBet, cents }: {
+export function PokerControls({ st, info, busy, act, variant, myBet, cents, hole }: {
   st: any; info: Info; busy: boolean; act: (a: string, extra?: any) => void; variant: string; myBet: number; cents?: boolean;
+  /** hero's cards, mirrored small inside the bet panel (the panel overlays the table) */
+  hole?: string[];
 }) {
   const f = (v: number) => fmtUnit(v, cents);
   const [open, setOpen] = useState(false);
@@ -41,20 +44,24 @@ export function PokerControls({ st, info, busy, act, variant, myBet, cents }: {
       {open && canRaise ? (
         <Animated.View entering={FadeInDown.duration(180)} style={styles.drawer} testID="poker-bet-drawer">
           <View style={styles.presets}>
+            <Pressable testID="raise-minus" style={styles.step} onPress={() => setTo(clamp(to - bb))}><Text style={styles.stepText}>−</Text></Pressable>
             {presets.map(([l, v]) => (
               <Pressable key={l} testID={`raise-preset-${l.replace(/[^a-z0-9]/gi, "")}`} onPress={() => { tap(); setTo(clamp(v)); }}
                 style={({ pressed }) => [styles.preset, clamp(v) === to && styles.presetOn, pressed && { opacity: 0.7 }]}>
                 <Text style={styles.presetText}>{l}</Text>
               </Pressable>
             ))}
-          </View>
-          <BetSlider min={info.min_raise_to} max={info.max_raise_to} value={to} step={bb} onChange={setTo} />
-          <View style={styles.amountRow}>
-            <Pressable testID="raise-minus" style={styles.step} onPress={() => setTo(clamp(to - bb))}><Text style={styles.stepText}>−</Text></Pressable>
-            <Text style={styles.amount} testID="raise-amount">{f(to)}</Text>
             <Pressable testID="raise-plus" style={styles.step} onPress={() => setTo(clamp(to + bb))}><Text style={styles.stepText}>+</Text></Pressable>
           </View>
-          <Text style={styles.sizeInfo}>{potPct}% do pote · {Math.round((add / Math.max(1, info.max_raise_to - myBet)) * 100)}% da pilha · mín {f(info.min_raise_to)} · máx {f(info.max_raise_to)}</Text>
+          <View style={styles.sliderRow}>
+            {hole?.length ? (
+              <View style={styles.miniHole} testID="poker-drawer-hole">
+                {hole.map((c) => <PlayingCard key={c} card={c} size="xs" />)}
+              </View>
+            ) : null}
+            <View style={{ flex: 1 }}><BetSlider min={info.min_raise_to} max={info.max_raise_to} value={to} step={bb} onChange={setTo} /></View>
+            <Text style={styles.sizeInfo} testID="raise-amount">{f(to)} · {potPct}% pote · {Math.round((add / Math.max(1, info.max_raise_to - myBet)) * 100)}% pilha</Text>
+          </View>
         </Animated.View>
       ) : null}
       <View style={styles.row}>
@@ -136,13 +143,15 @@ export function QuickReactions({ code }: { code: string }) {
 }
 
 const styles = StyleSheet.create({
-  sizeInfo: { color: colors.onSurfaceTertiary, fontSize: 11, fontWeight: "700", textAlign: "center" },
+  sizeInfo: { color: colors.onSurface, fontSize: 13, fontWeight: "800", textAlign: "center" },
+  miniHole: { flexDirection: "row", gap: 2 },
   sizeBtn: { width: 44, minHeight: 52, borderRadius: radius.md, borderWidth: 2, borderColor: colors.gold, backgroundColor: colors.glass, alignItems: "center", justifyContent: "center" },
   sizeBtnOn: { backgroundColor: colors.gold },
   sizeBtnText: { color: colors.gold, fontSize: 20, fontWeight: "900" },
   wrap: { gap: spacing.sm, alignSelf: "stretch", position: "relative" },
   row: { flexDirection: "row", gap: spacing.sm },
-  drawer: { position: "absolute", bottom: "100%", left: 0, right: 0, marginBottom: spacing.sm, zIndex: 20, backgroundColor: colors.hudNavy, borderRadius: radius.md, borderWidth: 1, borderColor: colors.gold, padding: spacing.sm, gap: spacing.sm },
+  drawer: { position: "absolute", bottom: "100%", left: 0, right: 0, marginBottom: 4, zIndex: 20, backgroundColor: colors.glass, borderRadius: radius.md, borderWidth: 1, borderColor: colors.gold, padding: 6, gap: 4 },
+  sliderRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm, minHeight: 28 },
   presets: { flexDirection: "row", gap: 4 },
   preset: { flex: 1, height: 44, borderRadius: radius.sm, backgroundColor: colors.arcadePurpleDark, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.arcadePurple },
   presetOn: { backgroundColor: colors.arcadePurple, borderColor: colors.gold },
@@ -151,7 +160,7 @@ const styles = StyleSheet.create({
   fill: { position: "absolute", left: 0, top: 10, height: 8, borderRadius: 4, backgroundColor: colors.gold },
   thumb: { position: "absolute", top: 2, width: 24, height: 24, borderRadius: 12, backgroundColor: colors.cardFront, borderWidth: 3, borderColor: colors.gold },
   amountRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: spacing.md },
-  step: { width: 48, height: 44, borderRadius: radius.sm, backgroundColor: colors.hudNavyBorder, alignItems: "center", justifyContent: "center" },
+  step: { width: 44, height: 44, borderRadius: radius.sm, backgroundColor: colors.hudNavyBorder, alignItems: "center", justifyContent: "center" },
   stepText: { color: colors.onSurface, fontSize: 20, fontWeight: "900" },
   amount: { color: colors.gold, fontSize: 20, fontWeight: "900", minWidth: 80, textAlign: "center", fontVariant: ["tabular-nums"] },
   qWrap: { alignItems: "flex-start", gap: spacing.xs, zIndex: 10 },

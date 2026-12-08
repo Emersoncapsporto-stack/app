@@ -1,0 +1,48 @@
+{
+  "summary": "Iteration 24 retest of the 5 fixes from iteration 23, at 390x844. All 5 fixes pass. (1) Bet drawer: tested on 6-max preflop and flop, and 9-max preflop and flop. poker-bet-drawer sits at y=654-750. The board is at y=448-514 and never overlaps the drawer. The hero's poker-my-hole stays at y=554 (no longer lifted), so there is no overlap with the drawer or the board. poker-drawer-hole shows the 2 mini cards next to the slider. Post-flop presets are 1/2, 2/3 and 3/4 Pote. (2) tinfo for a micro tournament returns rebuy_fee 0.75 and addon_fee 0.3. On the table the buttons read 'Add-on 0,30 → 300' and 'Rebuy 0,75 → 300'. Integer tournaments are unchanged (1/1). (3) The detail Premiação boxes show 0,30 / 0,15 / 0,05 for a 0,50 pool. The finished results show +2,10 / +0,90, matching the backend payout. (4) Side-seat chips sit beside the avatar above the name plate. raise-minus and raise-plus are 44x44 and raise-amount is 13px/800. On 6-max, no chip overlaps a name or stack plate or the board once stable. (5) With 1,25 / 0,50 / 0,75 / 0,30 typed, tapping 'Fichas inteiras' rounds the fields to 1 / 1 / 1 / 0, and 'Criar torneio' succeeds. New issues found: on 9-max the hero's own bet chip covers the bottom-left seat's name plate. On the left side, chips render under that seat's card backs, so the amount is partly hidden. The Rebuy button appears while the hero is all-in mid-hand, and the backend would reject it. There is a 1-centavo float rounding risk in the Premiação boxes. Prêmio total shows '3' instead of '3,00'. No deprecated Expo packages were seen in the files reviewed.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/tournaments", "issue": "Cents values with more than 2 decimals are not rejected; they are silently rounded (optional item carried over from iteration 23)."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "poker-table bet chip (hero, 9-max)", "issue": "On 9-max the hero's chip goes to from.x-62, from.y-18 and lands on the bottom-left seat's (seat 1) 'Tester 190' name plate. Measured: chip at (103,691) against plate (69-115,680). Reference: poker-table.tsx:248", "testID": "poker-bet-0", "priority": "MEDIUM"},
+      {"component": "poker-table bet chips (left side seats)", "issue": "Left-side seats draw their face-down cards to the right of the avatar, which is the inward side. The side-seat chip goes to from.x+58, so it sits under those card backs and the amount is partly hidden ('20' shows only as '2' or '0'). Right-side seats are fine. Seen on both 6-max and 9-max. Reference: poker-table.tsx:249", "testID": "poker-bet-2/3", "priority": "MEDIUM"},
+      {"component": "Rebuy button", "issue": "canRebuy only checks stack+pending_add===0, so the Rebuy button shows while the hero is all-in in a hand that is still running. The backend rejects this with 'Aguarde o fim da mão para recomprar'. Add the same check cashBust uses: !(st.phase==='playing' && myPl && !myPl.folded). Reference: poker-table.tsx:107", "testID": "poker-rebuy-button", "priority": "LOW"},
+      {"component": "Tournament detail Premiação", "issue": "Math.floor(t.prize_pool * p) / 100 has float error. A pool of 4,10 at 30% shows 1,22, but the backend pays 1,23; 1,15 at 100% shows 1,14. Use Math.floor(Math.round(t.prize_pool*100)*p/100)/100. Reference: app/tournament/[tid].tsx:56", "testID": "tournament-prize-pool", "priority": "LOW"},
+      {"component": "Tournament detail pool", "issue": "For a micro tournament, Prêmio total shows '3' instead of '3,00', because fmt drops decimals for integers. This is inconsistent with '0,50' and the 2-decimal place boxes. Reference: app/tournament/[tid].tsx:74", "testID": "tournament-prize-pool", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Poker table 9-max with the drawer open", "issues": ["The drawer covers the bottom-left and bottom-right seats' name/stack plates and the hero seat while sizing a bet. This is acceptable, but those stacks cannot be seen while choosing an amount."]},
+      {"screen": "Poker table", "issues": ["The hero's hand pills ('High Card', 'Flush draw · Gutshot' wraps to 2 lines) overlap the top of the hero avatar.", "The 'Flop na mesa!' notice briefly covers the right-middle seat's bet chip."]},
+      {"screen": "Novo torneio", "issues": ["Turning 'Fichas inteiras' on rounds add-on 0,30 down to 0, which makes the add-on free. Rounding 0,50 up to 1 raises the promoter's bonus. Neither change is announced to the user; consider a hint or toast."]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iter24_micro_tinfo.py",
+    "/app/test_reports/pytest/iter24_micro_tinfo.xml",
+    "/app/backend/tests/ui_iter24_driver.py",
+    "/app/backend/tests/ui_iter24_micro_table.py"
+  ],
+  "action_items": [
+    "MEDIUM: On 9-max, move the hero's bet chip so it does not land on the bottom-left seat's name plate, for example to the right of the avatar or higher (poker-table.tsx:248).",
+    "MEDIUM: Left-side seats: place the chip on the side away from the card backs, put it above the cards, or raise the chip's zIndex so the amount is readable (poker-table.tsx:249).",
+    "LOW: Hide the Rebuy and Add-on buttons while the hero is still live in a hand (poker-table.tsx:107).",
+    "LOW: Use integer-centavo math for the Premiação boxes, and format Prêmio total with 2 decimals when t.cents is true (tournament/[tid].tsx:56,74).",
+    "LOW: Optionally warn when 'Fichas inteiras' rounds fees down to 0."
+  ],
+  "critical_code_review_comments": [
+    "poker-controls.tsx: the amountRow and amount styles are now unused (dead styles).",
+    "Tournament poker rooms have room.cents=false, so the table uses fmt() for tinfo fees. This works because the backend divides by 100 and fmt prints non-integers with 2 decimals."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "100% (2/2)", "frontend": "100% of the 5 retested fixes; 5 new minor or medium UI issues"},
+  "seed_data_creation": "Created tournaments TEST_i24_tinfo x2 and TEST_i24_int x2 (pytest, both finished), TEST_i24_toggle (created in the UI, then cancelled) and TEST_i24_micro (created in the UI and finished: users 10 and 11 each paid 1,25; 10 won 2,10 and 11 won 0,90). Cash rooms were created by user 1; all players left at the end.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run pytest with -n 0. The /tmp drivers are gone. Use /app/backend/tests/ui_iter24_driver.py <N> <seats> <secs>: it starts threaded polling with Sessions, writes the room code to /tmp/ui24_code, user 1 is the hero, and user 2 bets the flop. Use ui_iter24_micro_table.py <cancel_tid> <tid> <secs> to register users 10 and 11 and start a tournament (code in /tmp/ui24_tcode). The preview ingress sometimes gives connect timeouts; the bots are then swept from the room and the hero is left alone, so just restart the driver. /tournament/new is behind the admin gate: fill admin-pin-input with 135790, then press admin-unlock. The rebuy switch is ON by default and the add-on switch is ON."
+}

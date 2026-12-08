@@ -79,7 +79,7 @@ export default function Tournaments() {
                   <Text style={styles.statLabel}>Inscrição</Text>
                   <Text style={styles.statValSm}>{item.entry_fee ? fmt(item.entry_fee) : "Grátis"}</Text>
                   {item.entry_fee && item.fee_percent ? (
-                    <Text style={styles.feeText}>{fmt(item.entry_fee - Math.floor((item.entry_fee * item.fee_percent) / 100))} prêmio + {fmt(Math.floor((item.entry_fee * item.fee_percent) / 100))} taxa</Text>
+                    <Text style={styles.feeText}>{fmt(item.entry_fee - Math.floor((item.entry_fee * (item.cents ? 100 : 1) * item.fee_percent) / 100) / (item.cents ? 100 : 1))} prêmio + {fmt(Math.floor((item.entry_fee * (item.cents ? 100 : 1) * item.fee_percent) / 100) / (item.cents ? 100 : 1))} taxa</Text>
                   ) : null}
                 </View>
                 {item.game === "poker" ? (

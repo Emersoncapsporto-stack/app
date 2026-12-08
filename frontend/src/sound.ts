@@ -23,6 +23,26 @@ const SOURCES = {
   p_call: require("../assets/sounds/p_call.mp3"),
   p_raise: require("../assets/sounds/p_raise.mp3"),
   p_allin: require("../assets/sounds/p_allin.mp3"),
+  // Truco voice pack: recorded pt-BR bar-table lines
+  v_correu: require("../assets/sounds/v_correu.mp3"),
+  v_aceito: require("../assets/sounds/v_aceito.mp3"),
+  v_vitoria: require("../assets/sounds/v_vitoria.mp3"),
+  v_malandro: require("../assets/sounds/v_malandro.mp3"),
+  v_vaitu: require("../assets/sounds/v_vaitu.mp3"),
+  v_pato: require("../assets/sounds/v_pato.mp3"),
+  v_nada: require("../assets/sounds/v_nada.mp3"),
+  v_beleza: require("../assets/sounds/v_beleza.mp3"),
+  v_melhor: require("../assets/sounds/v_melhor.mp3"),
+  v_bom: require("../assets/sounds/v_bom.mp3"),
+  v_ufa: require("../assets/sounds/v_ufa.mp3"),
+  v_zap: require("../assets/sounds/v_zap.mp3"),
+  v_corre: require("../assets/sounds/v_corre.mp3"),
+};
+
+/** quick-chat phrase -> recorded clip */
+const PHRASE_CLIP: Record<string, SoundName> = {
+  "Truco, seu malandro!": "v_malandro", "Vai tu!": "v_vaitu", "Pato!": "v_pato", "Não tenho nada": "v_nada",
+  "Beleza": "v_beleza", "Melhor jogo": "v_melhor", "Bom!": "v_bom", "Ufa": "v_ufa", "Tô com zap!": "v_zap", "Corre!": "v_corre",
 };
 export type SoundName = keyof typeof SOURCES;
 
@@ -102,9 +122,17 @@ export const soundSettings = {
   },
 };
 
-/** spoken pt-BR line on web (no-op on native) */
+/** spoken pt-BR line: recorded clip when we have one (web + phones), else browser speech on web */
 export function speakLine(text: string) {
-  if (sfxOn && Platform.OS === "web") synth.speak(text);
+  if (!sfxOn) return;
+  const clip = PHRASE_CLIP[text];
+  if (clip) return play(clip);
+  if (Platform.OS === "web") synth.speak(text);
+}
+
+/** recorded voice for a truco moment */
+export function voice(kind: "aceito" | "correu" | "vitoria") {
+  if (sfxOn) play(`v_${kind}` as SoundName);
 }
 
 export type FxName = "allin" | "clink" | "pop" | "banner" | "tick" | "alert" | "reelTick" | "reelStop" | "coins" | "fanfare"
@@ -133,11 +161,11 @@ export function trucoSfx(kind: TrucoSfx, value?: number) {
       call: () => {
         setTimeout(() => synth.cheer(), 250);  // the whole bar shouts along
         synth.impact(({ 3: 1, 4: 1, 6: 2, 9: 3, 10: 3, 12: 4 } as Record<number, number>)[value ?? 3] ?? 1);
-        setTimeout(() => synth.speak(`${CALL_WORD[value ?? 3] ?? "Truco"}!`), 180);
+        setTimeout(() => play(VOICE[value ?? 3] ?? "truco"), 120);  // recorded voice, same on web and phones
       },
       trick_win: () => synth.chime(),
       trick_lose: () => synth.slap(),
-      correu: () => { synth.buzzer(); setTimeout(() => synth.speak("Correu!"), 250); },
+      correu: () => { synth.buzzer(); setTimeout(() => play("v_correu"), 250); },
       hand_win: () => synth.chord(),
       victory: () => synth.fanfare(),
       defeat: () => synth.buzzer(),
@@ -146,11 +174,9 @@ export function trucoSfx(kind: TrucoSfx, value?: number) {
   }
   const files: Record<TrucoSfx, SoundName> = {
     deal: "deal", play: "card", call: VOICE[value ?? 3] ?? "truco", trick_win: "chips", trick_lose: "card",
-    correu: "lose", hand_win: "chips", victory: "win", defeat: "lose",
+    correu: "v_correu", hand_win: "chips", victory: "v_vitoria", defeat: "lose",
   };
   play(files[kind]);
 }
-
-const CALL_WORD: Record<number, string> = { 3: "Truco", 4: "Truco", 6: "Seis", 9: "Nove", 10: "Dez", 12: "Doze" };
 
 export const VOICE: Record<number, SoundName> = { 3: "truco", 4: "truco", 6: "seis", 9: "nove", 10: "dez", 12: "doze" };

@@ -45,7 +45,9 @@ INDEXES: dict[str, list[IndexModel]] = {
               IndexModel([("user_id", ASCENDING)], name="user_id", unique=True),
               IndexModel([("name", ASCENDING)], name="name"),
               IndexModel([("player_number", ASCENDING)], name="player_number", unique=True,
-                         partialFilterExpression={"player_number": {"$exists": True}})],
+                         partialFilterExpression={"player_number": {"$exists": True}}),
+              IndexModel([("cpf", ASCENDING)], name="cpf", unique=True,
+                         partialFilterExpression={"cpf": {"$exists": True}})],
     "user_sessions": [IndexModel([("session_token", ASCENDING)], name="token", unique=True),
                       IndexModel([("user_id", ASCENDING)], name="user_id"),
                       IndexModel([("expires_at", ASCENDING)], name="ttl", expireAfterSeconds=0)],
@@ -139,6 +141,22 @@ async def backfill_player_numbers():
         await ensure_player_number(u)
 
 
+def valid_cpf(d: str) -> bool:
+    """11 digits, not all equal, both check digits correct."""
+    if len(d) != 11 or not d.isdigit() or d == d[0] * 11:
+        return False
+    for n in (9, 10):
+        tot = sum(int(d[i]) * (n + 1 - i) for i in range(n))
+        if int(d[n]) != (tot * 10 % 11) % 10:
+            return False
+    return True
+
+
+def need_cpf(user):
+    if not user.get("cpf"):
+        raise HTTPException(403, "Cadastre seu CPF para jogar")
+
+
 def id_query(q):
     """'15' or '#15' -> exact public-ID match."""
     s = q.strip().lstrip("#").strip()
@@ -147,7 +165,8 @@ def id_query(q):
 
 def public_user(u):
     return {"user_id": u["user_id"], "player_number": u.get("player_number"), "email": u["email"], "name": u.get("name"), "picture": u.get("picture"),
-            "balance": u.get("balance", 0) + (u.get("cents") or 0) / 100, "cents": u.get("cents") or 0, "role": u.get("role", "player"),
+            "balance": u.get("balance", 0) + (u.get("cents") or 0) / 100, "cents": u.get("cents") or 0,
+            "cpf_set": bool(u.get("cpf")), "cpf_mask": f"***.***.{u['cpf'][6:9]}-{u['cpf'][9:]}" if u.get("cpf") else None, "role": u.get("role", "player"),
             "friend_code": u["user_id"].split("_")[-1][-6:].upper(), "referred_by": bool(u.get("referred_by")),
             "admin_role": gov.role_of(u), "agent_code": u.get("agent_code") if u.get("staff_role") == "agent" else None,
             "agent_id": u.get("agent_id"), "status": u.get("status", "active")}
@@ -310,6 +329,27 @@ def tx_out(t):
         "created_at": t["created_at"].isoformat(), "user_name": t.get("user_name")}
 
 
+class CpfIn(BaseModel):
+    cpf: str = Field(min_length=11, max_length=18)
+
+
+@api.post("/me/cpf")
+async def set_cpf(body: CpfIn, user=Depends(get_user)):
+    """One account per CPF: stored as the 11 digits only, unique index; it can't be changed afterwards."""
+    d = re.sub(r"[^0-9]", "", body.cpf)  # ASCII digits only (unicode digits would bypass the unique index)
+    if not valid_cpf(d):
+        raise HTTPException(400, "CPF inválido. Confira os números digitados.")
+    if user.get("cpf"):
+        if user["cpf"] == d:
+            return public_user(user)
+        raise HTTPException(400, "Sua conta já tem um CPF cadastrado")
+    try:
+        await db.users.update_one({"user_id": user["user_id"], "cpf": {"$exists": False}}, {"$set": {"cpf": d, "cpf_at": now_utc()}})
+    except DuplicateKeyError:
+        raise HTTPException(409, "Este CPF já está cadastrado em outra conta")
+    return public_user(await db.users.find_one({"user_id": user["user_id"]}, {"_id": 0}))
+
+
 @api.get("/me/stats")
 async def my_stats(user=Depends(get_user)):
     async def n(kind):
@@ -335,6 +375,7 @@ class ChipRequestIn(BaseModel):
 
 @api.post("/wallet/request")
 async def chip_request(body: ChipRequestIn, user=Depends(get_user)):
+    need_cpf(user)
     """Player asks their promoter (or the owner) to add/withdraw chips; staff settle it from their panel."""
     gov.check_player(user)
     if body.type == "deposit":
@@ -627,7 +668,7 @@ async def tick_room(room):
             if res in ("finished", "closed"):
                 return True
             if res == "wait":
-                return False
+                return True  # persist rebuy_wait_until, or the 20s rebuy window restarts on every tick
             if g.get("phase") == "waiting":
                 poker.start_hand(await poker_engine_room(room))
                 return True
@@ -664,6 +705,7 @@ def new_code():
 
 @api.post("/rooms")
 async def create_room(body: CreateRoomIn, user=Depends(get_user)):
+    need_cpf(user)
     if body.variant not in VARIANTS[body.game]:
         raise HTTPException(400, "Variante inválida")
     gov.feature("truco" if body.game == "truco" else "cash_poker")
@@ -764,6 +806,7 @@ async def my_rooms(user=Depends(get_user)):
 
 @api.post("/rooms/{code}/join")
 async def join_room(code: str, body: JoinIn, user=Depends(get_user)):
+    need_cpf(user)
     mark_seen(code.upper(), user["user_id"])
     room = await _join(code.upper(), user, body.buy_in)
     return room_view(room, user["user_id"])
@@ -1021,6 +1064,7 @@ class QuickIn(BaseModel):
 
 @api.post("/quickmatch")
 async def quickmatch(body: QuickIn, user=Depends(get_user)):
+    need_cpf(user)
     """Seat the player at an open public table with the same game/variant/stake, or open a new one."""
     if body.variant not in VARIANTS[body.game]:
         raise HTTPException(400, "Variante inválida")
@@ -1085,6 +1129,7 @@ class ClaimIn(BaseModel):
 
 @api.post("/rewards/claim")
 async def claim_reward(body: ClaimIn, user=Depends(get_user)):
+    need_cpf(user)
     day, tasks = await _rewards_state(user["user_id"])
     t = next(x for x in tasks if x["id"] == body.task)
     if t["claimed"]:
@@ -1328,25 +1373,26 @@ class TournamentIn(BaseModel):
     team_size: int = Field(1, ge=1, le=2)
     max_players: int = Field(ge=0, le=1000)  # poker: 0 = open registration (no cap)
     seats_per_table: int = Field(9, ge=2, le=9)
-    entry_fee: int = Field(ge=0, le=10_000_000)
-    bonus: int = Field(0, ge=0, le=10_000_000)
+    entry_fee: float = Field(ge=0, le=10_000_000)
+    bonus: float = Field(0, ge=0, le=10_000_000)
     prize_split: list[int] = Field(min_length=1, max_length=10)
     starting_stack: int = Field(1500, ge=100, le=1_000_000)
     big_blind: int = Field(20, ge=2, le=100_000)
     hands_per_level: int = Field(8, ge=2, le=50)
     rebuy_enabled: bool = False
-    rebuy_fee: int = Field(0, ge=0, le=10_000_000)
+    rebuy_fee: float = Field(0, ge=0, le=10_000_000)
     rebuy_stack: int = Field(0, ge=0, le=1_000_000)
     rebuy_levels: int = Field(3, ge=1, le=20)
     max_rebuys: int = Field(3, ge=1, le=20)
     addon_enabled: bool = False
-    addon_fee: int = Field(0, ge=0, le=10_000_000)
+    addon_fee: float = Field(0, ge=0, le=10_000_000)
     addon_stack: int = Field(0, ge=0, le=1_000_000)
     start_at: Optional[datetime] = None  # Hora de início: auto-start when reached
     late_reg_levels: int = Field(0, ge=0, le=10)
     level_minutes: int = Field(0, ge=0, le=120)  # 0 = blinds go up by hands_per_level
     blind_schedule: Optional[list[int]] = Field(None, max_length=30)
     rebuy_condition: Literal["zero", "le_start"] = "zero"
+    cents: bool = False  # micro tournament: entry/rebuy/add-on/bonus with centavos (stored in centavos)
 
 
 def t_lock(tid):
@@ -1377,13 +1423,25 @@ def t_bb(t, level):
     return max(2, int(t["big_blind"] * BLIND_MULTS[min(level - 1, len(BLIND_MULTS) - 1)]))
 
 
+async def t_debit(t, uid, amt, kind, note=""):
+    if t.get("cents"):
+        return await wallet_move(uid, -amt, kind, note=note)
+    return await debit(uid, amt, kind, note=note)
+
+
+async def t_credit(t, uid, amt, kind, note=""):
+    if t.get("cents"):
+        return await wallet_move(uid, amt, kind, note=note)
+    return await credit(uid, amt, kind, note=note)
+
+
 async def t_fee(t, gross, what):
     """Split a tournament payment: fee % to the house, the rest to the prize pool."""
     fee = int(gross * t.get("fee_percent", 0) // 100)
     if fee:
         pid = await promoter_user_id()
         if pid:
-            await credit(pid, fee, "tournament_fee", note=f"{t['name']} · {what}")
+            await t_credit(t, pid, fee, "tournament_fee", note=f"{t['name']} · {what}")
     t["fees"] = t.get("fees", 0) + fee
     return gross - fee
 
@@ -1404,8 +1462,9 @@ def poker_tinfo(t, g, level):
             "late_reg_open": t.get("game") == "poker" and level <= t.get("late_reg_levels", 0),
             "rebuy_condition": t.get("rebuy_condition", "zero"), "starting_stack": t["starting_stack"],
             "rebuy_open": rebuy_open(t, level), "addon_open": addon_open(t, level),
-            "rebuy_fee": t["rebuy_fee"], "rebuy_stack": t["rebuy_stack"], "max_rebuys": t["max_rebuys"],
-            "addon_fee": t["addon_fee"], "addon_stack": t["addon_stack"],
+            "rebuy_fee": t["rebuy_fee"] / 100 if t.get("cents") else t["rebuy_fee"], "rebuy_stack": t["rebuy_stack"],
+            "max_rebuys": t["max_rebuys"], "addon_fee": t["addon_fee"] / 100 if t.get("cents") else t["addon_fee"],
+            "addon_stack": t["addon_stack"],
             "rebuy_wait_until": g.get("rebuy_wait_until")}
 
 
@@ -1431,7 +1490,7 @@ async def pay_tournament(t, groups):
         r["name"] = names.get(r["user_id"])
         r["num"] = nums.get(r["user_id"])
         if r["prize"] > 0:
-            await credit(r["user_id"], r["prize"], "tournament_prize", note=t["name"])
+            await t_credit(t, r["user_id"], r["prize"], "tournament_prize", note=t["name"])
     t["results"] = sorted(results, key=lambda r: r["place"])
     t["status"] = "finished"
     t["finished_at"] = now_utc()
@@ -1689,6 +1748,12 @@ def t_public(t, user_id):
                                  "hands_per_level", "rebuy_enabled", "rebuy_fee", "rebuy_stack", "rebuy_levels",
                                  "max_rebuys", "addon_enabled", "addon_fee", "addon_stack", "results", "room_code",
                                  "late_reg_levels", "level_minutes", "blind_schedule", "rebuy_condition", "fee_percent", "fees")}
+    out["cents"] = bool(t.get("cents"))
+    if t.get("cents"):  # centavos -> chips for display
+        for k in ("entry_fee", "bonus", "prize_pool", "rebuy_fee", "addon_fee", "fees"):
+            out[k] = (out.get(k) or 0) / 100
+        if out.get("results"):
+            out["results"] = [dict(x, prize=x["prize"] / 100) for x in out["results"]]
     out["created_at"] = t["created_at"].isoformat()
     out["start_at"] = t["start_at"].isoformat() if t.get("start_at") else None
     out["paused"] = bool(t.get("paused"))
@@ -1778,6 +1843,16 @@ async def create_tournament(body: TournamentIn, request: Request, promoter=Depen
     if body.start_at and body.start_at.tzinfo is None:
         t["start_at"] = body.start_at.replace(tzinfo=timezone.utc)
     t["fee_percent"] = gov.SETTINGS["tournament_fee_percent"]
+    money = ("entry_fee", "bonus", "rebuy_fee", "addon_fee")
+    if body.cents:
+        for k in money:
+            t[k] = int(round(getattr(body, k) * 100))
+    else:
+        for k in money:
+            if getattr(body, k) != int(getattr(body, k)):
+                raise HTTPException(400, "Valores com centavos só em torneios micro (ative 'centavos')")
+            t[k] = int(getattr(body, k))
+    body.bonus = t["bonus"]
     t.update({"tid": f"t_{uuid.uuid4().hex[:10]}", "status": "registering", "players": [], "prize_pool": body.bonus,
               "places": {}, "results": None, "bracket": None, "room_code": None,
               "created_by": promoter["user_id"], "created_at": now_utc()})
@@ -1801,6 +1876,7 @@ async def get_tournament(tid: str, user=Depends(get_user)):
 
 @api.post("/tournaments/{tid}/register")
 async def register_tournament(tid: str, user=Depends(get_user)):
+    need_cpf(user)
     gov.feature("tournaments")
     gov.check_player(user)
     async with t_lock(tid):
@@ -1813,7 +1889,7 @@ async def register_tournament(tid: str, user=Depends(get_user)):
             raise HTTPException(400, "Você já está inscrito")
         if t["max_players"] and len(t["players"]) >= t["max_players"]:
             raise HTTPException(400, "Torneio lotado")
-        if t["entry_fee"] and not await debit(user["user_id"], t["entry_fee"], "tournament_entry", note=t["name"]):
+        if t["entry_fee"] and not await t_debit(t, user["user_id"], t["entry_fee"], "tournament_entry", note=t["name"]):
             raise HTTPException(400, "Saldo insuficiente para a inscrição")
         t["players"].append({"user_id": user["user_id"], "name": user.get("name") or user["email"].split("@")[0],
                              "picture": user.get("picture"), "num": user.get("player_number")})
@@ -1830,7 +1906,7 @@ async def late_register(t, user):
         raise HTTPException(400, "Você já está inscrito")
     if t["max_players"] and len(t["players"]) >= t["max_players"]:
         raise HTTPException(400, "Torneio lotado")
-    if t["entry_fee"] and not await debit(user["user_id"], t["entry_fee"], "tournament_entry", note=f"{t['name']} (tardia)"):
+    if t["entry_fee"] and not await t_debit(t, user["user_id"], t["entry_fee"], "tournament_entry", note=f"{t['name']} (tardia)"):
         raise HTTPException(400, "Saldo insuficiente para a inscrição")
     player = {"user_id": user["user_id"], "name": user.get("name") or user["email"].split("@")[0], "picture": user.get("picture"),
               "num": user.get("player_number")}
@@ -1850,7 +1926,7 @@ async def unregister_tournament(tid: str, user=Depends(get_user)):
             raise HTTPException(400, "Não é possível cancelar a inscrição")
         t["players"] = [p for p in t["players"] if p["user_id"] != user["user_id"]]
         t["prize_pool"] -= t["entry_fee"]
-        await credit(user["user_id"], t["entry_fee"], "tournament_refund", note=t["name"])
+        await t_credit(t, user["user_id"], t["entry_fee"], "tournament_refund", note=t["name"])
         await save_t(t)
     return t_public(t, user["user_id"])
 
@@ -1863,7 +1939,7 @@ async def cancel_tournament(tid: str, request: Request, promoter=Depends(get_pro
         if t["status"] != "registering":
             raise HTTPException(400, "Só é possível cancelar antes do início")
         for p in t["players"]:
-            await credit(p["user_id"], t["entry_fee"], "tournament_refund", note=t["name"])
+            await t_credit(t, p["user_id"], t["entry_fee"], "tournament_refund", note=t["name"])
         t["status"] = "cancelled"
         await save_t(t)
     return {"ok": True}
@@ -1961,7 +2037,7 @@ async def tourney_rebuy(code: str, user=Depends(get_user)):
             raise HTTPException(400, "Aguarde o fim da mão para recomprar")
         if s.get("rebuys", 0) >= t["max_rebuys"]:
             raise HTTPException(400, "Limite de recompras atingido")
-        if t["rebuy_fee"] and not await debit(user["user_id"], t["rebuy_fee"], "tournament_rebuy", note=t["name"]):
+        if t["rebuy_fee"] and not await t_debit(t, user["user_id"], t["rebuy_fee"], "tournament_rebuy", note=t["name"]):
             raise HTTPException(400, "Saldo insuficiente para a recompra")
         async with t_lock(t["tid"]):
             net = await t_fee(t, t["rebuy_fee"], "recompra")
@@ -1982,7 +2058,7 @@ async def tourney_addon(code: str, user=Depends(get_user)):
             raise HTTPException(400, "Add-on indisponível neste nível")
         if s.get("addon_used"):
             raise HTTPException(400, "Você já fez o add-on")
-        if t["addon_fee"] and not await debit(user["user_id"], t["addon_fee"], "tournament_addon", note=t["name"]):
+        if t["addon_fee"] and not await t_debit(t, user["user_id"], t["addon_fee"], "tournament_addon", note=t["name"]):
             raise HTTPException(400, "Saldo insuficiente para o add-on")
         async with t_lock(t["tid"]):
             net = await t_fee(t, t["addon_fee"], "add-on")
@@ -2049,7 +2125,7 @@ async def gov_cancel_tournament(tid):
         refunds = []
         for p in t["players"]:
             if t["entry_fee"]:
-                await credit(p["user_id"], t["entry_fee"], "tournament_refund", note=f"{t['name']} cancelado")
+                await t_credit(t, p["user_id"], t["entry_fee"], "tournament_refund", note=f"{t['name']} cancelado")
             refunds.append({"user_id": p["user_id"], "amount": t["entry_fee"]})
         t["status"] = "cancelled"
         await save_t(t)
@@ -2061,7 +2137,7 @@ async def gov_cancel_tournament(tid):
 gov.init(db=db, get_user=get_user, owner_emails=PROMOTER_EMAILS, credit=credit, debit=debit,
          adjust=lambda t, amount, kind, note, actor: do_adjust(t, amount, kind, note, actor),
          pause_room=gov_pause_room, cancel_room=gov_cancel_room, kick=gov_kick, cancel_tournament=gov_cancel_tournament)
-slot.init(db=db, credit=credit, debit=debit)
+slot.init(db=db, credit=credit, debit=debit, need_cpf=need_cpf)
 
 
 # ---------------------------------------------------------------- background dealer

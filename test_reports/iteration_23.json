@@ -1,0 +1,59 @@
+{
+  "summary": "Iteration 23. Backend micro tournaments (cents:true) work and are exact to the centavo. New pytest file test_iter23_micro_tournaments.py: 4/4 passed. It checks that non-cents decimals return 400 and integer tournaments are unchanged. Register debits exactly 1,25. Unregister and cancel refund exactly. In a 3-player all-in playthrough, one rebuy at 0,75 was observed inside the persisted 20s rebuy window. The tournament finished in 36s (no hand_over stall). Pool was 5,00 (0,50 bonus + 3x1,25 + 0,75) and the prizes 3,50/1,50 were credited exactly, so wallet totals are conserved. Regressions passed: smoke_mtt.py (integer 11-player MTT, pool 110, split 55/33/22) and test_tournaments_api.py (19/19). Frontend at 390x844: compact bet drawer works. The −/+ buttons, presets (2xBB/3xBB/1/2 Pote/All-in, and 1/2, 2/3, 3/4 Pote post-flop) and the slider all update the poker-raise-button label correctly (Raise 20 → 30 → 20, 33, All-in 200, slider 110). Hero hole cards move up 92px and are not covered by the drawer, BUT on the flop and later streets they now cover the community cards. Dealer banner does not cover top seats. Bet chips never overlap the board when the drawer is closed, but they overlap side seats' name/stack plates. Novo torneio: t-cents-on allows '1,25' (input is capped at 2 decimals and '.' is converted to ','). Estimate shows 'Prêmio estimado: 5,50 fichas'. Detail and list show inscrição 1,25, bônus 0,50, Rebuy 0,75 and Add-on 0,30, but the Premiação place boxes show 0. Truco voice files load: truco.mp3, v_aceito.mp3, v_pato.mp3 and v_correu.mp3 were fetched with HTTP 206 (normal partial content for audio). The CORREU! overlay appeared and there were no console errors. web_dist mp3 hashes match the regenerated assets. No deprecated Expo packages were found (expo-audio is used, no expo-av).",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /api/rooms/{code} (tournament table tinfo)", "issue": "In poker_tinfo (server.py ~1420), rebuy_fee and addon_fee are returned raw in centavos for cents tournaments. Verified: tinfo.rebuy_fee=75 and addon_fee=30 while room.cents=False, for a 0,75 rebuy and 0,30 add-on. The in-table Rebuy/Add-on buttons (poker-table.tsx:310-311) therefore show '75 → 300' and '30 → 500' instead of '0,75 → 300' and '0,30 → 500'. The wallet is charged correctly (0,75)."},
+      {"endpoint": "POST /api/tournaments (cents:true)", "issue": "Values with more than 2 decimals (e.g. 1.257) are silently rounded to 126 centavos. Consider rejecting them with a 400 error. The UI already caps input at 2 decimals."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Tournament detail Premiação (app/tournament/[tid].tsx:56)", "issue": "amount = Math.floor(prize_pool*p/100) is computed in chips, so micro tournaments show 0 for every place. Example: pool 0,50 with split 60/30/10 shows 0/0/0 instead of 0,30/0,15/0,05. Compute in centavos when t.cents and format with 2 decimals.", "testID": "n/a (premiação boxes)", "priority": "MEDIUM"},
+      {"component": "Poker in-table Rebuy/Add-on button sub label", "issue": "Shows centavo integers (75, 30) for micro tournaments. See the backend minor issue.", "testID": "poker-rebuy-button / poker-addon-button", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Poker table – bet drawer open (6-max and 9-max, 390x844)", "issues": [
+        "HIGH: with the drawer open, poker-my-hole moves to y=463-539, which overlaps poker-board (y=448-514). On the FLOP the hero's cards (J♣ 7♦) covered the 3rd flop card and part of the 2nd. While sizing a bet the user cannot see the board (screenshot i23_9max_flop). Suggestion: shrink or scale the hole cards, move them beside the hero avatar, or shift the board up while the drawer is open.",
+        "The hero avatar, name and stack (poker-seat-me, y=649-736) and the bottom seats' name plates on 9-max (seats 1 and 8) are hidden under the drawer (y=660-750).",
+        "raise-minus and raise-plus are 40x44, below the 44pt minimum width. The raise-amount text is about 12px tall (very small font). raise-minus and raise-plus also do not call tap() feedback, unlike the presets."
+      ]},
+      {"screen": "Poker table – bet chips / dealer banner", "issues": [
+        "Bet chips overlap the side seats' name/stack plates: 6-max poker-bet-2 and poker-bet-4, and 9-max poker-bet-2, 3, 6 and 7 (e.g. bet-3 at x76-136,y383 sits under the 'Tester 190' plate of seat-3 at x50-96,y330-407).",
+        "On 9-max with the board dealt, poker-bet-2 and poker-bet-7 (y=513-535) also touch the board row (y=448-514).",
+        "dealer-banner (y=332-362, x=82-309) does not cover top seats. However, it clips the inner edge of the side seats' avatars: seat-2/4 on 6-max and seat-3/6 on 9-max."
+      ]},
+      {"screen": "Novo torneio", "issues": ["Switching back to 'Fichas inteiras' after typing 1,25 keeps the decimal values in the fields. Submitting then gives a server 400 error. Consider sanitising or resetting the money fields when cents is turned off."]},
+      {"screen": "Tournaments list", "issues": ["A finished micro tournament prize shows '5' rather than '5,00'. This is a minor formatting inconsistency with the '1,25' inscrição."]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iter23_micro_tournaments.py",
+    "/app/test_reports/pytest/iter23_micro_tournaments.xml",
+    "/app/backend/tests/smoke_mtt.py",
+    "/app/backend/tests/test_tournaments_api.py",
+    "/tmp/ui23_driver.py (threaded poker UI driver)",
+    "/tmp/i23_tinfo.py (tinfo centavo check)"
+  ],
+  "action_items": [
+    "HIGH: The bet drawer's raised hero hole cards cover the community cards on flop/turn/river. Reposition or shrink them, or move the board, so both stay visible while sizing a bet.",
+    "Make poker_tinfo return rebuy_fee/addon_fee in chips (/100) for cents tournaments, or format them on the client using the tournament's cents flag, so the Rebuy/Add-on buttons show 0,75 and 0,30.",
+    "Fix the tournament detail Premiação amounts for micro tournaments (centavo math plus 2-decimal formatting).",
+    "Keep bet chips clear of the side seats' name plates. Reduce the lerp further or offset the chips toward the table center horizontally for left/right seats.",
+    "Optional: widen raise-minus/raise-plus to 44pt and enlarge the raise-amount font. Reject cents values with more than 2 decimals on the backend. Sanitise money fields when cents is toggled off."
+  ],
+  "critical_code_review_comments": [
+    "server.py is 2223 lines and should be split into routers (tournaments, rooms, wallet, governance hooks).",
+    "Rebuy prize_pool $inc and _t_break both run under t_lock, so there is no lost update. The rebuy_wait_until persistence fix is correct: the tournament finishes about 20s after the bust when nobody rebuys.",
+    "ui_iter21_poker_setup.py polls users sequentially, so bot users get stood up as offline (cash OFFLINE_SECS=8) when the hero's turn waits. Use the threaded /tmp/ui23_driver.py approach for UI runs."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter23_micro_tournaments.py (new)"],
+  "success_rate": {"backend": "100% (4/4 new, plus 19/19 test_tournaments_api, plus smoke_mtt OK); 2 minor display/validation issues", "frontend": "~80% (drawer controls, cents form and voice files OK; hole cards over board, prize boxes 0, rebuy label 75)"},
+  "seed_data_creation": "Created tournaments TEST_int and TEST_micro_cancel (both cancelled). TEST_micro_play (finished), TEST_micro_tinfo (finished). TEST_micro_ui (cancelled). smoke_mtt 'MTT teste' (finished). Credited user_test9-11 with 30 chips each via promoter/adjust where the balance was under 20. Cash/truco UI rooms were created by test users 1-10 and everyone left.",
+  "retest_needed": true,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Run pytest with -n 0 (pytest.ini enables xdist, and parallel classes share users 9-11). Poker UI driver: python /tmp/ui23_driver.py <N> <seats> <secs> [micro]. It uses threaded polling, and user 1 is the hero, polled too so they stay seated. The code is written to /tmp/ui21_code after start. To check drawer/board overlap, compare the bounding boxes of poker-my-hole and poker-board after poker-size-toggle on the FLOP (bot user 2 raises on the flop, so the hero gets the raise option). Admin gate unlock button is admin-unlock (not admin-pin-confirm). Truco helper: /tmp/truco_helper.py, write 'accept' or 'run' to /tmp/truco_cmd. The chat phrase 'Pato!' is chat-phrase-5 in a horizontal scroller, so scrollIntoView before clicking. mp3 responses are 206.",
+  "rca_of_issue": "Hole cards over the board: poker-table moves poker-my-hole up by a fixed 92px when the drawer opens. On 390x844 the board row sits at y≈448-514 and the hole cards end at y≈463-539, so the fixed offset lands on the board. Rebuy label 75: poker_tinfo copies t['rebuy_fee'] (stored in centavos) without the /100 conversion that t_public applies. Premiação 0: [tid].tsx floors chip values that are below 1."
+}

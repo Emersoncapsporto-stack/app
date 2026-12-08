@@ -158,6 +158,7 @@ async def slot_config(user=Depends(gov._user)):
 @router.post("/slot/spin")
 async def slot_spin(body: SpinIn, request: Request, user=Depends(gov._user)):
     gov.feature("slot")
+    CTX["need_cpf"](user)
     c = cfg()
     if not c["min_bet"] <= body.bet <= c["max_bet"]:
         raise HTTPException(400, f"Aposta entre {c['min_bet']} e {c['max_bet']} fichas")

@@ -78,6 +78,9 @@ export type User = {
   role: "player" | "promoter";
   /** official public ID (#1, #2, ...) — #1 is the platform owner */
   player_number?: number | null;
+  /** one account per CPF — required before playing */
+  cpf_set?: boolean;
+  cpf_mask?: string | null;
   friend_code?: string;
   referred_by?: boolean;
   admin_role?: "owner" | "moderator" | "agent" | "player";

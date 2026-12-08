@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { api, fmt } from "@/src/api";
+import { api, fmt, fmtUnit } from "@/src/api";
 import { useAuth } from "@/src/auth";
 import { Avatar, Button, ErrorText, Icon } from "@/src/components/ui";
 import { shareApp } from "@/src/share";
@@ -53,7 +53,7 @@ export default function TournamentDetail() {
     );
   }
   const status = T_STATUS[t.status] ?? T_STATUS.finished;
-  const places = t.prize_split.map((p: number, i: number) => ({ place: i + 1, pct: p, amount: Math.floor((t.prize_pool * p) / 100) }));
+  const places = t.prize_split.map((p: number, i: number) => ({ place: i + 1, pct: p, amount: t.cents ? Math.floor((Math.round(t.prize_pool * 100) * p) / 100) / 100 : Math.floor((t.prize_pool * p) / 100) }));
 
   return (
     <View style={styles.root} testID="tournament-detail">
@@ -71,7 +71,7 @@ export default function TournamentDetail() {
         <View style={styles.hero}>
           <Text style={[styles.status, { color: status.color }]} testID="tournament-status">{status.label}</Text>
           <Text style={styles.heroLabel}>Prêmio total</Text>
-          <Text style={styles.pool} testID="tournament-prize-pool">{fmt(t.prize_pool)}</Text>
+          <Text style={styles.pool} testID="tournament-prize-pool">{t.cents ? fmtUnit(Math.round(t.prize_pool * 100), true) : fmt(t.prize_pool)}</Text>
           <Text style={styles.heroSub}>
             {T_LABEL[t.variant]}{t.game === "truco" ? (t.team_size === 2 ? " · duplas" : " · 1x1") : ""} · inscrição {t.entry_fee ? fmt(t.entry_fee) : "grátis"}
             {t.bonus ? ` · bônus ${fmt(t.bonus)}` : ""}

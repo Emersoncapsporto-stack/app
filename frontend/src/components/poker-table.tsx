@@ -53,9 +53,11 @@ const DEALER = require("../../assets/images/dealer.png");
 type Props = {
   room: any; act: (action: string, extra?: any) => void; busy: boolean; bottomInset: number;
   onRebuy: () => void; onAddon: () => void; onBackToTournament: () => void; onTopup: () => void;
+  /** room chat button, shown at the bottom-left, above the action bar */
+  chat?: React.ReactNode;
 };
 
-export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onBackToTournament, onTopup }: Props) {
+export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onBackToTournament, onTopup, chat }: Props) {
   const st = room.state ?? {};
   const me: number | null = room.my_seat;
   const n: number = room.max_players;
@@ -104,7 +106,7 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
   const ti = room.tinfo;
   const mySeat = me !== null ? room.seats[me] : null;
   const myPl = me !== null ? p(me) : null;
-  const canRebuy = ti?.rebuy_open && mySeat && !mySeat.out && mySeat.stack + mySeat.pending_add === 0 && mySeat.rebuys < ti.max_rebuys;
+  const canRebuy = ti?.rebuy_open && st.phase !== "playing" && mySeat && !mySeat.out && mySeat.stack + mySeat.pending_add === 0 && mySeat.rebuys < ti.max_rebuys;
   const canAddon = ti?.addon_open && mySeat && !mySeat.out && !mySeat.addon_used;
   const cashBust = !ti && mySeat && mySeat.stack === 0 && !(st.phase === "playing" && myPl && !myPl.folded);
   const xy = (k: string) => ({ x: pos[k].x * box.w, y: pos[k].y * box.h });
@@ -242,7 +244,12 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
               const bet = p(s)?.bet;
               if (!bet || room.status === "finished") return null;
               const from = xy(posOfSeat[s]);
-              const to = lerp(from, center, 0.42);
+              // hero chips sit beside the avatar (cards are above it on big tables); others stop short of the board
+              // side seats: chip goes straight inward next to the avatar, above the name plate
+              const side = Math.abs(from.x - center.x) > box.w * 0.3;
+              const to = s === me ? { x: from.x + 66, y: from.y - 10 }
+                : from.y > box.h * 0.75 ? { x: from.x + (from.x < center.x ? 1 : -1) * 34, y: from.y - 52 }  // bottom corners: up, clear of the hero's cards
+                : side ? { x: from.x + (from.x < center.x ? 1 : -1) * 58, y: from.y + 22 } : lerp(from, center, big ? 0.27 : 0.33);
               return <ChipFly key={`b-${st.hand_no}-${st.street}-${s}-${bet}`} from={from} to={to} label={f(bet)} stay testID={`poker-bet-${s}`} />;
             })}
             {/* when a street closes, the bets slide into the pot */}
@@ -255,20 +262,8 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
             ) : null) : null}
             {Object.keys(posOfSeat).map((k) => seatView(Number(k)))}
       {/* my hole cards + live hand strength, beside my seat */}
-      <View style={[styles.mine, big
-        ? { left: xy("bottom").x - 50, top: xy("bottom").y - (isLand ? 118 : 138), width: 100 }  // 9-max: cards above the hero, clear of side seats
-        : { left: xy("bottom").x + (isLand ? 38 : 30), top: xy("bottom").y - (isLand ? 66 : 92) }]} pointerEvents="box-none">
-        {me !== null && myPl?.hole ? (
-          <View style={styles.hole} testID="poker-my-hole">
-            {myPl.hole.map((c: string, k: number) => (
-              <Animated.View key={`${st.hand_no}-${c}`} entering={SlideInDown.duration(380).delay(k * 140)}
-                style={{ marginLeft: k ? -12 : 0, marginTop: myPl.hole.length === 2 ? 0 : 4, transform: [{ rotate: `${myPl.hole.length === 2 ? (k ? 5 : -5) : (k - (myPl.hole.length - 1) / 2) * 7}deg` }] }}>
-                <PlayingCard card={c} size={myPl.hole.length > 2 ? "sm" : "hole"} dim={myPl.folded} highlight={winners.includes(me)} />
-              </Animated.View>
-            ))}
-          </View>
-        ) : null}
-        <View style={{ gap: 4 }}>
+      <View style={[styles.mine, { left: xy("bottom").x - 70, width: 140, bottom: box.h - xy("bottom").y + (isLand ? 42 : 46) }]} pointerEvents="box-none">
+        <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 4 }}>
           {st.my_hand_rank !== undefined && st.my_hand_rank !== null && st.phase !== "waiting" ? (
             <View style={styles.handPill} testID="poker-my-hand"><Icon name="cards" size={14} color={colors.gold} />
               <Text style={styles.handText}>{HAND_EN[st.my_hand_rank]}</Text></View>
@@ -278,6 +273,16 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
               <Text style={[styles.handText, { color: colors.neonCyan }]}>{drawHint(myPl?.hole, st.board, room.variant === "omaha", st.my_hand_rank)}</Text></View>
           ) : null}
         </View>
+        {me !== null && myPl?.hole ? (
+          <View style={styles.hole} testID="poker-my-hole">
+            {myPl.hole.map((c: string, k: number) => (
+              <Animated.View key={`${st.hand_no}-${c}`} entering={SlideInDown.duration(380).delay(k * 140)}
+                style={{ marginLeft: k ? -12 : 0, marginTop: myPl.hole.length === 2 ? 0 : 4, transform: [{ rotate: `${myPl.hole.length === 2 ? (k ? 5 : -5) : (k - (myPl.hole.length - 1) / 2) * 7}deg` }] }}>
+                <PlayingCard card={c} size={myPl.hole.length > 2 ? "xs" : "hole"} dim={myPl.folded} highlight={winners.includes(me)} />
+              </Animated.View>
+            ))}
+          </View>
+        ) : null}
       </View>
 
           </View>
@@ -286,6 +291,7 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
 
       {/* bottom action bar & messages, below my seat */}
       <View style={[styles.br, isLand && styles.brLand, isLand && { bottom: bottomInset + spacing.sm }]} pointerEvents="box-none">
+        {chat ? <View style={styles.chatFab} testID="poker-chat-fab">{chat}</View> : null}
         {st.phase === "hand_over" && st.results ? (
           <View style={styles.result} testID="poker-hand-result">
             {me !== null && winners.includes(me) ? <Text style={styles.bigWin} testID="poker-you-win">VOCÊ GANHOU!</Text> : null}
@@ -317,7 +323,7 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
         ) : null}
         {st.phase === "waiting" && !cashBust ? <Text style={styles.small} testID="poker-waiting">Aguardando pelo menos 2 jogadores com fichas...</Text> : null}
         {myTurn && info ? (
-          <PokerControls st={st} info={info} busy={busy} act={act} variant={room.variant} myBet={myPl?.bet ?? 0} cents={room.cents} />
+          <PokerControls st={st} info={info} busy={busy} act={act} variant={room.variant} myBet={myPl?.bet ?? 0} cents={room.cents} hole={myPl?.hole} />
         ) : st.phase === "playing" ? (
           <Text style={styles.turnText} testID="poker-turn-indicator">{st.turn !== null ? `Vez de ${room.seats[st.turn]?.name?.split(" ")[0] ?? ""} · ${left}s` : ""}</Text>
         ) : null}
@@ -384,7 +390,7 @@ const styles = StyleSheet.create({
   potText: { color: colors.gold, fontWeight: "900", fontSize: 15, fontVariant: ["tabular-nums"] },
   board: { flexDirection: "row", gap: 3 },
   emptyCard: { width: 46, height: 64, borderRadius: radius.sm, borderWidth: 1, borderColor: "rgba(255,255,255,0.07)", borderStyle: "dashed" },
-  notice: { position: "absolute", top: 50, alignSelf: "center", zIndex: 6, flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: colors.glass, borderRadius: radius.pill, paddingHorizontal: spacing.md, paddingVertical: 4, borderWidth: 1, borderColor: colors.neonCyan, maxWidth: "86%" },
+  notice: { position: "absolute", top: "33%", alignSelf: "center", zIndex: 6, flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: colors.glass, borderRadius: radius.pill, paddingHorizontal: spacing.md, paddingVertical: 4, borderWidth: 1, borderColor: colors.neonCyan, maxWidth: "86%" },
   noticeText: { color: colors.onSurface, fontWeight: "800", fontSize: 12 },
   seat: { position: "absolute", width: SEAT_W, height: SEAT_H, alignItems: "center", justifyContent: "center" },
   empty: { width: 52, height: 52, borderRadius: 26, borderWidth: 2, borderStyle: "dashed", borderColor: colors.muted, alignItems: "center", justifyContent: "center" },
@@ -409,6 +415,8 @@ const styles = StyleSheet.create({
   bigWin: { color: colors.gold, fontSize: 22, fontWeight: "900", letterSpacing: 2 },
   resultText: { color: colors.onSurface, fontWeight: "800", fontSize: 13, textAlign: "center" },
   small: { color: colors.onSurfaceTertiary, fontSize: 11, textAlign: "center" },
+  chatFab: { position: "absolute", left: 4, top: -56, zIndex: 25, width: 48, height: 48, borderRadius: 24, backgroundColor: colors.hudNavy,
+    borderWidth: 2, borderColor: colors.gold, alignItems: "center", justifyContent: "center" },
   timerWrap: { gap: 4, alignSelf: "stretch" },
   timerTrack: { height: 6, borderRadius: 3, backgroundColor: colors.hudNavyBorder, overflow: "hidden" },
   timerFill: { height: 6, borderRadius: 3 },

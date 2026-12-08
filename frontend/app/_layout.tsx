@@ -29,7 +29,10 @@ function Gate() {
   }
   return (
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.surface } }}>
-      <Stack.Protected guard={!!user}>
+      <Stack.Protected guard={!!user && !user.cpf_set}>
+        <Stack.Screen name="cpf" />
+      </Stack.Protected>
+      <Stack.Protected guard={!!user && !!user.cpf_set}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="room/[code]" />
         <Stack.Screen name="promoter" />

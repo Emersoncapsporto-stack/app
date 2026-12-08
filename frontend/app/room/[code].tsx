@@ -50,6 +50,9 @@ export default function RoomScreen() {
     if (nextTable && nextTable !== code && room?.my_seat === null) router.replace(`/room/${nextTable}`);
   }, [nextTable, code, room?.my_seat, router]);
 
+  // room-only chat (messages live in this room's document), opened from the bottom of the table
+  const chatBtn = room ? <RoomChatButton room={{ ...room, my_user_id: user?.user_id }} code={code} onRoom={(r) => r?.code && qc.setQueryData(key, r)} /> : null;
+
   const call = async (path: string, body: any = {}) => {
     setBusy(true);
     setErr(null);
@@ -104,7 +107,7 @@ export default function RoomScreen() {
           onPress={() => shareApp(`Venha jogar ${LABEL[room.variant]} comigo! Código da mesa: ${room.code}`)}>
           <Icon name="share-variant" size={22} color={colors.onSurface} />
         </Pressable>
-        <RoomChatButton room={{ ...room, my_user_id: user?.user_id }} code={code} onRoom={(r) => r?.code && qc.setQueryData(key, r)} />
+
         {seated ? (
           <Pressable testID="room-leave" hitSlop={10} style={styles.iconBtn} onPress={() => setConfirmLeave(true)}>
             <Icon name="exit-run" size={22} color={colors.error} />
@@ -166,10 +169,10 @@ export default function RoomScreen() {
           </View>
         </ScrollView>
       ) : room.game === "truco" ? (
-        <TrucoTable room={room} act={act} busy={busy} bottomInset={insets.bottom} onResume={() => call("/resume")}
+        <TrucoTable room={room} act={act} busy={busy} bottomInset={insets.bottom} onResume={() => call("/resume")} chat={chatBtn}
           onRematch={room.tournament ? backToTournament : () => call("/rematch")} />
       ) : (
-        <PokerTable room={room} act={act} busy={busy} bottomInset={insets.bottom}
+        <PokerTable room={room} act={act} busy={busy} bottomInset={insets.bottom} chat={chatBtn}
           onRebuy={() => call("/rebuy")} onAddon={() => call("/addon")} onTopup={() => call("/topup")} onBackToTournament={backToTournament} />
       )}
 
