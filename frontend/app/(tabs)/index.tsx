@@ -249,20 +249,24 @@ export default function Lobby() {
             </Pressable>
           ))}
         </View>
-        <Pressable testID="game-card-slot" onPress={() => { tap(); router.push("/slot"); }}
-          style={({ pressed }) => [pressed && { transform: [{ scale: 0.98 }] }]}>
-          <LinearGradient colors={[colors.slotTop, colors.slotBottom]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.slotCard}>
-            <Text style={styles.slotEmoji}>🐯</Text>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.gameTitle}>TIGRE DA SORTE</Text>
-              <Text style={styles.gameSub}>Slot 3x3 · 5 linhas · 10x tela cheia</Text>
-            </View>
-            <View style={styles.gameCta}>
-              <Icon name="play" size={16} color={colors.onBrand} />
-              <Text style={styles.gameCtaText}>Jogar</Text>
-            </View>
-          </LinearGradient>
-        </Pressable>
+        <Text style={styles.section}>Slots</Text>
+        <View style={styles.slotRow}>
+          {([["tiger", "🐯", "TIGRE DA SORTE", "Re-giro do Tigre", colors.slotTop, colors.slotBottom],
+            ["dragon", "🐲", "DRAGÃO DOURADO", "Multiplicador até 10x", colors.dragonTop, colors.dragonBottom]] as const).map(([id, emo, name, sub, a, b]) => (
+            <Pressable key={id} testID={id === "tiger" ? "game-card-slot" : `game-card-slot-${id}`} onPress={() => { tap(); router.push(id === "tiger" ? "/slot" : `/slot?game=${id}`); }}
+              style={({ pressed }) => [{ flex: 1 }, pressed && { transform: [{ scale: 0.97 }] }]}>
+              <LinearGradient colors={[a, b]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.slotCard}>
+                <Text style={styles.slotEmoji}>{emo}</Text>
+                <Text style={styles.slotTitle} numberOfLines={2}>{name}</Text>
+                <Text style={styles.gameSub}>{sub}</Text>
+                <View style={styles.gameCta}>
+                  <Icon name="play" size={16} color={colors.onBrand} />
+                  <Text style={styles.gameCtaText}>Jogar</Text>
+                </View>
+              </LinearGradient>
+            </Pressable>
+          ))}
+        </View>
 
         <Text style={styles.section}>Entrar com código</Text>
         <View style={styles.joinRow}>
@@ -342,8 +346,10 @@ const styles = StyleSheet.create({
   content: { padding: spacing.lg, gap: spacing.md },
   section: { color: colors.gold, fontSize: 12, fontWeight: "800", letterSpacing: 1.2, textTransform: "uppercase", marginTop: spacing.sm },
   games: { flexDirection: "row", gap: spacing.md },
-  slotCard: { flexDirection: "row", alignItems: "center", gap: spacing.md, borderRadius: radius.lg, padding: spacing.lg, borderWidth: 2, borderColor: colors.gold, marginTop: spacing.sm },
-  slotEmoji: { fontSize: 40 },
+  slotRow: { flexDirection: "row", gap: spacing.md },
+  slotCard: { alignItems: "center", gap: 4, borderRadius: radius.lg, padding: spacing.md, borderWidth: 2, borderColor: colors.gold },
+  slotEmoji: { fontSize: 44 },
+  slotTitle: { color: colors.gold, fontWeight: "900", fontSize: 14, textAlign: "center" },
   gameCard: {
     flex: 1,
     borderRadius: radius.lg,

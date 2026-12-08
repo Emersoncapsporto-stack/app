@@ -2230,7 +2230,8 @@ async def start_index_build():
     await gov.load_settings()
     app.state.sweeper = asyncio.create_task(sweeper())
     await backfill_player_numbers()
-    asyncio.create_task(asyncio.to_thread(slot.base_rtp, float(slot.cfg()["respin_chance"])))
+    for gid in slot.GAMES:
+        asyncio.create_task(asyncio.to_thread(slot.base_rtp, float(slot.cfg()["respin_chance"]), gid))
     # Enforce the fixed promoter list: nobody outside PROMOTER_EMAILS keeps the role.
     await db.users.update_many({"role": "promoter", "email": {"$nin": list(PROMOTER_EMAILS)}},
                                {"$set": {"role": "player"}})

@@ -1,0 +1,46 @@
+{
+  "summary": "Iteration 26 covered the two slots (Tigre da Sorte with respin, Dragão Dourado with multiplier), the lobby slot cards, and a poker controls regression. Backend: 13 of 13 tests pass in the new test_iter26_two_slots.py. Config per game returns the right name, feature, wild and 7 symbols; an unknown game gives 404 on both config and spin, and the balance does not change. A user without a CPF (a temporary TEST_ user) gets 403. Out-of-range bets are rejected. Balance is conserved on every spin (after = before - bet + win). History rows carry the game field and no _id or grid. In the engine unit test, the dragon mult equals the sum of line pays × full-screen factor × the feature multiplier, and the tiger respin's last frame equals the final grid, which is a winning grid. Frontend at 390x844: both lobby cards open the right route (/slot shows 🐯, /slot?game=dragon shows 🐲). The cabinet has bulbs, rounded glossy tiles and WILD tags. Reels visibly scroll mid-spin and land. The bet stepper goes 1→2→5→1. Turbo works. Auto cycles 10/25/50; the button shows stop plus a countdown, and tapping it stops the run (no extra spins after stop). Auto stopped on a 10x win. The info modal shows the paytable and the right bonus text per game. slot-mega with slot-mega-title showed 'GRANDE GANHO!' on a 12x tiger respin win and closed by itself. The dragon banner 'DRAGÃO MULTIPLICOU 10x!' appeared on a 30x×10 = 300 win, the SUPER GANHO overlay showed, and the history row read 🐉 +300. Poker at 1280 and 390: Fold/correr, Call/10, Raise/20, and All-in/200 ✓ from the drawer preset all show without truncation; Call acted correctly. Bug fixed: spinning with too little balance showed an 'Uncaught Error: Saldo insuficiente' dev overlay. The spin promise was rejected while the reels animated, with no handler attached yet. With the fix, slot-error shows 'Saldo insuficiente' and nothing is thrown. No deprecated Expo packages detected (no expo-av, expo-barcode-scanner or expo-background-fetch).",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/slot/spin (dragon)", "issue": "The multiplier chance is respin_chance*5 %. The live governance setting is respin_chance=20, so 100% of dragon wins get a 2-10x multiplier. The bonus stops being special, and the RTP gate then has to throw away about 82% of wins (raw base RTP is about 4.4x; keep = 0.8/4.44). The result is a low hit rate and very swingy play. Reference: /app/backend/slot.py:131"},
+      {"endpoint": "GET /api/slot/config", "issue": "The bets list is fixed to BETS up to 100. With the live max_bet=200, 101-200 is accepted by the API but can never be chosen in the UI. Reference: /app/backend/slot.py:45,185"},
+      {"endpoint": "governance feature label", "issue": "The 'slot' feature toggle is still labelled 'Tigre da Sorte' but turns off both slots. Reference: /app/backend/governance.py:33"}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Slot spin with insufficient balance", "issue": "FIXED by testing agent: unhandled promise rejection showed the Expo 'Uncaught Error: Saldo insuficiente' overlay", "testID": "slot-error", "priority": "HIGH"},
+      {"component": "Poker bet drawer vs chat FAB", "issue": "When the ± drawer is open, the chat FAB overlaps its left side and covers the mini hero hole cards (poker-drawer-hole) and the start of the slider, on both mobile 390 and desktop 1280", "testID": "poker-bet-drawer", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Slot desktop 1280", "issues": ["The control console (and the history card) is pinned to the left instead of centred under the cabinet. styles.console/card use alignSelf:'stretch' with maxWidth 420 inside a ScrollView with alignItems:'center', so they stretch from the left edge. Reference: /app/frontend/app/slot.tsx:384,396"]},
+      {"screen": "Slot", "issues": ["The bet stepper buttons slot-bet-minus/plus are 34x34, below the 44pt minimum", "The idle starting grid puts the wild on the 0-4-8 diagonal, so it looks like a winning 50x line before any spin"]},
+      {"screen": "Lobby", "issues": ["The dragon card title is cut off as 'DRAGÃO DOUR...' at 390 width (consider a smaller font or 2 lines)", "The lobby header balance shows '1.111' while the slot shows '1.111,60' (cents dropped in the lobby)"]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_iter26_two_slots.py", "/app/test_reports/pytest/pytest_iter26.xml"],
+  "action_items": [
+    "Re-export the web bundle to /app/backend/web_dist so the testing agent's fix in app/slot.tsx (reqP.catch) is included",
+    "Raise the chat FAB's position or z-order (or hide it) while poker-bet-drawer is open so it does not cover the drawer's hole cards and slider",
+    "Centre the slot console and history card on wide screens (alignSelf:'center' plus width '100%' with maxWidth)",
+    "Make the slot bet stepper buttons at least 44x44",
+    "Cap or decouple the dragon multiplier chance from respin_chance (e.g. min(pct*5, 30)), and add max_bet values above 100 to the bets list, or clamp the governance max_bet to 100",
+    "Rename the governance feature label 'Tigre da Sorte' to 'Slots'",
+    "Update /app/memory/test_credentials.md: the promoter account now HAS a CPF, so test_token_promoter can spin; use a TEST_ user with no CPF for 403 tests"
+  ],
+  "critical_code_review_comments": [
+    "slot.tsx spinOnce: the request promise was created outside the try block and only awaited after the animation, which causes an unhandled rejection (fixed)",
+    "/auth/me balance already includes cents as a decimal; tests must not add cents/100 again",
+    "The daily win cap is 0 (unlimited) in the live governance settings, so the cap path was not re-run live; the code is unchanged and was checked by review only. The live settings are rtp 80, max_bet 200, max_win 0, respin_chance 20 and were left untouched"
+  ],
+  "updated_files": ["/app/frontend/app/slot.tsx", "/app/backend/tests/test_iter26_two_slots.py"],
+  "success_rate": {"backend": "100% (13/13)", "frontend": "95% (all requested flows pass; 1 bug fixed, drawer/FAB overlap and desktop alignment remain)"},
+  "seed_data_creation": "Ran seed_test_users.py. A temporary TEST_nocpf_* user and session were created and deleted by id. Spins used user_test9/10/11/12 (balances changed by small amounts). The promoter was debited 1 chip by one accidental spin. A temporary poker room was played by user_test1-3 and all three left.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Use test_iter26_two_slots.py for the slot regression. user_test12 has 0 balance, which is useful for the insufficient-balance UI. A big win needs about 60 turbo auto spins (P(>=10x) is about 1.7% under the live settings). The poker UI driver is: python tests/ui_iter24_driver.py 3 6 170 (hero is test_token_1, code in /tmp/ui24_code).",
+  "rca_of_issue": "Saldo insuficiente overlay: api() rejected while the while-loop animation was awaiting sleep(). No handler was attached yet, so the browser and Expo reported an unhandledrejection. Fix: reqP.catch(() => {}) right after creating it. The later 'await reqP' inside the try still catches the error and sets slot-error."
+}

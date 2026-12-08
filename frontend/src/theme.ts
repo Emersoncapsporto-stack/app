@@ -87,6 +87,19 @@ const dark = {
   slotTop: "#7A0F1C",
   slotBottom: "#1C0407",
   slotCell: "#2A0A10",
+  // modern slot cabinet (shared)
+  slotGoldLight: "#FFF1B8",
+  slotGoldDark: "#A8700C",
+  slotTileTop: "#FFFFFF22",
+  slotTileBottom: "#00000055",
+  slotShine: "rgba(255,255,255,0.28)",
+  slotDim: "rgba(0,0,0,0.55)",
+  slotRay: "rgba(255,201,60,0.13)",
+  // Dragão Dourado slot
+  dragonTop: "#0D4F4A",
+  dragonBottom: "#03110F",
+  dragonCell: "#06302C",
+  dragonAccent: "#2EE6C5",
 };
 
 export type ThemeColors = typeof dark;

@@ -1,4 +1,4 @@
-"""Tigre da Sorte — 3x3 slot, 5 paylines, server-authoritative RNG (secrets), fictional chips only."""
+"""Slots (Tigre da Sorte, Dragão Dourado) — 3x3, 5 paylines, server-authoritative RNG (secrets), fictional chips only."""
 import random
 import secrets
 from datetime import datetime, timezone
@@ -14,21 +14,35 @@ router = APIRouter()
 CTX: dict = {}
 SP = ZoneInfo("America/Sao_Paulo")
 
-# symbol id -> (name, reel weight, payout in multiples of the total bet for 3 on a line)
-SYMBOLS = {
-    "tiger": ("Tigre Wild", 2, 50),
-    "gold": ("Lingote de Ouro", 3, 25),
-    "bag": ("Saco de Moedas", 4, 12),
-    "envelope": ("Envelope Vermelho", 6, 8),
-    "fireworks": ("Fogos", 8, 5),
-    "orange": ("Laranja", 11, 3),
-    "coin": ("Moeda Chinesa", 14, 1),
+# symbol id -> (name, reel weight, payout in multiples of the total bet for 3 on a line); first symbol = wild
+GAMES = {
+    "tiger": {"name": "Tigre da Sorte", "feature": "respin", "symbols": {
+        "tiger": ("Tigre Wild", 2, 50),
+        "gold": ("Lingote de Ouro", 3, 25),
+        "bag": ("Saco de Moedas", 4, 12),
+        "envelope": ("Envelope Vermelho", 6, 8),
+        "fireworks": ("Fogos", 8, 5),
+        "orange": ("Laranja", 11, 3),
+        "coin": ("Moeda Chinesa", 14, 1),
+    }},
+    "dragon": {"name": "Dragão Dourado", "feature": "multiplier", "symbols": {
+        "dragon": ("Dragão Wild", 2, 50),
+        "crown": ("Coroa", 3, 25),
+        "lantern": ("Lanterna", 4, 12),
+        "koi": ("Peixe Koi", 6, 8),
+        "bell": ("Sino", 8, 5),
+        "cherry": ("Cereja", 11, 3),
+        "clover": ("Trevo", 14, 1),
+    }},
 }
-IDS = list(SYMBOLS)
-WEIGHTS = [SYMBOLS[s][1] for s in IDS]
+MULTS = [2, 2, 2, 3, 3, 5, 10]  # Dragão Dourado: multiplier rolled on a win when the feature triggers
+for _g in GAMES.values():
+    _g["ids"] = list(_g["symbols"])
+    _g["weights"] = [_g["symbols"][k][1] for k in _g["ids"]]
+    _g["wild"] = _g["ids"][0]
 # 3 horizontal + 2 diagonal; cell index = row * 3 + col
 LINES = [(0, 1, 2), (3, 4, 5), (6, 7, 8), (0, 4, 8), (6, 4, 2)]
-BETS = [1, 2, 5, 10, 25, 50, 100]
+BETS = [1, 2, 5, 10, 25, 50, 100, 200, 500, 1000]
 FULL_MULT = 10
 MAX_RESPINS = 12
 _rng = secrets.SystemRandom()
@@ -42,50 +56,60 @@ def cfg():
     return {**gov.DEFAULTS["slot"], **(gov.SETTINGS.get("slot") or {})}
 
 
-def draw(rng, n=9):
-    return rng.choices(IDS, weights=WEIGHTS, k=n)
+def game(gid):
+    g = GAMES.get(gid)
+    if not g:
+        raise HTTPException(404, "Slot não encontrado")
+    return g
 
 
-def line_wins(grid):
-    """[(line index, symbol, multiplier)] — the tiger substitutes for every symbol."""
+def draw(g, rng, n=9):
+    return rng.choices(g["ids"], weights=g["weights"], k=n)
+
+
+def line_wins(g, grid):
+    """[(line index, symbol, multiplier)] — the wild substitutes for every symbol."""
+    wild = g["wild"]
     out = []
     for li, cells in enumerate(LINES):
         syms = [grid[i] for i in cells]
         if "blank" in syms:
             continue
-        base = next((s for s in syms if s != "tiger"), "tiger")
-        if all(s in (base, "tiger") for s in syms):
-            out.append((li, base, SYMBOLS[base][2]))
+        base = next((s for s in syms if s != wild), wild)
+        if all(s in (base, wild) for s in syms):
+            out.append((li, base, g["symbols"][base][2]))
     return out
 
 
-def full_grid(grid):
+def full_grid(g, grid):
     if "blank" in grid:
         return False
-    base = next((s for s in grid if s != "tiger"), "tiger")
-    return all(s in (base, "tiger") for s in grid)
+    wild = g["wild"]
+    base = next((s for s in grid if s != wild), wild)
+    return all(s in (base, wild) for s in grid)
 
 
-def evaluate(grid):
-    wins = line_wins(grid)
+def evaluate(g, grid, boost=1):
+    wins = line_wins(g, grid)
     mult = sum(w[2] for w in wins)
-    full = bool(wins) and full_grid(grid)
-    return wins, mult * (FULL_MULT if full else 1), full
+    full = bool(wins) and full_grid(g, grid)
+    return wins, mult * (FULL_MULT if full else 1) * (boost if wins else 1), full
 
 
-def respin_feature(rng):
+def respin_feature(g, rng):
     """'Tigre Soltou a Carta': one symbol is locked; only it and wilds land, re-spinning until a line wins."""
-    sym = rng.choices(IDS[1:], weights=WEIGHTS[1:])[0]
+    sym = rng.choices(g["ids"][1:], weights=g["weights"][1:])[0]
+    wild = g["wild"]
     grid = [None] * 9
     frames = []
     for k in range(MAX_RESPINS):
         for i in range(9):
             if grid[i] is None:
                 r = rng.random()
-                grid[i] = sym if r < 0.3 else "tiger" if r < 0.38 else None
+                grid[i] = sym if r < 0.3 else wild if r < 0.38 else None
         shown = [g or "blank" for g in grid]
         frames.append(shown)
-        if line_wins(shown):
+        if line_wins(g, shown):
             return sym, frames, shown
     # guaranteed finish: complete the middle line
     for i in LINES[1]:
@@ -95,36 +119,44 @@ def respin_feature(rng):
     return sym, frames, shown
 
 
-@lru_cache(maxsize=16)
-def base_rtp(respin_pct: float, samples: int = 150_000) -> float:
-    """Monte-Carlo return of the raw reels (before the RTP gate), cached per respin chance."""
+def feature_roll(g, rng, pct):
+    """-> (grid, boost, feature dict | None) before the RTP gate."""
+    if g["feature"] == "respin":
+        if rng.random() * 100 < pct:
+            sym, frames, grid = respin_feature(g, rng)
+            return grid, 1, {"type": "respin", "symbol": sym, "frames": frames}
+        return draw(g, rng), 1, None
+    grid = draw(g, rng)
+    # Dragão Dourado: winning spins may get a multiplier (chance scales with the configured feature %)
+    if line_wins(g, grid) and rng.random() * 100 < min(30.0, pct * 3):
+        m = rng.choice(MULTS)
+        return grid, m, {"type": "multiplier", "mult": m}
+    return grid, 1, None
+
+
+@lru_cache(maxsize=32)
+def base_rtp(respin_pct: float, gid: str = "tiger", samples: int = 150_000) -> float:
+    """Monte-Carlo return of the raw reels (before the RTP gate), cached per game and feature chance."""
+    g = GAMES[gid]
     rng = random.Random(20261201)
     total = 0.0
     for _ in range(samples):
-        if rng.random() * 100 < respin_pct:
-            grid = respin_feature(rng)[2]
-        else:
-            grid = draw(rng)
-        total += evaluate(grid)[1]
+        grid, boost, _f = feature_roll(g, rng, respin_pct)
+        total += evaluate(g, grid, boost)[1]
     return total / samples
 
 
-def spin_outcome(c):
+def spin_outcome(c, g, gid="tiger"):
     """Raw reels are generous; a secure 'lose gate' brings the long-run return to the configured RTP."""
     rtp = c["rtp"] / 100
-    keep = min(1.0, rtp / base_rtp(float(c["respin_chance"])))
-    feature = None
-    if _rng.random() * 100 < c["respin_chance"]:
-        sym, frames, grid = respin_feature(_rng)
-        feature = {"symbol": sym, "frames": frames}
-    else:
-        grid = draw(_rng)
-    wins, mult, full = evaluate(grid)
+    keep = min(1.0, rtp / base_rtp(float(c["respin_chance"]), gid))
+    grid, boost, feature = feature_roll(g, _rng, c["respin_chance"])
+    wins, mult, full = evaluate(g, grid, boost)
     if mult and _rng.random() > keep:  # gate: replace with a losing board
         feature = None
         while True:
-            grid = draw(_rng)
-            if not line_wins(grid):
+            grid = draw(g, _rng)
+            if not line_wins(g, grid):
                 break
         wins, mult, full = [], 0, False
     return grid, wins, mult, full, feature
@@ -136,6 +168,7 @@ def sp_day():
 
 class SpinIn(BaseModel):
     bet: int = Field(ge=1, le=1_000_000)
+    game: str = "tiger"
 
 
 async def daily(uid):
@@ -144,14 +177,16 @@ async def daily(uid):
 
 
 @router.get("/slot/config")
-async def slot_config(user=Depends(gov._user)):
+async def slot_config(game_id: str = "tiger", user=Depends(gov._user)):
+    g = game(game_id)
     c = cfg()
     won = await daily(user["user_id"])
     cap = c["daily_win_cap"]
     return {"enabled": gov.SETTINGS["features"].get("slot", True), "bets": [b for b in BETS if c["min_bet"] <= b <= c["max_bet"]],
             "min_bet": c["min_bet"], "max_bet": c["max_bet"], "max_win": c["max_win"], "daily_win_cap": cap,
             "won_today": won, "daily_left": None if not cap else max(0, cap - won), "full_mult": FULL_MULT,
-            "symbols": [{"id": s, "name": SYMBOLS[s][0], "pay": SYMBOLS[s][2]} for s in IDS], "lines": LINES,
+            "game": game_id, "name": g["name"], "feature": g["feature"], "wild": g["wild"],
+            "symbols": [{"id": s, "name": g["symbols"][s][0], "pay": g["symbols"][s][2]} for s in g["ids"]], "lines": LINES,
             "balance": user.get("balance", 0) + (user.get("cents") or 0) / 100}
 
 
@@ -159,15 +194,16 @@ async def slot_config(user=Depends(gov._user)):
 async def slot_spin(body: SpinIn, request: Request, user=Depends(gov._user)):
     gov.feature("slot")
     CTX["need_cpf"](user)
+    g = game(body.game)
     c = cfg()
     if not c["min_bet"] <= body.bet <= c["max_bet"]:
         raise HTTPException(400, f"Aposta entre {c['min_bet']} e {c['max_bet']} fichas")
     uid = user["user_id"]
     if c["daily_win_cap"] and await daily(uid) >= c["daily_win_cap"]:
         raise HTTPException(400, "Limite diário de ganhos no Slot atingido por hoje. Volte amanhã!")
-    if not await CTX["debit"](uid, body.bet, "slot_bet", note="Tigre da Sorte"):
+    if not await CTX["debit"](uid, body.bet, "slot_bet", note=g["name"]):
         raise HTTPException(400, "Saldo insuficiente")
-    grid, wins, mult, full, feature = spin_outcome(c)
+    grid, wins, mult, full, feature = spin_outcome(c, g, body.game)
     raw = int(body.bet * mult)
     paid = min(raw, c["max_win"]) if c["max_win"] else raw
     cap = c["daily_win_cap"]
@@ -190,8 +226,8 @@ async def slot_spin(body: SpinIn, request: Request, user=Depends(gov._user)):
     elif paid:
         await CTX["db"].slot_daily.update_one({"user_id": uid, "day": sp_day()}, {"$inc": {"won": paid}}, upsert=True)
     if paid:
-        await CTX["credit"](uid, paid, "slot_win", note="Tigre da Sorte")
-    rec = {"user_id": uid, "player_number": user.get("player_number"), "bet": body.bet, "mult": mult, "raw_win": raw,
+        await CTX["credit"](uid, paid, "slot_win", note=g["name"])
+    rec = {"user_id": uid, "game": body.game, "player_number": user.get("player_number"), "bet": body.bet, "mult": mult, "raw_win": raw,
            "paid": paid, "capped": raw != paid, "capped_daily": capped_daily, "full": full, "feature": bool(feature),
            "grid": grid, "at": datetime.now(timezone.utc), "agent_id": user.get("agent_id")}
     await CTX["db"].slot_spins.insert_one(rec)
@@ -199,7 +235,7 @@ async def slot_spin(body: SpinIn, request: Request, user=Depends(gov._user)):
         await gov.audit(user, "slot.win_capped", uid, {"bruto": raw, "pago": paid, "limite_diario": capped_daily,
                                                      "teto_por_giro": c["max_win"]})
     elif full:
-        await gov.audit(user, "slot.mega_win", uid, {"aposta": body.bet, "pago": paid})
+        await gov.audit(user, "slot.mega_win", uid, {"jogo": g["name"], "aposta": body.bet, "pago": paid})
     u = await CTX["db"].users.find_one({"user_id": uid}, {"_id": 0, "balance": 1, "cents": 1})
     won = await daily(uid)
     return {"grid": grid, "wins": [{"line": w[0], "symbol": w[1], "mult": w[2]} for w in wins], "mult": mult,

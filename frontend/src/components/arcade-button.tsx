@@ -37,5 +37,5 @@ const styles = StyleSheet.create({
   body: { minHeight: 50, alignItems: "center", justifyContent: "center", paddingHorizontal: 6 },
   gloss: { position: "absolute", top: 0, left: 0, right: 0, height: "50%" },
   label: { fontSize: 17, fontWeight: "900", letterSpacing: 1, textShadowColor: "rgba(0,0,0,0.25)", textShadowRadius: 2 },
-  sub: { fontSize: 10, fontWeight: "800", marginTop: -1 },
+  sub: { fontSize: 11, fontWeight: "900", marginTop: -1, fontVariant: ["tabular-nums"] },
 });

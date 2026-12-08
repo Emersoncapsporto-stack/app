@@ -64,6 +64,7 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
   const left = useCountdown(st.phase === "playing" ? st.deadline : null, room.server_time);
   const info = st.me;
   const [box, setBox] = useState({ w: 0, h: 0 });
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [sfx, setSfx] = useState(soundSettings.get().sfxOn);
   const [guide, setGuide] = useState(false);
   // remember the bets of the street that just closed so they can fly into the pot
@@ -291,7 +292,7 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
 
       {/* bottom action bar & messages, below my seat */}
       <View style={[styles.br, isLand && styles.brLand, isLand && { bottom: bottomInset + spacing.sm }]} pointerEvents="box-none">
-        {chat ? <View style={styles.chatFab} testID="poker-chat-fab">{chat}</View> : null}
+        {chat && !drawerOpen ? <View style={styles.chatFab} testID="poker-chat-fab">{chat}</View> : null}
         {st.phase === "hand_over" && st.results ? (
           <View style={styles.result} testID="poker-hand-result">
             {me !== null && winners.includes(me) ? <Text style={styles.bigWin} testID="poker-you-win">VOCÊ GANHOU!</Text> : null}
@@ -323,7 +324,7 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
         ) : null}
         {st.phase === "waiting" && !cashBust ? <Text style={styles.small} testID="poker-waiting">Aguardando pelo menos 2 jogadores com fichas...</Text> : null}
         {myTurn && info ? (
-          <PokerControls st={st} info={info} busy={busy} act={act} variant={room.variant} myBet={myPl?.bet ?? 0} cents={room.cents} hole={myPl?.hole} />
+          <PokerControls st={st} info={info} busy={busy} act={act} variant={room.variant} myBet={myPl?.bet ?? 0} cents={room.cents} hole={myPl?.hole} onOpenChange={setDrawerOpen} />
         ) : st.phase === "playing" ? (
           <Text style={styles.turnText} testID="poker-turn-indicator">{st.turn !== null ? `Vez de ${room.seats[st.turn]?.name?.split(" ")[0] ?? ""} · ${left}s` : ""}</Text>
         ) : null}

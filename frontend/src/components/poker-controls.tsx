@@ -12,14 +12,17 @@ import { tap } from "./ui";
 type Info = { to_call: number; min_raise_to: number; max_raise_to: number };
 
 /** Bottom-right poker controls: Fold / Check-Call / Raise with a sizing drawer (presets + slider + confirm). */
-export function PokerControls({ st, info, busy, act, variant, myBet, cents, hole }: {
+export function PokerControls({ st, info, busy, act, variant, myBet, cents, hole, onOpenChange }: {
   st: any; info: Info; busy: boolean; act: (a: string, extra?: any) => void; variant: string; myBet: number; cents?: boolean;
   /** hero's cards, mirrored small inside the bet panel (the panel overlays the table) */
   hole?: string[];
+  onOpenChange?: (open: boolean) => void;
 }) {
   const f = (v: number) => fmtUnit(v, cents);
   const [open, setOpen] = useState(false);
   const [to, setTo] = useState(info.min_raise_to);
+  useEffect(() => { onOpenChange?.(open); }, [open, onOpenChange]);
+  useEffect(() => () => onOpenChange?.(false), [onOpenChange]);
   useEffect(() => { setTo(info.min_raise_to); setOpen(false); }, [info.min_raise_to, st.hand_no, st.street]);
   const clamp = (v: number) => Math.max(info.min_raise_to, Math.min(info.max_raise_to, Math.round(v)));
   const bb = st.bb ?? 1;
@@ -67,12 +70,12 @@ export function PokerControls({ st, info, busy, act, variant, myBet, cents, hole
       <View style={styles.row}>
         <ArcadeButton testID="poker-fold-button" label="Fold" sub="correr" tone="red" disabled={busy} onPress={() => act("fold")} />
         {info.to_call > 0 ? (
-          <ArcadeButton testID="poker-call-button" label={`Call ${f(Math.min(info.to_call, info.max_raise_to - myBet))}`} sub="pagar" tone="blue" disabled={busy} onPress={() => act("call")} />
+          <ArcadeButton testID="poker-call-button" label="Call" sub={f(Math.min(info.to_call, info.max_raise_to - myBet))} tone="blue" disabled={busy} onPress={() => act("call")} />
         ) : (
           <ArcadeButton testID="poker-check-button" label="Check" sub="mesa" tone="blue" disabled={busy} onPress={() => act("check")} />
         )}
         {canRaise ? (
-          <ArcadeButton testID="poker-raise-button" label={allIn ? `All-in ${f(to)}` : `${word} ${f(to)}`} sub={open ? "confirmar" : "aumentar"}
+          <ArcadeButton testID="poker-raise-button" label={allIn ? "All-in" : word} sub={open ? `${f(to)} ✓` : f(to)}
             tone={allIn ? "red" : "purple"} disabled={busy} onPress={confirm} />
         ) : null}
         {canRaise ? (

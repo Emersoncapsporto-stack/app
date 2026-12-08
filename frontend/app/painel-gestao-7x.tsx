@@ -12,7 +12,7 @@ import { AdminGate, MoveSummary, withPin } from "@/src/components/admin-gate";
 import { colors, radius, spacing } from "@/src/theme";
 
 const TABS = [
-  ["monitor", "Painel", "monitor-dashboard"], ["gain", "Ganho %", "percent"], ["limits", "Limites", "speedometer"], ["slot", "Tigre da Sorte", "cat"],
+  ["monitor", "Painel", "monitor-dashboard"], ["gain", "Ganho %", "percent"], ["limits", "Limites", "speedometer"], ["slot", "Slots", "cat"],
   ["agents", "Promotores", "account-tie"], ["users", "Moderação", "shield-account"], ["requests", "Pedidos", "inbox-arrow-down"],
   ["audit", "Auditoria", "file-document-outline"], ["security", "Segurança", "shield-key"],
 ] as const;
@@ -175,7 +175,7 @@ function SlotStats() {
   if (!d) return null;
   return (
     <>
-      <Text style={styles.section}>Receita do Tigre da Sorte</Text>
+      <Text style={styles.section}>Receita dos Slots</Text>
       {([["today", "Hoje"], ["total", "Total"]] as const).map(([k, label]) => (
         <Card key={k} testID={`slot-stats-${k}`}>
           <Text style={styles.cardTitle}>{label} · {fmt(d[k].spins)} giros · RTP real {d[k].rtp_real ?? "-"}%</Text>
@@ -207,7 +207,7 @@ function SettingsForm({ part }: { part: "gain" | "limits" | "slot" }) {
     <>
       {part === "slot" ? (
         <>
-          <Toggle id="feature-slot" label="Tigre da Sorte ativado" value={s.features.slot !== false} onChange={(v) => setS({ ...s, features: { ...s.features, slot: v } })} />
+          <Toggle id="feature-slot" label="Slots ativados (Tigre e Dragão)" value={s.features.slot !== false} onChange={(v) => setS({ ...s, features: { ...s.features, slot: v } })} />
           {SLOT_FIELDS.map(([k, label, hint]) => (
             <Field key={k} id={`slot-${k}`} label={label} hint={hint} value={String(s.slot?.[k] ?? "")} onChange={(v) => setS({ ...s, slot: { ...s.slot, [k]: v.replace(",", ".").replace(/[^\d.]/g, "") } })} />
           ))}

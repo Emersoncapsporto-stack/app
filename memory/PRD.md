@@ -81,3 +81,8 @@ Google login (Emergent) · only real-time multiplayer (private rooms by code) ·
 - CPF: users.cpf (11 digits, unique partial index), POST /api/me/cpf (check digits, 409 if used, immutable), need_cpf() on create/join room, quickmatch, tournament register, slot spin; frontend gate app/cpf.tsx (Stack.Protected cpf_set). public_user exposes cpf_set + cpf_mask only.
 - Room chat button moved to the bottom-left of both tables (chatFab) — messages are stored per room document.
 - Hero hole cards compact 44x62, centred above the hero seat with hand pills above them; hero bet chip to the right of the avatar; side-seat chips below-inward; no Rebuy button while a hand is running.
+
+## Dec 2026 — Slots modernization + 2nd slot
+- backend/slot.py now multi-game: GAMES {tiger (respin feature), dragon "Dragão Dourado" (multiplier 2-10x feature)}; /api/slot/config?game_id=, /api/slot/spin {bet, game}; spins record `game`. BETS up to 1000 (filtered by min/max).
+- frontend/app/slot.tsx (route /slot?game=dragon) + src/components/slot-fx.tsx: gold cabinet with blinking bulbs, scrolling/bouncing reels, glossy tiles, rays, coin shower, GRANDE/MEGA/SUPER GANHO tiers, bet stepper, paytable modal.
+- Lobby: two slot cards. Poker controls: amount shown as sub-label (no truncation); chat FAB hidden while bet drawer open.

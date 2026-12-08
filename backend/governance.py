@@ -30,7 +30,7 @@ DEFAULTS = {
 }
 SETTINGS: dict = {**DEFAULTS, "limits": dict(DEFAULTS["limits"]), "features": dict(DEFAULTS["features"]), "slot": dict(DEFAULTS["slot"])}
 FEATURE_NAMES = {"cash_poker": "Mesas de poker cash", "truco": "Truco", "tournaments": "Torneios",
-                 "rebuys": "Recompras e add-ons", "slot": "Tigre da Sorte"}
+                 "rebuys": "Recompras e add-ons", "slot": "Slots (Tigre e Dragão)"}
 BUYIN_KINDS = ["poker_buyin", "truco_stake", "tournament_entry", "tournament_rebuy", "tournament_addon"]
 
 
