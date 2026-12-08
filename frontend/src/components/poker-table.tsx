@@ -47,6 +47,17 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
   const mySeat = me !== null ? room.seats[me] : null;
   const canRebuy = ti?.rebuy_open && mySeat && !mySeat.out && mySeat.stack + mySeat.pending_add === 0 && mySeat.rebuys < ti.max_rebuys;
   const canAddon = ti?.addon_open && mySeat && !mySeat.out && !mySeat.addon_used;
+  const myPl = me !== null ? st.players?.[String(me)] : null;
+  const inHand = st.phase === "playing" && !!myPl && !myPl.folded && !myPl.allin;
+  const [preFold, setPreFold] = useState(false);
+  useEffect(() => setPreFold(false), [st.hand_no]);
+  useEffect(() => {
+    // "Fold antecipado": when the turn arrives, check if it's free, otherwise fold
+    if (preFold && myTurn && info && !busy) {
+      setPreFold(false);
+      act(info.to_call > 0 ? "fold" : "check");
+    }
+  }, [preFold, myTurn, info?.to_call]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const status = (s: number) => {
     const pl = p(s);
@@ -124,6 +135,7 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
                 {r.seat === me ? "Você" : room.seats[r.seat]?.name ?? "Jogador"} ganhou {fmt(r.amount)} · {r.hand}
               </Text>
             ))}
+            {st.rake ? <Text style={styles.small} testID="poker-rake">Taxa da casa ({room.rake_percent}%): {fmt(st.rake)}</Text> : null}
             <Text style={styles.small}>Dealer embaralhando a próxima mão...</Text>
           </View>
         ) : null}
@@ -160,7 +172,7 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
               ))}
             </View>
             <View style={styles.actions}>
-              <Button testID="poker-fold-button" label="Fold" variant="danger" disabled={busy} onPress={() => act("fold")} style={{ flex: 1 }} />
+              <Button testID="poker-fold-button" label="FOLD" icon="close-thick" variant="danger" disabled={busy} onPress={() => act("fold")} style={styles.foldBtn} />
               {info.to_call > 0 ? (
                 <Button testID="poker-call-button" label={`Pagar ${fmt(info.to_call)}`} variant="ghost" disabled={busy} onPress={() => act("call")} style={{ flex: 1.3 }} />
               ) : (
@@ -171,6 +183,15 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
             </View>
           </>
         ) : null}
+        {!myTurn && inHand ? (
+          <Pressable testID="poker-prefold-toggle" onPress={() => setPreFold((v) => !v)}
+            style={[styles.prefold, preFold && { backgroundColor: colors.error, borderColor: colors.error }]}>
+            <Icon name={preFold ? "checkbox-marked" : "checkbox-blank-outline"} size={22} color={preFold ? colors.onError : colors.error} />
+            <Text style={[styles.prefoldText, preFold && { color: colors.onError }]}>
+              {preFold ? "Fold antecipado marcado (mesa se grátis)" : "Fold antecipado"}
+            </Text>
+          </Pressable>
+        ) : null}
       </View>
     </View>
   );
@@ -178,6 +199,9 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
+  foldBtn: { flex: 1.2, height: 56 },
+  prefold: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: spacing.sm, height: 48, borderRadius: radius.md, borderWidth: 2, borderColor: colors.error },
+  prefoldText: { color: colors.error, fontWeight: "900", fontSize: 15 },
   tbar: { flexDirection: "row", alignItems: "center", gap: spacing.sm, backgroundColor: colors.brandTertiary, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
   tbarText: { color: colors.onBrandTertiary, fontWeight: "800", fontSize: 12, flex: 1 },
   felt: { flex: 1, backgroundColor: colors.tableFelt, margin: spacing.md, borderRadius: 140, borderWidth: 6, borderColor: colors.tableRim, justifyContent: "center", alignItems: "center" },

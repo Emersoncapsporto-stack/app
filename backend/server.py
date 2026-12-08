@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import os
+import re
 import secrets
 import string
 import time
@@ -17,6 +18,7 @@ from fastapi.responses import HTMLResponse
 import html as html_lib
 from motor.motor_asyncio import AsyncIOMotorClient
 from pydantic import BaseModel, Field
+from pymongo.errors import DuplicateKeyError
 from pymongo import ASCENDING, DESCENDING, IndexModel, ReturnDocument
 from starlette.middleware.cors import CORSMiddleware
 
@@ -44,6 +46,10 @@ INDEXES: dict[str, list[IndexModel]] = {
     "rooms": [IndexModel([("code", ASCENDING)], name="code", unique=True),
               IndexModel([("status", ASCENDING)], name="status"),
               IndexModel([("seats.user_id", ASCENDING), ("status", ASCENDING)], name="seat_user")],
+    "reward_claims": [IndexModel([("user_id", ASCENDING), ("day", ASCENDING), ("task", ASCENDING)],
+                                 name="claim_once", unique=True)],
+    "friends": [IndexModel([("user_id", ASCENDING), ("friend_id", ASCENDING)], name="pair", unique=True)],
+    "invites": [IndexModel([("to", ASCENDING), ("created_at", DESCENDING)], name="to_created")],
     "tournaments": [IndexModel([("tid", ASCENDING)], name="tid", unique=True),
                     IndexModel([("status", ASCENDING), ("created_at", DESCENDING)], name="status_created")],
 }
@@ -271,6 +277,7 @@ def room_view(room, user_id):
     out["my_seat"] = seat
     out["server_time"] = datetime.now(timezone.utc).timestamp()
     out["chat"] = room.get("chat", [])[-40:]
+    out["rake_percent"] = 0 if room.get("tournament") else RAKE_PERCENT
     if room["game"] == "truco":
         out["state"] = truco.view(room.get("state"), seat) if room.get("state") else None
         out["pot"] = room["stake"] * room["max_players"] if room["status"] != "waiting" else 0
@@ -288,7 +295,21 @@ async def load_room(code):
     return room
 
 
+RAKE_PERCENT = 1  # house fee: 1% of each cash-game poker pot and of each truco match pot (not tournaments)
+
+
+async def promoter_user_id():
+    u = await db.users.find_one({"email": {"$in": list(PROMOTER_EMAILS)}}, {"_id": 0, "user_id": 1})
+    return u["user_id"] if u else None
+
+
 async def save_room(room):
+    st = room.get("state") or {}
+    if st.get("rake_pending"):
+        pid = await promoter_user_id()
+        if pid:
+            await credit(pid, st["rake_pending"], "rake", room=room["code"], note=f"Taxa {room['game']}")
+            st["rake_pending"] = 0
     room["version"] = room.get("version", 0) + 1
     room["updated_at"] = now_utc()
     await db.rooms.replace_one({"code": room["code"]}, room)
@@ -303,14 +324,22 @@ async def settle_truco(room):
         await truco_match_done(room, st["winner_team"])
         return
     pot = room["stake"] * room["max_players"]
+    rake = pot * RAKE_PERCENT // 100
+    st["rake"] = rake
+    if rake:
+        pid = await promoter_user_id()
+        if pid:
+            await credit(pid, rake, "rake", room=room["code"], note="Taxa truco")
     winners = [s for i, s in enumerate(room["seats"]) if s and i % 2 == st["winner_team"]]
-    for w in winners:
-        await credit(w["user_id"], pot // len(winners), "truco_win", room=room["code"])
+    share, rem = divmod(pot - rake, len(winners))
+    for i, w in enumerate(winners):
+        await credit(w["user_id"], share + (1 if i < rem else 0), "truco_win", room=room["code"])
 
 
 async def poker_engine_room(room):
     """Poker engine expects game state at room['game']; adapt the stored doc."""
-    return {"game": room["state"], "seats": room["seats"], "variant": room["variant"]}
+    return {"game": room["state"], "seats": room["seats"], "variant": room["variant"],
+            "rake_pct": 0 if room.get("tournament") else RAKE_PERCENT}
 
 
 async def tick_room(room):
@@ -318,8 +347,9 @@ async def tick_room(room):
         return False
     if room["game"] == "truco":
         changed = truco.tick(room["state"])
-        if room["state"]["phase"] == "game_over":
+        if room["state"]["phase"] == "game_over" and room["status"] != "finished":
             await settle_truco(room)
+            return True  # persist "finished" so the prize is never paid twice
         return changed
     if room.get("tournament"):
         g = room["state"]
@@ -396,6 +426,11 @@ async def _join(code, user, buy_in):
         room["seats"][free[0]] = seat
         if room["game"] == "poker" and room["status"] == "playing" and room["state"].get("phase") == "waiting":
             poker.start_hand(await poker_engine_room(room))
+        if room.get("public") and room["status"] == "waiting":
+            full = all(room["seats"]) if room["game"] == "truco" else sum(1 for x in room["seats"] if x) >= 2
+            if full:
+                with suppress(HTTPException):  # e.g. someone lacks balance: table just keeps waiting
+                    await _start_locked(room)
         await save_room(room)
         return room
 
@@ -432,6 +467,15 @@ async def start_room(code: str, user=Depends(get_user)):
         room = await load_room(code)
         if room["host_id"] != user["user_id"]:
             raise HTTPException(403, "Apenas o anfitrião pode iniciar")
+        await _start_locked(room)
+        await save_room(room)
+    return room_view(room, user["user_id"])
+
+
+async def _start_locked(room):
+    """Start a table (caller holds the room lock). Truco charges every stake atomically."""
+    code = room["code"]
+    if True:
         seated = [s for s in room["seats"] if s]
         if room["game"] == "truco":
             if room["status"] == "playing":
@@ -455,8 +499,6 @@ async def start_room(code: str, user=Depends(get_user)):
                 raise HTTPException(400, "São necessários 2 jogadores com fichas")
             room["status"] = "playing"
             poker.start_hand(await poker_engine_room(room))
-        await save_room(room)
-    return room_view(room, user["user_id"])
 
 
 @api.post("/rooms/{code}/action")
@@ -584,6 +626,182 @@ async def rematch(code: str, user=Depends(get_user)):
         room["state"] = None
         await save_room(room)
     return room_view(room, user["user_id"])
+
+
+# ---------------------------------------------------------------- quick match
+class QuickIn(BaseModel):
+    game: Literal["truco", "poker"]
+    variant: Literal["paulista", "mineiro", "holdem", "omaha"]
+    stake: int = Field(ge=1, le=1_000_000)
+
+
+@api.post("/quickmatch")
+async def quickmatch(body: QuickIn, user=Depends(get_user)):
+    """Seat the player at an open public table with the same game/variant/stake, or open a new one."""
+    if body.variant not in VARIANTS[body.game]:
+        raise HTTPException(400, "Variante inválida")
+    mine = await db.rooms.find_one({"public": True, "status": {"$ne": "finished"}, "game": body.game,
+                                    "seats.user_id": user["user_id"]}, {"_id": 0, "code": 1})
+    if mine:
+        return room_view(await load_room(mine["code"]), user["user_id"])
+    statuses = ["waiting"] if body.game == "truco" else ["waiting", "playing"]
+    cands = await db.rooms.find({"public": True, "game": body.game, "variant": body.variant, "stake": body.stake,
+                                 "status": {"$in": statuses}, "seats": None}, {"_id": 0, "code": 1}
+                                ).sort("created_at", 1).to_list(10)
+    buy_in = body.stake * 50 if body.game == "poker" else None
+    for c in cands:
+        try:
+            room = await _join(c["code"], user, buy_in)
+            return room_view(room, user["user_id"])
+        except HTTPException as e:
+            if "Saldo" in str(e.detail) or "Buy-in" in str(e.detail):
+                raise
+    room = await create_room(CreateRoomIn(game=body.game, variant=body.variant, stake=body.stake,
+                                          players=2 if body.game == "truco" else 6, buy_in=buy_in), user)
+    await db.rooms.update_one({"code": room["code"]}, {"$set": {"public": True}})
+    return room
+
+
+# ---------------------------------------------------------------- daily rewards
+BR_TZ = timezone(timedelta(hours=-3))
+DAILY_TASKS = [
+    {"id": "login", "label": "Bônus diário: entre no app", "goal": 1, "reward": 100},
+    {"id": "play3", "label": "Jogue 3 partidas de truco ou mesas de poker", "goal": 3, "reward": 150},
+    {"id": "win1", "label": "Vença 1 partida de truco ou prêmio de torneio", "goal": 1, "reward": 200},
+]
+
+
+async def _rewards_state(user_id):
+    now = datetime.now(BR_TZ)
+    day = now.strftime("%Y-%m-%d")
+    start = now.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
+    async def count(kinds):
+        return await db.transactions.count_documents({"user_id": user_id, "kind": {"$in": kinds},
+                                                      "created_at": {"$gte": start}})
+    progress = {"login": 1, "play3": await count(["truco_stake", "poker_buyin", "tournament_entry"]),
+                "win1": await count(["truco_win", "tournament_prize"])}
+    claimed = {c["task"] async for c in db.reward_claims.find({"user_id": user_id, "day": day}, {"_id": 0})}
+    tasks = [{**t, "progress": min(progress[t["id"]], t["goal"]), "claimed": t["id"] in claimed} for t in DAILY_TASKS]
+    return day, tasks
+
+
+@api.get("/rewards")
+async def rewards(user=Depends(get_user)):
+    day, tasks = await _rewards_state(user["user_id"])
+    return {"day": day, "tasks": tasks}
+
+
+class ClaimIn(BaseModel):
+    task: Literal["login", "play3", "win1"]
+
+
+@api.post("/rewards/claim")
+async def claim_reward(body: ClaimIn, user=Depends(get_user)):
+    day, tasks = await _rewards_state(user["user_id"])
+    t = next(x for x in tasks if x["id"] == body.task)
+    if t["claimed"]:
+        raise HTTPException(400, "Recompensa já resgatada hoje")
+    if t["progress"] < t["goal"]:
+        raise HTTPException(400, "Tarefa ainda não concluída")
+    try:  # unique index (user_id, day, task) makes double-claims impossible
+        await db.reward_claims.insert_one({"user_id": user["user_id"], "day": day, "task": body.task,
+                                           "created_at": now_utc()})
+    except DuplicateKeyError:
+        raise HTTPException(400, "Recompensa já resgatada hoje")
+    await credit(user["user_id"], t["reward"], "daily_reward", note=t["label"])
+    return {"ok": True, "reward": t["reward"]}
+
+
+# ---------------------------------------------------------------- friends & invites
+def friend_code(user_id):
+    return user_id.split("_")[-1][-6:].upper()
+
+
+def _pub(u):
+    return {"user_id": u["user_id"], "name": u.get("name") or u["email"].split("@")[0], "picture": u.get("picture"),
+            "code": friend_code(u["user_id"])}
+
+
+class FriendIn(BaseModel):
+    code: str = Field(min_length=4, max_length=12)
+
+
+@api.get("/friends")
+async def list_friends(user=Depends(get_user)):
+    ids = [f["friend_id"] async for f in db.friends.find({"user_id": user["user_id"]}, {"_id": 0})]
+    users = await db.users.find({"user_id": {"$in": ids}}, {"_id": 0}).to_list(500)
+    return {"my_code": friend_code(user["user_id"]), "friends": sorted((_pub(u) for u in users), key=lambda x: x["name"])}
+
+
+@api.post("/friends")
+async def add_friend(body: FriendIn, user=Depends(get_user)):
+    code = body.code.strip().upper()
+    if code == friend_code(user["user_id"]):
+        raise HTTPException(400, "Esse é o seu próprio código")
+    other = None
+    if len(code) >= 5:  # exact code only (codes are the last 6 chars of the id; short ids give 5)
+        async for u in db.users.find({"user_id": {"$regex": f"{re.escape(code.lower())}$"}}, {"_id": 0}):
+            if friend_code(u["user_id"]) == code:
+                other = u
+                break
+    if not other:
+        raise HTTPException(404, "Nenhum jogador com esse código")
+    for a, b in ((user["user_id"], other["user_id"]), (other["user_id"], user["user_id"])):
+        await db.friends.update_one({"user_id": a, "friend_id": b},
+                                    {"$setOnInsert": {"user_id": a, "friend_id": b, "created_at": now_utc()}}, upsert=True)
+    return _pub(other)
+
+
+@api.delete("/friends/{friend_id}")
+async def remove_friend(friend_id: str, user=Depends(get_user)):
+    # Removing a friendship is an explicit user action, narrowly filtered to this pair.
+    await db.friends.delete_many({"$or": [{"user_id": user["user_id"], "friend_id": friend_id},
+                                          {"user_id": friend_id, "friend_id": user["user_id"]}]})
+    return {"ok": True}
+
+
+class InviteIn(BaseModel):
+    friend_id: str
+    code: str
+
+
+@api.post("/invites")
+async def send_invite(body: InviteIn, user=Depends(get_user)):
+    if not await db.friends.find_one({"user_id": user["user_id"], "friend_id": body.friend_id}):
+        raise HTTPException(403, "Só é possível convidar amigos")
+    room = await load_room(body.code.upper())
+    if seat_of(room, user["user_id"]) is None:
+        raise HTTPException(403, "Você precisa estar na mesa")
+    await db.invites.insert_one({"invite_id": uuid.uuid4().hex[:12], "to": body.friend_id, "from": user["user_id"],
+                                 "from_name": user.get("name"), "code": room["code"], "game": room["game"],
+                                 "variant": room["variant"], "seen": False, "created_at": now_utc()})
+    return {"ok": True}
+
+
+@api.get("/invites")
+async def my_invites(user=Depends(get_user)):
+    since = now_utc() - timedelta(minutes=15)
+    inv = await db.invites.find({"to": user["user_id"], "seen": False, "created_at": {"$gte": since}},
+                                {"_id": 0}).sort("created_at", -1).to_list(20)
+    out, seen_codes = [], set()
+    for i in inv:
+        if i["code"] in seen_codes:
+            continue
+        room = await db.rooms.find_one({"code": i["code"]}, {"_id": 0, "status": 1, "seats": 1})
+        # hide invites for finished/full tables or tables I'm already sitting at
+        if not room or room["status"] == "finished" or any(s and s["user_id"] == user["user_id"] for s in room["seats"]) \
+                or all(room["seats"]):
+            continue
+        seen_codes.add(i["code"])
+        i["created_at"] = i["created_at"].isoformat()
+        out.append(i)
+    return out[:5]
+
+
+@api.post("/invites/{invite_id}/dismiss")
+async def dismiss_invite(invite_id: str, user=Depends(get_user)):
+    await db.invites.update_one({"invite_id": invite_id, "to": user["user_id"]}, {"$set": {"seen": True}})
+    return {"ok": True}
 
 
 # ---------------------------------------------------------------- tournaments

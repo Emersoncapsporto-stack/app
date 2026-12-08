@@ -147,7 +147,7 @@ class TestTruco:
         assert st["phase"] == "game_over" and v["status"] == "finished" and 12 in st["scores"]
         w = st["winner_team"]
         for seat, u in sm.items():
-            exp = bals[u] - 100 + (200 if seat % 2 == w else 0)
+            exp = bals[u] - 100 + ((400 - 400 * v["rake_percent"] // 100) // 2 if seat % 2 == w else 0)  # 1% house fee
             assert bal(u) == exp, (u, bal(u), exp)
         # rematch -> waiting
         r = call("post", f"/rooms/{code}/rematch", 1)
@@ -264,8 +264,11 @@ class TestPoker:
             assert r.status_code == 200, r.text
         v = call("get", f"/rooms/{code}", 1).json()
         assert v["state"]["phase"] == "hand_over" and v["state"]["street"] == "showdown"
-        assert sum(s["stack"] for s in v["seats"] if s) == 1600
-        assert sum(x["amount"] for x in v["state"]["results"]) == 1600
+        rake = v["state"]["rake"]  # 1% house fee on cash pots
+        # 600 of the 1000 stack is uncalled and returned (never raked); contested pot = 1000
+        assert rake == 1000 * v["rake_percent"] // 100
+        assert sum(s["stack"] for s in v["seats"] if s) + rake == 1600
+        assert sum(x["amount"] for x in v["state"]["results"]) + rake + 600 == 1600
         for i in (1, 2, 3):
             call("post", f"/rooms/{code}/leave", i)
 

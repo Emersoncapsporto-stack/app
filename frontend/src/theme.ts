@@ -45,6 +45,17 @@ const dark = {
   cardRed: "#C81E1E",
   cardBlack: "#111111",
   overlay: "rgba(0,0,0,0.7)",
+  // colorful casino lobby (Truco Vamos-inspired)
+  lobbyTop: "#1A2C78",
+  lobbyBottom: "#0C1236",
+  gold: "#FFC93C",
+  trucoA: "#22A85C",
+  trucoB: "#0B5A2F",
+  pokerA: "#D63A50",
+  pokerB: "#6B1222",
+  quickA: "#FFB020",
+  quickB: "#E06A00",
+  whatsapp: "#25D366",
 };
 
 export type ThemeColors = typeof dark;

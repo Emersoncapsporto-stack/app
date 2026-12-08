@@ -19,6 +19,7 @@ Google login (Emergent) · only real-time multiplayer (private rooms by code) ·
 - Share shortcut: lobby header icon + profile "Compartilhar o app"; room/tournament shares include app link (EXPO_PUBLIC_SHARE_URL).
 - Table chat: text, 14 quick emojis, quick phrases per game, floating bubbles, unread badge; offensive-word filter (moderation.py: accents/leet/spaced-out evasions), 1 msg/s rate limit, seated players only. Truco spectators see the table read-only.
 - Download page for shared links: /api/baixar (PT-BR, Android/iPhone buttons from env ANDROID_DOWNLOAD_URL / IOS_DOWNLOAD_URL, else Expo Go store links). /api/app short link redirects to APK (if set) or "/".
+- House fee (rake) 1%: poker cash = floor(1% of contested pot) per hand (uncalled chips returned first, never raked); truco cash = floor(1% of match pot). Credited to the promoter wallet (ledger kind "rake"). Tournaments have no rake. Constant RAKE_PERCENT in server.py.
 - Web version: Expo web export in backend/web_dist served by backend catch-all at the domain root, so the shared link https://truco-poker.emergent.host opens the game in the browser with Google sign-in. RE-EXPORT after frontend changes: `cd /app/frontend && EXPO_PUBLIC_BACKEND_URL= npx expo export --platform web --output-dir /app/backend/web_dist`.
 
 ## Backlog

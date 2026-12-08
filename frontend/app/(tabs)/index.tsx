@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { LinearGradient } from "expo-linear-gradient";
 import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
 import { Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from "react-native";
@@ -11,6 +12,8 @@ import { CreateRoomModal } from "@/src/components/create-room-modal";
 import { Avatar, Button, ChipBalance, ErrorText, Icon, tap } from "@/src/components/ui";
 import { usesNativeTabs } from "@/src/navigation";
 import { shareApp } from "@/src/share";
+import { play, startMusic, stopMusic } from "@/src/sound";
+import { openPromoterWhatsApp } from "@/src/whatsapp";
 import { colors, radius, spacing } from "@/src/theme";
 
 const LABEL: Record<string, string> = { paulista: "Paulista", mineiro: "Mineiro", holdem: "Hold'em", omaha: "Omaha" };
@@ -24,14 +27,45 @@ export default function Lobby() {
   const [joinErr, setJoinErr] = useState<string | null>(null);
   const [joining, setJoining] = useState(false);
   const rooms = useQuery({ queryKey: ["my-rooms"], queryFn: () => api<any[]>("/rooms/mine"), refetchInterval: 5000 });
+  const invites = useQuery({ queryKey: ["invites"], queryFn: () => api<any[]>("/invites"), refetchInterval: 5000 });
+  const [quick, setQuick] = useState<string | null>(null);
+  const [quickErr, setQuickErr] = useState<string | null>(null);
 
   useFocusEffect(
     useCallback(() => {
       refresh();
       rooms.refetch();
+      startMusic();
+      return () => stopMusic();
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []),
   );
+
+  const quickMatch = async (key: string, body: any) => {
+    tap();
+    setQuick(key);
+    setQuickErr(null);
+    try {
+      const r = await api<any>("/quickmatch", { body });
+      play("deal");
+      router.push(`/room/${r.code}`);
+    } catch (e: any) {
+      setQuickErr(e.message);
+    } finally {
+      setQuick(null);
+    }
+  };
+  const acceptInvite = async (inv: any) => {
+    await api(`/invites/${inv.invite_id}/dismiss`, { body: {} }).catch(() => undefined);
+    invites.refetch();
+    try {
+      const room = await api<any>(`/rooms/${inv.code}`);
+      if (room.my_seat === null && room.game === "truco") await api(`/rooms/${inv.code}/join`, { body: {} });
+      router.push(`/room/${inv.code}`);
+    } catch (e: any) {
+      setJoinErr(e.message);
+    }
+  };
 
   const join = async () => {
     const c = code.trim().toUpperCase();
@@ -52,6 +86,7 @@ export default function Lobby() {
 
   return (
     <View style={styles.root}>
+      <LinearGradient colors={[colors.lobbyTop, colors.lobbyBottom]} style={StyleSheet.absoluteFill} />
       <View style={[styles.header, { paddingTop: insets.top + spacing.md }]}>
         <View style={styles.row}>
           <Avatar name={user?.name} picture={user?.picture} />
@@ -74,6 +109,56 @@ export default function Lobby() {
         refreshControl={<RefreshControl refreshing={false} tintColor={colors.brand} onRefresh={() => { refresh(); rooms.refetch(); }} />}
         keyboardShouldPersistTaps="handled"
       >
+        {(invites.data ?? []).map((inv) => (
+          <View key={inv.invite_id} style={styles.invite} testID={`invite-banner-${inv.code}`}>
+            <Icon name="email-fast" size={24} color={colors.onBrand} />
+            <Text style={styles.inviteText} numberOfLines={2}>{inv.from_name} te chamou para {inv.game === "truco" ? "o truco" : "o poker"}!</Text>
+            <Pressable testID={`invite-accept-${inv.code}`} style={styles.inviteBtn} onPress={() => acceptInvite(inv)}>
+              <Text style={styles.inviteBtnText}>Entrar</Text>
+            </Pressable>
+            <Pressable testID={`invite-dismiss-${inv.code}`} hitSlop={8} onPress={async () => { await api(`/invites/${inv.invite_id}/dismiss`, { body: {} }); invites.refetch(); }}>
+              <Icon name="close" size={20} color={colors.onBrand} />
+            </Pressable>
+          </View>
+        ))}
+
+        <View style={styles.shortcuts}>
+          {[
+            { id: "rewards", icon: "gift", label: "Tarefas", color: colors.gold, onPress: () => router.push("/rewards") },
+            { id: "friends", icon: "account-group", label: "Amigos", color: colors.info, onPress: () => router.push("/friends") },
+            { id: "whatsapp", icon: "whatsapp", label: "Fichas", color: colors.whatsapp, onPress: () => openPromoterWhatsApp(user?.name) },
+            { id: "share", icon: "share-variant", label: "Convidar", color: colors.pokerA, onPress: () => shareApp() },
+          ].map((b) => (
+            <Pressable key={b.id} testID={`shortcut-${b.id}`} onPress={() => { tap(); b.onPress(); }}
+              style={({ pressed }) => [styles.shortcut, pressed && { transform: [{ scale: 0.94 }] }]}>
+              <View style={[styles.shortcutIcon, { backgroundColor: b.color }]}>
+                <Icon name={b.icon} size={26} color={colors.onSurfaceInverse} />
+              </View>
+              <Text style={styles.shortcutText}>{b.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+
+        <Text style={styles.section}>Partida rápida</Text>
+        <View style={styles.games}>
+          {[
+            { key: "qt", label: "Truco 1x1", sub: "Paulista · aposta 10", body: { game: "truco", variant: "paulista", stake: 10 } },
+            { key: "qp", label: "Poker", sub: "Hold'em · blinds 5/10", body: { game: "poker", variant: "holdem", stake: 10 } },
+          ].map((q) => (
+            <Pressable key={q.key} testID={`quick-${q.key}`} disabled={!!quick} onPress={() => quickMatch(q.key, q.body)}
+              style={({ pressed }) => [{ flex: 1 }, pressed && { transform: [{ scale: 0.97 }] }]}>
+              <LinearGradient colors={[colors.quickA, colors.quickB]} style={styles.quick}>
+                <Icon name={quick === q.key ? "timer-sand" : "lightning-bolt"} size={26} color={colors.onBrand} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.quickTitle}>{q.label}</Text>
+                  <Text style={styles.quickSub}>{quick === q.key ? "Procurando mesa..." : q.sub}</Text>
+                </View>
+              </LinearGradient>
+            </Pressable>
+          ))}
+        </View>
+        <ErrorText message={quickErr} testID="quick-error" />
+
         <Text style={styles.section}>Escolha o jogo</Text>
         <View style={styles.games}>
           {(["truco", "poker"] as const).map((g) => (
@@ -81,10 +166,11 @@ export default function Lobby() {
               key={g}
               testID={`game-card-${g}`}
               onPress={() => { tap(); setCreateGame(g); }}
-              style={({ pressed }) => [styles.gameCard, pressed && { transform: [{ scale: 0.97 }] }]}
+              style={({ pressed }) => [{ flex: 1 }, pressed && { transform: [{ scale: 0.97 }] }]}
             >
+              <LinearGradient colors={g === "truco" ? [colors.trucoA, colors.trucoB] : [colors.pokerA, colors.pokerB]} style={styles.gameCard}>
               <View style={styles.gameIcon}>
-                <Icon name={g === "truco" ? "cards-playing-club-multiple" : "poker-chip"} size={30} color={colors.brand} />
+                <Icon name={g === "truco" ? "cards-playing-club-multiple" : "poker-chip"} size={30} color={colors.gold} />
               </View>
               <Text style={styles.gameTitle}>{g === "truco" ? "TRUCO" : "POKER"}</Text>
               <Text style={styles.gameSub}>{g === "truco" ? "Paulista · Mineiro\n1x1 ou 2x2" : "Hold'em · Omaha\naté 6 jogadores"}</Text>
@@ -92,6 +178,7 @@ export default function Lobby() {
                 <Icon name="plus" size={16} color={colors.onBrand} />
                 <Text style={styles.gameCtaText}>Criar mesa</Text>
               </View>
+              </LinearGradient>
             </Pressable>
           ))}
         </View>
@@ -136,7 +223,7 @@ export default function Lobby() {
         )}
         {user?.balance === 0 ? (
           <Text style={styles.hint} testID="zero-balance-hint">
-            Sem fichas? Peça ao promotor para adicionar fichas na sua conta.
+            Sem fichas? Toque em Fichas para falar com o promotor no WhatsApp.
           </Text>
         ) : null}
       </KeyboardAwareScrollView>
@@ -146,7 +233,18 @@ export default function Lobby() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.surface },
+  root: { flex: 1, backgroundColor: colors.lobbyBottom },
+  invite: { flexDirection: "row", alignItems: "center", gap: spacing.sm, backgroundColor: colors.brand, borderRadius: radius.md, padding: spacing.md },
+  inviteText: { flex: 1, color: colors.onBrand, fontWeight: "800", fontSize: 14 },
+  inviteBtn: { backgroundColor: colors.onBrand, paddingHorizontal: spacing.md, height: 36, borderRadius: radius.pill, justifyContent: "center" },
+  inviteBtnText: { color: colors.brand, fontWeight: "900" },
+  shortcuts: { flexDirection: "row", justifyContent: "space-between" },
+  shortcut: { alignItems: "center", gap: 6, width: 72 },
+  shortcutIcon: { width: 56, height: 56, borderRadius: 18, alignItems: "center", justifyContent: "center" },
+  shortcutText: { color: colors.onSurface, fontSize: 12, fontWeight: "800" },
+  quick: { flexDirection: "row", alignItems: "center", gap: spacing.sm, padding: spacing.md, borderRadius: radius.lg, minHeight: 72 },
+  quickTitle: { color: colors.onBrand, fontWeight: "900", fontSize: 16 },
+  quickSub: { color: colors.onBrand, fontSize: 11, fontWeight: "600" },
   shareBtn: { width: 44, height: 44, borderRadius: radius.pill, alignItems: "center", justifyContent: "center", backgroundColor: colors.surfaceSecondary },
   header: {
     paddingHorizontal: spacing.lg,
@@ -154,22 +252,19 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
   },
   row: { flexDirection: "row", alignItems: "center", gap: spacing.md, flexShrink: 1 },
   hello: { color: colors.muted, fontSize: 12 },
   name: { color: colors.onSurface, fontSize: 18, fontWeight: "800" },
   content: { padding: spacing.lg, gap: spacing.md },
-  section: { color: colors.muted, fontSize: 12, fontWeight: "800", letterSpacing: 1.2, textTransform: "uppercase", marginTop: spacing.sm },
+  section: { color: colors.gold, fontSize: 12, fontWeight: "800", letterSpacing: 1.2, textTransform: "uppercase", marginTop: spacing.sm },
   games: { flexDirection: "row", gap: spacing.md },
   gameCard: {
     flex: 1,
-    backgroundColor: colors.tableFelt,
     borderRadius: radius.lg,
     padding: spacing.lg,
     borderWidth: 1,
-    borderColor: colors.brandSecondary,
+    borderColor: colors.gold,
     gap: spacing.xs,
   },
   gameIcon: {
@@ -190,12 +285,12 @@ const styles = StyleSheet.create({
     fontWeight: "800", letterSpacing: 4,
   },
   roomRow: {
-    flexDirection: "row", alignItems: "center", gap: spacing.md, backgroundColor: colors.surfaceSecondary,
+    flexDirection: "row", alignItems: "center", gap: spacing.md, backgroundColor: "rgba(255,255,255,0.08)",
     padding: spacing.lg, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border,
   },
   roomTitle: { color: colors.onSurface, fontWeight: "800", fontSize: 15 },
   roomSub: { color: colors.muted, fontSize: 12, marginTop: 2 },
-  empty: { alignItems: "center", gap: spacing.sm, padding: spacing.xl, backgroundColor: colors.surfaceSecondary, borderRadius: radius.md },
+  empty: { alignItems: "center", gap: spacing.sm, padding: spacing.xl, backgroundColor: "rgba(255,255,255,0.08)", borderRadius: radius.md },
   emptyText: { color: colors.muted, textAlign: "center", fontSize: 14 },
   hint: { color: colors.warning, fontSize: 13, textAlign: "center" },
 });

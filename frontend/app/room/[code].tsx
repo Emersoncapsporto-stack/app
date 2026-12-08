@@ -6,6 +6,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { api, fmt } from "@/src/api";
 import { useAuth } from "@/src/auth";
+import { useGameSounds } from "@/src/hooks/use-game-sounds";
+import { InviteFriendsButton } from "@/src/components/invite-friends";
 import { PokerTable } from "@/src/components/poker-table";
 import { ChatBubbles, RoomChatButton } from "@/src/components/room-chat";
 import { TrucoTable } from "@/src/components/truco-table";
@@ -28,6 +30,7 @@ export default function RoomScreen() {
   const key = ["room", code];
   const q = useQuery({ queryKey: key, queryFn: () => api(`/rooms/${code}`), refetchInterval: 1000 });
   const room = q.data;
+  useGameSounds(room);
 
   const call = async (path: string, body: any = {}) => {
     setBusy(true);
@@ -132,6 +135,7 @@ export default function RoomScreen() {
           ) : (
             <Text style={styles.waitText} testID="room-waiting-host">Aguardando o anfitrião iniciar...</Text>
           )}
+          {seated ? <InviteFriendsButton code={room.code} /> : null}
           <View style={styles.secure}>
             <Icon name="shield-lock" size={16} color={colors.success} />
             <Text style={styles.secureText}>Dealer automático no servidor · embaralhamento criptográfico · cartas ocultas</Text>

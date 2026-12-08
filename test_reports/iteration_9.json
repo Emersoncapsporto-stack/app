@@ -1,0 +1,39 @@
+{
+  "summary": "Tested the 1% house fee (rake). Backend: the new tests/test_rake_api.py passes 5/6. Truco 2p stake 100 forfeit: winner +98 net, promoter +2 (ledger kind 'rake'). Truco 4p stake 50: pot 200, each winner +49 net (99 prize), losers -50, promoter +2. Poker heads-up all-in 1000/1000: rake 20, stacks 1980, results 1980, promoter +20. A preflop fold pot of 15 has rake 0. Truco tournament: rake_percent 0, prize pool 200 paid in full, no rake tx. No rake tx exists for any tournament room in the DB. The 3p side-pot test (buy-ins 1000/500/200) conserves chips (stacks 1683 + rake 17 = 1700), but the rake is charged on uncalled chips (see issues). Full regression run with -n 0: 101/116 passed. 2 failures in test_games_api were stale expectations from before the rake (4p truco payout, side-pot conservation 1600); I updated those tests to account for the rake and they now pass. 12 failures in test_download_page were already present and not caused by the rake: BASE_URL is empty unless EXPO_PUBLIC_BACKEND_URL is exported, and /api/app now redirects to '/' (web build, iteration 8) while the tests still expect '/api/baixar'. Frontend (Playwright 390x844, preview URL): the create-room modal shows 'Taxa da casa: 1% de cada pote.' for poker and 'Prêmio da mesa: N fichas ... Taxa da casa: 1% do total.' for truco. The poker hand result shows 'Tester 2 ganhou 1.980 · Par / Taxa da casa (1%): 20' (testID poker-rake). The truco game-over shows 'VITÓRIA! +198 fichas' for a stake-100 2p match. The promoter wallet lists 'Taxa da casa (1%)' entries (+20 poker, +2 truco, etc.).",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "poker.py _showdown/_advance (_take_rake)", "issue": "The rake is computed on sum(contrib) / pot_total, which includes uncalled chips returned to the bettor. 3p all-in 1000/500/200: the contested pot is 1200 (fair rake 12), but 17 is charged. The extra 5 comes out of the main-pot winner's share (C won 583 instead of 588). The same happens on all-fold: a raise that gets no call is still raked."},
+      {"endpoint": "server.py settle_truco", "issue": "(pot - rake) // len(winners) drops the remainder when it is odd in 4p matches. Example via the API: stake 25, 4p gives pot 100, rake 1, each winner gets 49, and 1 chip is lost. The UI stakes (10/50/100/500/1000) never trigger it, but the API accepts any stake from 1 to 1e6. Credit the leftover to the promoter or to the first winner."},
+      {"endpoint": "server.py tick_room (truco branch)", "issue": "Robustness: when the truco state is already phase game_over while status is still 'playing', tick_room calls settle_truco, which pays the winner and the rake. It then returns changed=False, so save_room is not called and status 'finished' is never saved. Every later sweeper tick or GET pays out again. I reproduced this by setting the state in Mongo on my own TEST room Y7RPSG: winner +198 and rake +2 were each paid 3 times. Normal paths (action endpoint, tick timeout) save correctly, so this is not reachable in normal play. Still, tick_room should return True when it settles, or settle should be idempotent at the DB level."},
+      {"endpoint": "poker.py start_hand", "issue": "g['rake'] is not reset when a new hand starts, so GET /rooms shows the previous hand's rake during play. The UI hides it because it only renders on hand_over."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "create-room-modal (truco 4p)", "issues": ["'Prêmio da mesa: X fichas para quem vencer' shows the total for the pair, while each winner gets X/2. Consider 'X fichas para a dupla vencedora'."]},
+      {"screen": "poker table showdown", "issues": ["'Pote: 2.000' is shown next to 'ganhou 1.980'. Acceptable since the rake line explains the gap."]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_rake_api.py", "/app/backend/tests/ui_truco_gameover_setup.py", "/app/test_reports/pytest/pytest_results_iter9.xml"],
+  "action_items": [
+    "Decide whether the poker rake should exclude uncalled chips: compute it on the contested pot only (levels with 2 or more contributors), and optionally use 'no flop no drop'. If yes, update test_rake_api::test_poker_3p_side_pots_conserved, which expects 12.",
+    "Fix the truco 4p remainder chip loss in settle_truco.",
+    "Make tick_room return True when settle_truco ran (defensive against double payout).",
+    "Update tests/test_download_page.py for the iteration 8 behaviour (/api/app -> '/', BASE_URL from frontend/.env). These failures were already present and are not caused by the rake."
+  ],
+  "critical_code_review_comments": [
+    "The rake is only credited inside save_room via rake_pending. All poker mutation paths (action, leave/fold_seat, sweeper tick, GET tick) call save_room, so this is OK. Any future path that mutates poker state without save_room would silently drop the rake.",
+    "promoter_user_id() runs a DB query on every rake credit. This is fine at the current scale."
+  ],
+  "updated_files": ["/app/backend/tests/test_games_api.py (rake-aware expectations for 4p truco payout and side-pot conservation)", "/app/backend/tests/test_rake_api.py (new)", "/app/backend/tests/ui_truco_gameover_setup.py (new UI helper)"],
+  "success_rate": {"backend": "rake tests 5/6 (83%); regression 101/116 before the stale-test update, with all rake-related failures being stale expectations; test_download_page failures already present", "frontend": "100% (4/4 rake UI checks)"},
+  "seed_data_creation": "TEST rooms created by user_test1..4. Real promoter balance got only credits (rake), no debits. Side effect: forcing game_over on TEST room Y7RPSG triggered the tick_room double payout described above, so the real promoter got +4 extra rake chips and user_test1 +396 extra chips.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run pytest with -n 0 (pytest.ini enables xdist, and parallel runs break the balance-delta assertions). Export EXPO_PUBLIC_BACKEND_URL for test_download_page. To check the truco game-over UI, run tests/ui_truco_gameover_setup.py <delay>, but note it triggers the tick_room re-settle issue until that is fixed.",
+  "rca_of_issue": "Rake overcharge: _take_rake(room, sum(contrib)) counts the top uncalled level, which has only one contributor and is returned to its owner. Double settle: tick_room's truco branch ignores the settle_truco side effect when deciding whether to save."
+}

@@ -112,9 +112,10 @@ export function CreateRoomModal({ game, onClose }: { game: Game | null; onClose:
               </>
             ) : (
               <Text style={styles.hint}>
-                Prêmio da mesa: {fmt(stake * players)} fichas para a dupla vencedora (12 pontos).
+                Prêmio: {fmt(Math.floor((stake * players - Math.floor((stake * players) / 100)) / (players / 2)))} fichas para cada vencedor (12 pontos). Taxa da casa: 1% do total.
               </Text>
             )}
+            {game === "poker" ? <Text style={styles.hint}>Taxa da casa: 1% de cada pote.</Text> : null}
             <ErrorText message={err} testID="create-room-error" />
             <Button testID="create-room-submit" label="Criar mesa" icon="plus" loading={busy} onPress={create}
               style={{ marginTop: spacing.sm }} />

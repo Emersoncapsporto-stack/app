@@ -1,0 +1,47 @@
+{
+  "summary": "Iteration 11: tested the new social, quick-match and fold features. Backend: 11 pytest cases (10 passed, 1 skipped because win1 was already done) plus curl edge checks. They cover truco 'fold' (Correr) on your turn and the 400 when it is not your turn, quickmatch for truco (2 players, auto-start, stakes debited, same room on repeat call, insufficient balance gives 400, invalid variant gives 400), quickmatch for poker (6-max, buy-in 50x BB = 500, auto-start with 2 players), rewards (list, claim once, second claim 400, bad task 422, ledger kind daily_reward), friends (my_code, own code 400, unknown 404, mutual add, delete on both sides) and invites (non-friend 403, not seated 403, send, list, dismiss). Frontend at mobile 375x667: the gradient lobby, 4 shortcuts (WhatsApp popup goes to api.whatsapp.com phone=5511992583606), quick-qt and quick-qp go to /room/{code}, /rewards claim-login then shows 'Resgatado', /friends shows my code TEST2 and adds TEST3 (unknown code shows an error), room invite sheet invite-TEST2 changes to 'Convidado', the invite banner on user2's lobby joins the room through invite-accept, truco-fold-button 'Correr (eles ganham 1)' gives the opponents 1 point, the poker FOLD button (105x56) shows, poker-prefold-toggle auto-checked when the action was free and auto-folded when user2 bet on the river, profile WhatsApp button opens the promoter chat, and toggle-sfx and toggle-music persist in localStorage (sfx_on/music_on). Sound assets are served (200). No expo-audio console errors. Deprecated packages detected: none (expo-audio is used, expo-av is not). Deprecated API warning detected: expo-router/unstable-native-tabs.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/friends", "issue": "The code lookup uses a suffix regex (user_id ends with code) and accepts codes as short as 4 characters. A partial code such as 'EST4' added user_test4. With real 6-character codes, a 4-5 character entry can match the wrong user (find_one returns any user whose id ends with it). Fix: compute the friend code exactly (store a friend_code field, or require len==6 and an exact match on the last 6 characters)."},
+      {"endpoint": "GET /api/invites", "issue": "It returns invites for rooms that are finished, full, or that the invitee has already joined (WCFHJJ stayed after user2 had joined and both had left). The lobby then shows stale 'Entrar' banners. Filter out rooms with status finished or where the invitee is already seated, and de-duplicate by code."},
+      {"endpoint": "POST /api/quickmatch", "issue": "There is no lock across the check-then-create step. Two simultaneous first callers with the same params can each create a separate public room and both end up waiting. Low risk, but a global quickmatch lock or an upsert-style match would fix it."},
+      {"endpoint": "POST /api/quickmatch (truco)", "issue": "When a public truco room fills but _start_locked fails (suppressed HTTPException, e.g. a balance changed in between), the room stays 'waiting' with all seats taken. It is then no longer a candidate (seats: None filter), and both players are returned to the stuck room on every quickmatch until one of them leaves."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [
+      {"flow": "App boot auth (src/auth.tsx ~line 66)", "issue": "Any error from the boot /auth/me call (network error, aborted request, 5xx) runs tokenStore.clear() and logs the user out. Only a 401 should do that. In fresh headless sessions the first in-app /auth/me sometimes got no response, and the valid token was wiped, sending the user to /login 3 times in a row. A warm-up fetch before reloading avoided it. Fix: in the catch, clear only when e.status === 401; otherwise retry or keep the token.", "affected_testIDs": ["shortcut-rewards"]}
+    ],
+    "design_issues": [
+      {"screen": "Lobby invite banner", "issues": ["invite-accept-{code} 'Entrar' button is 65x36, below the 44pt minimum touch height"]},
+      {"screen": "Truco table", "issues": ["truco-fold-button 'Correr' gives the hand away in one tap with no confirmation. It sits right under 'Pedir truco', so a mis-tap is easy. Consider a confirm step or a hold-to-confirm."]},
+      {"screen": "Profile", "issues": ["The 'WhatsApp do promotor (11) 99258-3606' label wraps to 2 lines at 375px width (minor)"]},
+      {"screen": "Assets", "issues": ["assets/sounds/music.wav is 862KB of uncompressed WAV. Use mp3 or ogg for the lobby music loop to cut bundle and download size."]}
+    ],
+    "react_native_issues": [
+      {"component": "expo-router/unstable-native-tabs", "issue": "Console warning: `expo-router/unstable-native-tabs` is deprecated, use `expo-router/native-tabs`. Reference: /app/frontend/app/(tabs)/_layout.tsx:2"}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_social_quickmatch_api.py", "/app/backend/tests/ui_iter11_helper.py", "/app/test_reports/pytest/iter11.xml"],
+  "action_items": [
+    "src/auth.tsx: on boot, clear the token only on a 401 from /auth/me, not on network or other errors",
+    "POST /api/friends: require an exact 6-character friend code match instead of the suffix regex with min_length 4",
+    "GET /api/invites: hide invites for finished or full rooms and for rooms the invitee already joined; de-duplicate by room",
+    "Make invite-accept button at least 44pt tall",
+    "Change the import to expo-router/native-tabs in app/(tabs)/_layout.tsx",
+    "Optional: confirm step for truco 'Correr'; convert music.wav to mp3; add a lock to quickmatch"
+  ],
+  "critical_code_review_comments": [
+    "The poker prefold is one-shot: after it auto-checks once, the toggle clears, so the user must re-arm it on every street. This is acceptable, but the label could say so.",
+    "When the boot /auth/me fails, the catch in AuthProvider swallows the reason; nothing tells the user why they were logged out."
+  ],
+  "updated_files": ["/app/backend/tests/test_social_quickmatch_api.py (new)", "/app/backend/tests/ui_iter11_helper.py (new)"],
+  "success_rate": {"backend": "100% (10/10 run, 1 skipped)", "frontend": "100% of requested flows passed; 1 integration robustness issue (auth boot)"},
+  "seed_data_creation": "Ran seed_test_users.py. Created TEST rooms (WCFHJJ, 6BS8QT, LEQ269 and pytest rooms); all were left afterwards (0 open public rooms with test users). Test friendships were removed. user_test2 and user_test4 claimed the daily login reward, and user_test3 claimed win1 (+200). The real promoter was not touched (balance 3041).",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Web login: run page.evaluate(fetch('/api/auth/me', ...)) as a warm-up, then set localStorage session_token, then page.reload(wait_until='load'), then set_viewport. Without the warm-up the boot /auth/me sometimes hung and the app cleared the token. Run pytest with -n 0; xdist parallelism collides because the classes share the same users. Note: uvicorn --reload watches backend/tests, so editing test files restarts the backend. Poker turns auto-act on timeout (about 30s), which can shift the street between scripted steps.",
+  "rca_of_issue": "Auth-boot logout: AuthProvider catches every exception from api('/auth/me') and calls tokenStore.clear(). A transient fetch failure or hang therefore wipes a valid session. Reproduced 3 times in fresh headless contexts."
+}

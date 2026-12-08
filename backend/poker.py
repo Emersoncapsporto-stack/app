@@ -86,7 +86,7 @@ def start_hand(room):
     else:
         sb_seat, bb_seat = order[0], order[1]
     g.update({"dealer": dealer, "deck": deck, "board": [], "players": players, "street": "preflop",
-              "current_bet": 0, "min_raise": g["bb"], "phase": "playing", "results": None,
+              "current_bet": 0, "min_raise": g["bb"], "phase": "playing", "results": None, "rake": 0,
               "hand_no": g.get("hand_no", 0) + 1, "sb_seat": sb_seat, "bb_seat": bb_seat})
     _put(room, sb_seat, min(g["sb"], seats[sb_seat]["stack"]))
     _put(room, bb_seat, min(g["bb"], seats[bb_seat]["stack"]))
@@ -198,7 +198,9 @@ def _advance(room):
     live = [int(s) for s, p in g["players"].items() if not p["folded"]]
     if len(live) == 1:
         winner = live[0]
+        _return_uncalled(room)
         pot = pot_total(g)
+        pot -= _take_rake(room, pot)
         room["seats"][winner]["stack"] += pot
         g["results"] = [{"seat": winner, "amount": pot, "hand": "Todos desistiram"}]
         _finish(g)
@@ -227,16 +229,38 @@ def _advance(room):
             return
 
 
+def _return_uncalled(room):
+    """Chips nobody matched go straight back to their owner (never part of the pot, never raked)."""
+    g = room["game"]
+    ranked = sorted(g["players"].items(), key=lambda kv: kv[1]["total"], reverse=True)
+    if len(ranked) < 2:
+        return
+    (top_seat, top), (_, second) = ranked[0], ranked[1]
+    if top["folded"]:
+        return  # a folded player's chips are dead money in the pot
+    extra = top["total"] - second["total"]
+    if extra > 0:
+        top["total"] -= extra
+        top["bet"] = max(0, top["bet"] - extra)
+        if room["seats"][int(top_seat)]:
+            room["seats"][int(top_seat)]["stack"] += extra
+
+
 def _showdown(room):
     g = room["game"]
+    _return_uncalled(room)
     omaha = room["variant"] == "omaha"
     scores = {s: best_hand(p["hole"], g["board"], omaha) for s, p in g["players"].items() if not p["folded"]}
     contrib = {s: p["total"] for s, p in g["players"].items()}
     levels = sorted({v for v in contrib.values() if v > 0})
     won = Counter()
     prev = 0
+    rake_left = _take_rake(room, sum(contrib.values()))
     for lvl in levels:
         pot = sum(min(v, lvl) - min(v, prev) for v in contrib.values())
+        r = min(rake_left, pot)  # house fee comes out of the main pot first
+        pot -= r
+        rake_left -= r
         elig = [s for s in scores if contrib[s] >= lvl]
         prev = lvl
         if not elig or pot <= 0:
@@ -253,6 +277,15 @@ def _showdown(room):
                      "hole": g["players"][s]["hole"]} for s in scores]
     g["street"] = "showdown"
     _finish(g)
+
+
+def _take_rake(room, pot):
+    """House fee (cash tables only): rake_pct % of the pot, rounded down. Server credits it to the promoter."""
+    g = room["game"]
+    rake = pot * room.get("rake_pct", 0) // 100
+    g["rake"] = rake
+    g["rake_pending"] = g.get("rake_pending", 0) + rake
+    return rake
 
 
 def _finish(g):
@@ -286,7 +319,7 @@ def view(room, seat):
         players[s] = {"bet": p["bet"], "total": p["total"], "folded": p["folded"], "allin": p["allin"],
                       "hole": p["hole"] if show else None, "cards": len(p["hole"])}
     out = {k: g.get(k) for k in ("phase", "sb", "bb", "dealer", "board", "street", "current_bet", "min_raise",
-                                 "turn", "results", "hand_no", "deadline", "last_action", "sb_seat", "bb_seat")}
+                                 "turn", "results", "hand_no", "deadline", "last_action", "sb_seat", "bb_seat", "rake")}
     out["players"] = players
     out["pot"] = pot_total(g)
     me = g["players"].get(str(seat)) if seat is not None else None

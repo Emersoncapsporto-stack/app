@@ -135,6 +135,12 @@ def act(g, seat, action, card=None):
         if g["last_raise_team"] == team or g["value"] >= 12:
             raise ValueError("Não é possível aumentar agora")
         g["pending"] = {"by_team": team, "by_seat": seat, "value": _next_value(g, g["value"])}
+    elif action == "fold":
+        # "Correr" from the hand on your own turn: the other side scores what the hand is worth now
+        if p or g["turn"] != seat:
+            raise ValueError("Você só pode correr na sua vez")
+        end_hand(g, 1 - team, "correu")
+        return
     elif action in ("accept", "run", "raise"):
         if not p or p["by_team"] == team:
             raise ValueError("Nada para responder")

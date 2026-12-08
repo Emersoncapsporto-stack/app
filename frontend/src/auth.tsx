@@ -66,9 +66,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (await tokenStore.load()) {
           try {
             setUser(await api<User>("/auth/me"));
-          } catch {
-            await tokenStore.clear();
-            setUser(null);
+          } catch (e: any) {
+            // only a rejected session logs out; a network hiccup keeps the saved login
+            if (e?.status === 401) {
+              await tokenStore.clear();
+              setUser(null);
+            }
           }
         }
       } finally {

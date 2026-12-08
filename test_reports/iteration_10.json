@@ -1,0 +1,38 @@
+{
+  "summary": "Retest of the iteration 9 rake fixes passed. Full backend suite run with -n 0 (rake, games, tournaments, chat, download page, web build serving): 116/116 passed in 167s. Added 6 unit tests, all passing. Engine tests: the uncalled raise goes back to a live top contributor before the rake; a folded top contributor's chips stay in as dead money; 3-way all-in 1000/500/200 gives rake 12 and chips are conserved; a fold-win after an uncalled raise has rake 0. Server tests with mocked credit: truco 4p stake 25 pays rake 1 and winners 50 + 49 (total 100); tick_room returns True on game_over and a second tick or settle never pays again. Rake resets to 0 at each new hand (start_hand line 89). Frontend at localhost:3000, 375x667: create-room truco hint shows 'Prêmio: 99 fichas para cada vencedor' for 4p/50, 20 for 4p/10 and 198 for 2p/100. Poker result after a heads-up all-in (1000 each, BB 10) shows 'Taxa da casa (1%): 20' and the winner gets 1980.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "create-room-modal", "issues": [
+        "Chip buttons (variant/players/stake) are 36px tall, below the 44px minimum touch target.",
+        "The truco prize hint and the truco-table '+X fichas' text use floor(), so when there is a remainder the first winner gets 1 chip more than shown. This cannot happen with the current STAKES list (10/50/100/500/1000). Cosmetic only.",
+        "The modal hardcodes '1%' and /100 instead of using room.rake_percent from the API. This is fine as long as RAKE_PERCENT stays 1."
+      ]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_rake_api.py",
+    "/app/backend/tests/test_rake_engine_unit.py",
+    "/app/backend/tests/test_truco_settle_unit.py",
+    "/app/test_reports/pytest/pytest_iter10.xml"
+  ],
+  "action_items": [
+    "Optional: raise create-room chip height to 44px or more.",
+    "Optional: drive the modal's rake % from the API's rake_percent instead of hardcoding 1%."
+  ],
+  "critical_code_review_comments": [
+    "_return_uncalled is correct for ties (extra=0) and for a folded top contributor (dead money). It runs before the rake in both the fold-win and showdown paths.",
+    "settle_truco sets status 'finished' before crediting and is guarded by the room_lock. Both action/leave paths and tick_room persist via save_room, so no double pay was found.",
+    "save_room uses replace_one without a version check. This is safe only because the lock is in-process (single worker). Multiple uvicorn workers would need a version filter."
+  ],
+  "updated_files": ["/app/backend/tests/test_rake_engine_unit.py", "/app/backend/tests/test_truco_settle_unit.py"],
+  "success_rate": {"backend": "100% (116/116 + 6/6 unit)", "frontend": "100% (modal hint + poker rake label)"},
+  "seed_data_creation": "Ran seed_test_users.py. Created poker room E59VFD (user_test1/2), and both users left it. The real promoter got only the normal rake credits from the test hands; no DB edits were made.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Use -n 0 for the suite. The poker rake shows in the hand_over view (testID poker-rake) until the next hand deals. The truco hint has no testID, so locate it by the text 'fichas para cada vencedor'. Wait about 1.5s after the create-room modal opens (slide animation) before tapping chips. test_user1's lobby shows older leftover rooms (8WP997, YJ5NZY) from earlier runs.",
+  "rca_of_issue": ""
+}

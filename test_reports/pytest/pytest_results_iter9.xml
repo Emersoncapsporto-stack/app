@@ -1,0 +1,203 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="15" skipped="0" tests="116" time="172.770" timestamp="2026-12-08T00:24:54.104598+00:00" hostname="agent-env-b66153c5-9bf9-41f9-ba61-ec9aa2c6808d"><testcase classname="tests.test_games_api.TestAuth" name="test_me_ok" time="1.275" /><testcase classname="tests.test_games_api.TestAuth" name="test_me_no_token" time="0.134" /><testcase classname="tests.test_games_api.TestAuth" name="test_me_bad_token" time="0.146" /><testcase classname="tests.test_games_api.TestPromoter" name="test_users_list_and_search" time="0.157" /><testcase classname="tests.test_games_api.TestPromoter" name="test_non_promoter_403" time="0.405" /><testcase classname="tests.test_games_api.TestPromoter" name="test_credit_debit_and_insufficient" time="1.063" /><testcase classname="tests.test_games_api.TestPromoter" name="test_role_endpoint_removed_and_players_403" time="0.674" /><testcase classname="tests.test_games_api.TestTruco" name="test_invalid_variant" time="0.141" /><testcase classname="tests.test_games_api.TestTruco" name="test_start_rules_and_hidden_hands" time="2.555" /><testcase classname="tests.test_games_api.TestTruco" name="test_full_game_4p_truco_to_12_and_payout" time="15.085"><failure message="AssertionError: (2, 28387, 28389)&#10;assert 28387 == 28389&#10; +  where 28387 = bal(2)">tests/test_games_api.py:151: in test_full_game_4p_truco_to_12_and_payout
+    assert bal(u) == exp, (u, bal(u), exp)
+E   AssertionError: (2, 28387, 28389)
+E   assert 28387 == 28389
+E    +  where 28387 = bal(2)</failure></testcase><testcase classname="tests.test_games_api.TestTruco" name="test_run_gives_points" time="1.392" /><testcase classname="tests.test_games_api.TestPoker" name="test_buyin_limits" time="0.265" /><testcase classname="tests.test_games_api.TestPoker" name="test_heads_up_flow_and_cashout" time="9.716" /><testcase classname="tests.test_games_api.TestPoker" name="test_omaha_pot_limit" time="1.241" /><testcase classname="tests.test_games_api.TestPoker" name="test_side_pots_chip_conservation" time="2.199"><failure message="assert 1584 == 1600&#10; +  where 1584 = sum(&lt;generator object TestPoker.test_side_pots_chip_conservation.&lt;locals&gt;.&lt;genexpr&gt; at 0xfdf486d14450&gt;)">tests/test_games_api.py:267: in test_side_pots_chip_conservation
+    assert sum(s["stack"] for s in v["seats"] if s) == 1600
+E   assert 1584 == 1600
+E    +  where 1584 = sum(&lt;generator object TestPoker.test_side_pots_chip_conservation.&lt;locals&gt;.&lt;genexpr&gt; at 0xfdf486d14450&gt;)</failure></testcase><testcase classname="tests.test_games_api.TestWallet" name="test_ledger_kinds" time="0.398" /><testcase classname="tests.test_tournaments_api.TestSolePromoter" name="test_promoter_access" time="0.880" /><testcase classname="tests.test_tournaments_api.TestSolePromoter" name="test_players_forbidden" time="1.599" /><testcase classname="tests.test_tournaments_api.TestSolePromoter" name="test_role_endpoint_removed" time="0.152" /><testcase classname="tests.test_tournaments_api.TestValidation" name="test_invalid[body0-400]" time="0.131" /><testcase classname="tests.test_tournaments_api.TestValidation" name="test_invalid[body1-400]" time="0.127" /><testcase classname="tests.test_tournaments_api.TestValidation" name="test_invalid[body2-400]" time="0.138" /><testcase classname="tests.test_tournaments_api.TestValidation" name="test_invalid[body3-400]" time="0.152" /><testcase classname="tests.test_tournaments_api.TestValidation" name="test_invalid[body4-400]" time="0.124" /><testcase classname="tests.test_tournaments_api.TestValidation" name="test_invalid[body5-400]" time="0.135" /><testcase classname="tests.test_tournaments_api.TestValidation" name="test_invalid[body6-400]" time="0.124" /><testcase classname="tests.test_tournaments_api.TestValidation" name="test_invalid[body7-422]" time="0.140" /><testcase classname="tests.test_tournaments_api.TestValidation" name="test_invalid[body8-400]" time="0.122" /><testcase classname="tests.test_tournaments_api.TestValidation" name="test_invalid[body9-400]" time="0.125" /><testcase classname="tests.test_tournaments_api.TestRegistration" name="test_register_unregister_cancel" time="2.351" /><testcase classname="tests.test_tournaments_api.TestRegistration" name="test_full_and_start_min" time="0.676" /><testcase classname="tests.test_tournaments_api.TestPokerTournament" name="test_poker_flow_rebuy_addon_leave_payout" time="11.013" /><testcase classname="tests.test_tournaments_api.TestTrucoTournament" name="test_truco_3_players_bracket_bye" time="2.237" /><testcase classname="tests.test_tournaments_api.TestTrucoTournament" name="test_truco_duplas_4_players" time="2.218" /><testcase classname="tests.test_tournaments_api.TestSweeper" name="test_truco_timeout_without_polling" time="50.048" /><testcase classname="tests.test_chat_api" name="test_moderation_blocks[porra]" time="0.000" /><testcase classname="tests.test_chat_api" name="test_moderation_blocks[P0RRRA]" time="0.000" /><testcase classname="tests.test_chat_api" name="test_moderation_blocks[c a r a l h o]" time="0.000" /><testcase classname="tests.test_chat_api" name="test_moderation_blocks[vsf]" time="0.000" /><testcase classname="tests.test_chat_api" name="test_moderation_blocks[Caralhooo]" time="0.000" /><testcase classname="tests.test_chat_api" name="test_moderation_blocks[filho da puta]" time="0.000" /><testcase classname="tests.test_chat_api" name="test_moderation_blocks[vai tomar no cu]" time="0.000" /><testcase classname="tests.test_chat_api" name="test_moderation_blocks[FDP]" time="0.000" /><testcase classname="tests.test_chat_api" name="test_moderation_blocks[merdaaa]" time="0.000" /><testcase classname="tests.test_chat_api" name="test_moderation_blocks[p\xfct\xe1]" time="0.000" /><testcase classname="tests.test_chat_api" name="test_moderation_blocks[f.o.d.a]" time="0.000" /><testcase classname="tests.test_chat_api" name="test_moderation_blocks[arrombado]" time="0.000" /><testcase classname="tests.test_chat_api" name="test_moderation_blocks[vtnc]" time="0.000" /><testcase classname="tests.test_chat_api" name="test_moderation_blocks[b u c e t a]" time="0.000" /><testcase classname="tests.test_chat_api" name="test_moderation_blocks[fuck you]" time="0.000" /><testcase classname="tests.test_chat_api" name="test_moderation_allows[computador]" time="0.000" /><testcase classname="tests.test_chat_api" name="test_moderation_allows[4 de paus \xe9 o zap]" time="0.000" /><testcase classname="tests.test_chat_api" name="test_moderation_allows[Truco, ladr\xe3o!]" time="0.000" /><testcase classname="tests.test_chat_api" name="test_moderation_allows[escrit\xf3rio]" time="0.000" /><testcase classname="tests.test_chat_api" name="test_moderation_allows[Boa jogada!]" time="0.000" /><testcase classname="tests.test_chat_api" name="test_moderation_allows[Seis!]" time="0.000" /><testcase classname="tests.test_chat_api" name="test_moderation_allows[Nove!]" time="0.000" /><testcase classname="tests.test_chat_api" name="test_moderation_allows[All-in!]" time="0.000" /><testcase classname="tests.test_chat_api" name="test_moderation_allows[Que m\xe3o!]" time="0.000" /><testcase classname="tests.test_chat_api" name="test_moderation_allows[Vamos jogar]" time="0.000" /><testcase classname="tests.test_chat_api" name="test_moderation_allows[cuidado]" time="0.000" /><testcase classname="tests.test_chat_api" name="test_moderation_allows[curinga]" time="0.000" /><testcase classname="tests.test_chat_api" name="test_moderation_allows[disputa]" time="0.000" /><testcase classname="tests.test_chat_api" name="test_moderation_allows[reputa\xe7\xe3o]" time="0.000" /><testcase classname="tests.test_chat_api" name="test_moderation_allows[Cara, lhe devo uma]" time="0.000" /><testcase classname="tests.test_chat_api" name="test_moderation_allows[vou tomar no cuidado]" time="0.000" /><testcase classname="tests.test_chat_api" name="test_moderation_allows[Escroque n\xe3o]" time="0.000" /><testcase classname="tests.test_chat_api" name="test_moderation_allows[Recuperar]" time="0.000" /><testcase classname="tests.test_chat_api" name="test_moderation_allows[computa\xe7\xe3o]" time="0.000" /><testcase classname="tests.test_chat_api.TestChatAPI" name="test_text_message_persisted" time="1.665" /><testcase classname="tests.test_chat_api.TestChatAPI" name="test_emoji_ok" time="1.246" /><testcase classname="tests.test_chat_api.TestChatAPI" name="test_all_allowed_emojis" time="17.762" /><testcase classname="tests.test_chat_api.TestChatAPI" name="test_invalid_emoji_400" time="2.474" /><testcase classname="tests.test_chat_api.TestChatAPI" name="test_offensive_400" time="3.897" /><testcase classname="tests.test_chat_api.TestChatAPI" name="test_clean_phrases_pass" time="5.104" /><testcase classname="tests.test_chat_api.TestChatAPI" name="test_length_and_empty" time="6.272" /><testcase classname="tests.test_chat_api.TestChatAPI" name="test_rate_limit_429" time="1.452" /><testcase classname="tests.test_chat_api.TestChatAPI" name="test_spectator_403" time="1.235" /><testcase classname="tests.test_chat_api.TestChatAPI" name="test_no_auth_401" time="0.166" /><testcase classname="tests.test_chat_api.TestChatAPI" name="test_unknown_room_404" time="1.255" /><testcase classname="tests.test_chat_api.TestChatAPI" name="test_chat_capped_40" time="6.734" /><testcase classname="tests.test_download_page" name="test_baixar_public_200_html" time="0.000"><failure message="requests.exceptions.MissingSchema: Invalid URL '/api/baixar': No scheme supplied. Perhaps you meant https:///api/baixar?">tests/test_download_page.py:13: in test_baixar_public_200_html
+    r = _get()
+        ^^^^^^
+tests/test_download_page.py:9: in _get
+    return requests.get(f"{BASE_URL}/api/baixar", headers=headers or {}, timeout=20)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/api.py:87: in get
+    return request("get", url, params=params, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/api.py:71: in request
+    return session.request(method=method, url=url, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:635: in request
+    prep = self.prepare_request(req)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:541: in prepare_request
+    p.prepare(
+/root/.venv/lib/python3.11/site-packages/requests/models.py:439: in prepare
+    self.prepare_url(url, params)
+/root/.venv/lib/python3.11/site-packages/requests/models.py:514: in prepare_url
+    raise MissingSchema(
+E   requests.exceptions.MissingSchema: Invalid URL '/api/baixar': No scheme supplied. Perhaps you meant https:///api/baixar?</failure></testcase><testcase classname="tests.test_download_page" name="test_baixar_ptbr_content" time="0.000"><failure message="requests.exceptions.MissingSchema: Invalid URL '/api/baixar': No scheme supplied. Perhaps you meant https:///api/baixar?">tests/test_download_page.py:19: in test_baixar_ptbr_content
+    t = _get().text
+        ^^^^^^
+tests/test_download_page.py:9: in _get
+    return requests.get(f"{BASE_URL}/api/baixar", headers=headers or {}, timeout=20)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/api.py:87: in get
+    return request("get", url, params=params, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/api.py:71: in request
+    return session.request(method=method, url=url, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:635: in request
+    prep = self.prepare_request(req)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:541: in prepare_request
+    p.prepare(
+/root/.venv/lib/python3.11/site-packages/requests/models.py:439: in prepare
+    self.prepare_url(url, params)
+/root/.venv/lib/python3.11/site-packages/requests/models.py:514: in prepare_url
+    raise MissingSchema(
+E   requests.exceptions.MissingSchema: Invalid URL '/api/baixar': No scheme supplied. Perhaps you meant https:///api/baixar?</failure></testcase><testcase classname="tests.test_download_page" name="test_baixar_expo_go_fallback_when_env_empty" time="0.000"><failure message="requests.exceptions.MissingSchema: Invalid URL '/api/baixar': No scheme supplied. Perhaps you meant https:///api/baixar?">tests/test_download_page.py:31: in test_baixar_expo_go_fallback_when_env_empty
+    t = _get().text
+        ^^^^^^
+tests/test_download_page.py:9: in _get
+    return requests.get(f"{BASE_URL}/api/baixar", headers=headers or {}, timeout=20)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/api.py:87: in get
+    return request("get", url, params=params, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/api.py:71: in request
+    return session.request(method=method, url=url, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:635: in request
+    prep = self.prepare_request(req)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:541: in prepare_request
+    p.prepare(
+/root/.venv/lib/python3.11/site-packages/requests/models.py:439: in prepare
+    self.prepare_url(url, params)
+/root/.venv/lib/python3.11/site-packages/requests/models.py:514: in prepare_url
+    raise MissingSchema(
+E   requests.exceptions.MissingSchema: Invalid URL '/api/baixar': No scheme supplied. Perhaps you meant https:///api/baixar?</failure></testcase><testcase classname="tests.test_download_page" name="test_baixar_head_200" time="0.000"><failure message="requests.exceptions.MissingSchema: Invalid URL '/api/baixar': No scheme supplied. Perhaps you meant https:///api/baixar?">tests/test_download_page.py:42: in test_baixar_head_200
+    r = requests.head(f"{BASE_URL}/api/baixar", timeout=20)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/api.py:114: in head
+    return request("head", url, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/api.py:71: in request
+    return session.request(method=method, url=url, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:635: in request
+    prep = self.prepare_request(req)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:541: in prepare_request
+    p.prepare(
+/root/.venv/lib/python3.11/site-packages/requests/models.py:439: in prepare
+    self.prepare_url(url, params)
+/root/.venv/lib/python3.11/site-packages/requests/models.py:514: in prepare_url
+    raise MissingSchema(
+E   requests.exceptions.MissingSchema: Invalid URL '/api/baixar': No scheme supplied. Perhaps you meant https:///api/baixar?</failure></testcase><testcase classname="tests.test_download_page" name="test_baixar_ignores_bad_auth" time="0.000"><failure message="requests.exceptions.MissingSchema: Invalid URL '/api/baixar': No scheme supplied. Perhaps you meant https:///api/baixar?">tests/test_download_page.py:47: in test_baixar_ignores_bad_auth
+    r = _get({"Authorization": "Bearer invalid_token"})
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_download_page.py:9: in _get
+    return requests.get(f"{BASE_URL}/api/baixar", headers=headers or {}, timeout=20)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/api.py:87: in get
+    return request("get", url, params=params, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/api.py:71: in request
+    return session.request(method=method, url=url, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:635: in request
+    prep = self.prepare_request(req)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:541: in prepare_request
+    p.prepare(
+/root/.venv/lib/python3.11/site-packages/requests/models.py:439: in prepare
+    self.prepare_url(url, params)
+/root/.venv/lib/python3.11/site-packages/requests/models.py:514: in prepare_url
+    raise MissingSchema(
+E   requests.exceptions.MissingSchema: Invalid URL '/api/baixar': No scheme supplied. Perhaps you meant https:///api/baixar?</failure></testcase><testcase classname="tests.test_download_page" name="test_auth_endpoints_still_protected" time="0.000"><failure message="requests.exceptions.MissingSchema: Invalid URL '/api/auth/me': No scheme supplied. Perhaps you meant https:///api/auth/me?">tests/test_download_page.py:52: in test_auth_endpoints_still_protected
+    r = requests.get(f"{BASE_URL}/api/auth/me", timeout=20)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/api.py:87: in get
+    return request("get", url, params=params, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/api.py:71: in request
+    return session.request(method=method, url=url, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:635: in request
+    prep = self.prepare_request(req)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:541: in prepare_request
+    p.prepare(
+/root/.venv/lib/python3.11/site-packages/requests/models.py:439: in prepare
+    self.prepare_url(url, params)
+/root/.venv/lib/python3.11/site-packages/requests/models.py:514: in prepare_url
+    raise MissingSchema(
+E   requests.exceptions.MissingSchema: Invalid URL '/api/auth/me': No scheme supplied. Perhaps you meant https:///api/auth/me?</failure></testcase><testcase classname="tests.test_download_page" name="test_backend_root_serves_download_page" time="0.016"><failure message="assert '&lt;!doctype ht...y&gt;\n&lt;/html&gt;\n' == '&lt;!doctype ht.../body&gt;&lt;/html&gt;'&#10;  &#10;  - &lt;!doctype html&gt;&lt;html lang=&quot;pt-BR&quot;&gt;&lt;head&gt;&lt;meta charset=&quot;utf-8&quot;&gt;&#10;  - &lt;meta name=&quot;viewport&quot; content=&quot;width=device-width,initial-scale=1&quot;&gt;&lt;title&gt;Baixar Truco/Poker&lt;/title&gt;&#10;  - &lt;style&gt;&#10;  - body{margin:0;font-family:-apple-system,Segoe UI,Roboto,sans-serif;background:#0F0F10;color:#F5F5F5;display:flex;&#10;  - min-height:100vh;align-items:center;justify-content:center}&#10;[+3 more lines; full report in element text]">tests/test_download_page.py:65: in test_backend_root_serves_download_page
+    assert r.text == requests.get("http://localhost:8001/api/baixar", timeout=10).text
+E   assert '&lt;!doctype ht...y&gt;\n&lt;/html&gt;\n' == '&lt;!doctype ht.../body&gt;&lt;/html&gt;'
+E     
+E     - &lt;!doctype html&gt;&lt;html lang="pt-BR"&gt;&lt;head&gt;&lt;meta charset="utf-8"&gt;
+E     - &lt;meta name="viewport" content="width=device-width,initial-scale=1"&gt;&lt;title&gt;Baixar Truco/Poker&lt;/title&gt;
+E     - &lt;style&gt;
+E     - body{margin:0;font-family:-apple-system,Segoe UI,Roboto,sans-serif;background:#0F0F10;color:#F5F5F5;display:flex;
+E     - min-height:100vh;align-items:center;justify-content:center}
+E     - .c{max-width:420px;width:100%;padding:32px 24px;text-align:center}...
+E     
+E     ...Full output truncated, use '-vv' to show</failure></testcase><testcase classname="tests.test_download_page" name="test_app_shortlink_302_to_baixar" time="0.000"><failure message="requests.exceptions.MissingSchema: Invalid URL '/api/app': No scheme supplied. Perhaps you meant https:///api/app?">tests/test_download_page.py:73: in test_app_shortlink_302_to_baixar
+    r = requests.get(f"{BASE_URL}/api/app", allow_redirects=False, timeout=20)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/api.py:87: in get
+    return request("get", url, params=params, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/api.py:71: in request
+    return session.request(method=method, url=url, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:635: in request
+    prep = self.prepare_request(req)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:541: in prepare_request
+    p.prepare(
+/root/.venv/lib/python3.11/site-packages/requests/models.py:439: in prepare
+    self.prepare_url(url, params)
+/root/.venv/lib/python3.11/site-packages/requests/models.py:514: in prepare_url
+    raise MissingSchema(
+E   requests.exceptions.MissingSchema: Invalid URL '/api/app': No scheme supplied. Perhaps you meant https:///api/app?</failure></testcase><testcase classname="tests.test_download_page" name="test_app_shortlink_follow_redirect_200_html" time="0.000"><failure message="requests.exceptions.MissingSchema: Invalid URL '/api/app': No scheme supplied. Perhaps you meant https:///api/app?">tests/test_download_page.py:79: in test_app_shortlink_follow_redirect_200_html
+    r = requests.get(f"{BASE_URL}/api/app", headers={"Authorization": "Bearer invalid"}, timeout=20)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/api.py:87: in get
+    return request("get", url, params=params, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/api.py:71: in request
+    return session.request(method=method, url=url, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:635: in request
+    prep = self.prepare_request(req)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:541: in prepare_request
+    p.prepare(
+/root/.venv/lib/python3.11/site-packages/requests/models.py:439: in prepare
+    self.prepare_url(url, params)
+/root/.venv/lib/python3.11/site-packages/requests/models.py:514: in prepare_url
+    raise MissingSchema(
+E   requests.exceptions.MissingSchema: Invalid URL '/api/app': No scheme supplied. Perhaps you meant https:///api/app?</failure></testcase><testcase classname="tests.test_download_page" name="test_app_shortlink_head_302" time="0.000"><failure message="requests.exceptions.MissingSchema: Invalid URL '/api/app': No scheme supplied. Perhaps you meant https:///api/app?">tests/test_download_page.py:87: in test_app_shortlink_head_302
+    r = requests.head(f"{BASE_URL}/api/app", allow_redirects=False, timeout=20)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/api.py:114: in head
+    return request("head", url, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/api.py:71: in request
+    return session.request(method=method, url=url, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:635: in request
+    prep = self.prepare_request(req)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:541: in prepare_request
+    p.prepare(
+/root/.venv/lib/python3.11/site-packages/requests/models.py:439: in prepare
+    self.prepare_url(url, params)
+/root/.venv/lib/python3.11/site-packages/requests/models.py:514: in prepare_url
+    raise MissingSchema(
+E   requests.exceptions.MissingSchema: Invalid URL '/api/app': No scheme supplied. Perhaps you meant https:///api/app?</failure></testcase><testcase classname="tests.test_download_page" name="test_app_shortlink_uses_android_env" time="0.265"><failure message="AssertionError: assert '/' == '/api/baixar'&#10;  &#10;  - /api/baixar&#10;  + /">tests/test_download_page.py:106: in test_app_shortlink_uses_android_env
+    assert c.get("/api/app", follow_redirects=False).headers["location"] == "/api/baixar"
+E   AssertionError: assert '/' == '/api/baixar'
+E     
+E     - /api/baixar
+E     + /</failure></testcase><testcase classname="tests.test_download_page" name="test_share_ts_uses_shortlink" time="0.000"><failure message="assert 'EXPO_PUBLIC_BACKEND_URL}/api/app`' in 'import { Platform, Share } from &quot;react-native&quot;;\n\n// Main published address: opens the game in the browser with Goog...hatsApp para enviar.&quot;);\n    }\n    return;\n  }\n  return Share.share({ message: text }).catch(() =&gt; undefined);\n}\n'">tests/test_download_page.py:111: in test_share_ts_uses_shortlink
+    assert "EXPO_PUBLIC_BACKEND_URL}/api/app`" in src
+E   assert 'EXPO_PUBLIC_BACKEND_URL}/api/app`' in 'import { Platform, Share } from "react-native";\n\n// Main published address: opens the game in the browser with Goog...hatsApp para enviar.");\n    }\n    return;\n  }\n  return Share.share({ message: text }).catch(() =&gt; undefined);\n}\n'</failure></testcase><testcase classname="tests.test_web_build_serving" name="test_root_serves_index" time="0.003" /><testcase classname="tests.test_web_build_serving" name="test_head_root" time="0.002" /><testcase classname="tests.test_web_build_serving" name="test_js_bundles_200" time="0.010" /><testcase classname="tests.test_web_build_serving" name="test_font_assets_200" time="0.005" /><testcase classname="tests.test_web_build_serving" name="test_deep_path_fallback" time="0.002" /><testcase classname="tests.test_web_build_serving" name="test_favicon" time="0.002" /><testcase classname="tests.test_web_build_serving" name="test_api_unknown_404_json" time="0.001" /><testcase classname="tests.test_web_build_serving" name="test_api_bare_404" time="0.001" /><testcase classname="tests.test_web_build_serving" name="test_auth_me_401" time="0.001" /><testcase classname="tests.test_web_build_serving" name="test_auth_me_with_token" time="0.003" /><testcase classname="tests.test_web_build_serving" name="test_api_app_redirect" time="0.002" /><testcase classname="tests.test_web_build_serving" name="test_api_baixar_200" time="0.001" /><testcase classname="tests.test_web_build_serving" name="test_path_traversal_safe[/..%2F..%2Fserver.py]" time="0.002" /><testcase classname="tests.test_web_build_serving" name="test_path_traversal_safe[/%2e%2e/%2e%2e/backend/.env]" time="0.002" /><testcase classname="tests.test_web_build_serving" name="test_path_traversal_safe[/_expo/..%2F..%2F.env]" time="0.002" /><testcase classname="tests.test_web_build_serving" name="test_path_traversal_safe[/..%2f.env]" time="0.002" /><testcase classname="tests.test_web_build_serving" name="test_post_root_405" time="0.001" /><testcase classname="tests.test_rake_api.TestTrucoRake" name="test_truco_2p_forfeit_rake" time="2.154" /><testcase classname="tests.test_rake_api.TestTrucoRake" name="test_truco_4p_stake50_rake" time="2.449" /><testcase classname="tests.test_rake_api.TestPokerRake" name="test_poker_allin_heads_up_rake20" time="1.612" /><testcase classname="tests.test_rake_api.TestPokerRake" name="test_poker_small_pot_no_rake" time="1.130" /><testcase classname="tests.test_rake_api.TestPokerRake" name="test_poker_3p_side_pots_conserved" time="1.776"><failure message="AssertionError: rake charged on uncalled chips: 17&#10;assert 17 == 12">tests/test_rake_api.py:142: in test_poker_3p_side_pots_conserved
+    assert rake == 12, f"rake charged on uncalled chips: {rake}"
+E   AssertionError: rake charged on uncalled chips: 17
+E   assert 17 == 12</failure></testcase><testcase classname="tests.test_rake_api.TestTournamentNoRake" name="test_truco_tournament_no_rake" time="4.381" /></testsuite></testsuites>

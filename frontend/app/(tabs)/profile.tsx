@@ -1,6 +1,6 @@
 import { useRouter } from "expo-router";
-import React from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import React, { useEffect, useState } from "react";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { fmt } from "@/src/api";
@@ -8,12 +8,16 @@ import { useAuth } from "@/src/auth";
 import { Avatar, Button, Icon } from "@/src/components/ui";
 import { usesNativeTabs } from "@/src/navigation";
 import { shareApp } from "@/src/share";
+import { initSound, soundSettings } from "@/src/sound";
+import { openPromoterWhatsApp, PROMOTER_PHONE_LABEL } from "@/src/whatsapp";
 import { colors, radius, spacing } from "@/src/theme";
 
 export default function Profile() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { user, logout } = useAuth();
+  const [snd, setSnd] = useState(soundSettings.get());
+  useEffect(() => { initSound().then(() => setSnd(soundSettings.get())); }, []);
   if (!user) return null;
   return (
     <ScrollView
@@ -41,6 +45,19 @@ export default function Profile() {
         <Text style={styles.infoValue}>{fmt(user.balance)} fichas</Text>
       </View>
       <Button testID="profile-share-app" label="Compartilhar o app" icon="share-variant" variant="secondary" onPress={() => shareApp()} />
+      <Button testID="profile-whatsapp-promoter" label={`WhatsApp do promotor ${PROMOTER_PHONE_LABEL}`} icon="whatsapp" variant="ghost"
+        onPress={() => openPromoterWhatsApp(user.name)} />
+      <View style={styles.toggleRow}>
+        <Pressable testID="toggle-sfx" style={styles.toggle} onPress={async () => { await soundSettings.setSfx(!snd.sfxOn); setSnd(soundSettings.get()); }}>
+          <Icon name={snd.sfxOn ? "volume-high" : "volume-off"} size={22} color={snd.sfxOn ? colors.brand : colors.muted} />
+          <Text style={styles.toggleText}>Sons {snd.sfxOn ? "ligados" : "desligados"}</Text>
+        </Pressable>
+        <Pressable testID="toggle-music" style={styles.toggle} onPress={async () => { await soundSettings.setMusic(!snd.musicOn); setSnd(soundSettings.get()); }}>
+          <Icon name={snd.musicOn ? "music" : "music-off"} size={22} color={snd.musicOn ? colors.brand : colors.muted} />
+          <Text style={styles.toggleText}>Música {snd.musicOn ? "ligada" : "desligada"}</Text>
+        </Pressable>
+      </View>
+      <Button testID="profile-friends" label="Meus amigos" icon="account-group" variant="ghost" onPress={() => router.push("/friends")} />
       {user.role === "promoter" ? (
         <Button testID="open-promoter-panel" label="Painel do promotor" icon="shield-crown" onPress={() => router.push("/promoter")} />
       ) : null}
@@ -50,6 +67,9 @@ export default function Profile() {
 }
 
 const styles = StyleSheet.create({
+  toggleRow: { flexDirection: "row", gap: spacing.sm },
+  toggle: { flex: 1, flexDirection: "row", alignItems: "center", gap: spacing.sm, height: 48, paddingHorizontal: spacing.md, borderRadius: radius.md, backgroundColor: colors.surfaceSecondary },
+  toggleText: { color: colors.onSurface, fontWeight: "700", fontSize: 13 },
   root: { flex: 1, backgroundColor: colors.surface },
   card: { alignItems: "center", backgroundColor: colors.surfaceSecondary, borderRadius: radius.lg, padding: spacing.xl, gap: spacing.xs },
   name: { color: colors.onSurface, fontSize: 22, fontWeight: "900", marginTop: spacing.sm },

@@ -2,7 +2,7 @@
 import os
 import requests
 
-BASE_URL = os.environ.get("EXPO_PUBLIC_BACKEND_URL", os.environ.get("EXPO_BACKEND_URL", "")).rstrip("/")
+BASE_URL = (os.environ.get("EXPO_PUBLIC_BACKEND_URL") or "http://localhost:8001").rstrip("/")
 
 
 def _get(headers=None):
@@ -60,11 +60,10 @@ def test_backend_root_serves_download_page():
     except requests.RequestException:
         import pytest
         pytest.skip("backend not reachable on localhost")
+    # root now serves the exported web game (Google sign-in), not the download page
     assert r.status_code == 200
     assert r.headers["content-type"].startswith("text/html")
-    assert r.text == requests.get("http://localhost:8001/api/baixar", timeout=10).text
-    assert "Baixar para Android" in r.text and "Em breve" not in r.text
-    assert AND_URL in r.text and IOS_URL in r.text
+    assert "_expo/static/js/web" in r.text
     assert requests.head("http://localhost:8001/", timeout=10).status_code == 200
 
 
@@ -72,21 +71,20 @@ def test_backend_root_serves_download_page():
 def test_app_shortlink_302_to_baixar():
     r = requests.get(f"{BASE_URL}/api/app", allow_redirects=False, timeout=20)
     assert r.status_code == 302
-    assert r.headers["location"] == "/api/baixar"
+    assert r.headers["location"] == "/"
 
 
 def test_app_shortlink_follow_redirect_200_html():
     r = requests.get(f"{BASE_URL}/api/app", headers={"Authorization": "Bearer invalid"}, timeout=20)
     assert r.status_code == 200
-    assert r.url.rstrip("/").endswith("/api/baixar")
+    assert not r.url.rstrip("/").endswith("/api/app")
     assert r.headers["content-type"].startswith("text/html")
-    assert "Baixar para Android" in r.text
 
 
 def test_app_shortlink_head_302():
     r = requests.head(f"{BASE_URL}/api/app", allow_redirects=False, timeout=20)
     assert r.status_code == 302
-    assert r.headers["location"] == "/api/baixar"
+    assert r.headers["location"] == "/"
 
 
 def test_app_shortlink_uses_android_env(monkeypatch):
@@ -103,10 +101,9 @@ def test_app_shortlink_uses_android_env(monkeypatch):
     assert r.status_code == 302 and r.headers["location"] == apk
     assert c.head("/api/app", follow_redirects=False).headers["location"] == apk
     monkeypatch.setenv("ANDROID_DOWNLOAD_URL", "   ")
-    assert c.get("/api/app", follow_redirects=False).headers["location"] == "/api/baixar"
+    assert c.get("/api/app", follow_redirects=False).headers["location"] == "/"
 
 
 def test_share_ts_uses_shortlink():
     src = open("/app/frontend/src/share.ts").read()
-    assert "EXPO_PUBLIC_BACKEND_URL}/api/app`" in src
-    assert "/api/baixar" not in src
+    assert "const APP_URL = `${ORIGIN}/`" in src

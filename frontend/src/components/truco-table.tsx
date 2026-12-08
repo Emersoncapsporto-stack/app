@@ -146,7 +146,7 @@ export function TrucoTable({ room, act, busy, onRematch, bottomInset }: Props) {
             <Text style={styles.waitText}>
               {room.tournament
                 ? st.winner_team === myTeam ? "Você avança na chave do torneio!" : "Você foi eliminado do torneio"
-                : st.winner_team === myTeam ? `+${fmt((room.stake * n) / (n / 2))} fichas` : `Prêmio para a outra ${n === 4 ? "dupla" : "pessoa"}`}
+                : st.winner_team === myTeam ? `+${fmt(Math.floor((room.stake * n - Math.floor((room.stake * n * (room.rake_percent ?? 0)) / 100)) / (n / 2)))} fichas` : `Prêmio para a outra ${n === 4 ? "dupla" : "pessoa"}`}
             </Text>
             <Button testID="truco-rematch-button" label={room.tournament ? "Voltar ao torneio" : "Revanche"} icon={room.tournament ? "trophy" : "refresh"} onPress={onRematch} style={{ alignSelf: "stretch" }} />
           </View>
@@ -170,6 +170,10 @@ export function TrucoTable({ room, act, busy, onRematch, bottomInset }: Props) {
               disabled={!canCall || busy}
               onPress={() => act("truco")}
             />
+            {myTurn ? (
+              <Button testID="truco-fold-button" label={`Correr (eles ganham ${st.value})`} icon="run-fast" variant="danger"
+                disabled={busy} onPress={() => act("fold")} />
+            ) : null}
           </>
         ) : null}
       </View>
