@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Modal, StyleSheet, Text, TextInput, View } from "react-native";
+import { Modal, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { adminSession, api } from "@/src/api";
 import { colors, radius, spacing } from "@/src/theme";
@@ -69,6 +69,25 @@ export function AdminGate({ children }: { children: React.ReactNode }) {
     setTotp("");
     setUnlocked(true);
   });
+  const [resetOpen, setResetOpen] = useState(false);
+  const [resetCode, setResetCode] = useState("");
+  const [ok, setOk] = useState<string | null>(null);
+  const resetPin = async () => {
+    setBusy(true);
+    setErr(null);
+    setOk(null);
+    try {
+      await api("/admin/pin/reset", { body: { reset_code: resetCode, pin } });
+      setResetOpen(false);
+      setResetCode("");
+      setPin2("");
+      setOk("PIN redefinido. Toque em Desbloquear com o novo PIN.");
+    } catch (e: any) {
+      setErr(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
   const create = () => go(async () => {
     if (!/^\d{6}$/.test(pin)) throw new Error("O PIN deve ter 6 números");
     if (pin !== pin2) throw new Error("Os PINs não conferem");
@@ -124,14 +143,14 @@ export function AdminGate({ children }: { children: React.ReactNode }) {
 
   if (unlocked) return <>{children}{modal}</>;
   return (
-    <View style={styles.gate} testID="admin-gate">
+    <ScrollView contentContainerStyle={styles.gate} testID="admin-gate" keyboardShouldPersistTaps="handled">
       <View style={styles.box}>
         <Icon name="shield-lock" size={40} color={colors.gold} />
         <Text style={styles.title}>{status && !status.pin_set ? "Crie seu PIN mestre" : "Console protegido"}</Text>
         <Text style={styles.sub}>{status && !status.pin_set ? "6 números. Ele será pedido para abrir o console e confirmar ações críticas." : "Digite seu PIN mestre para desbloquear por 15 minutos."}</Text>
         <TextInput testID="admin-pin-input" value={pin} onChangeText={(v) => setPin(v.replace(/\D/g, ""))} maxLength={6} secureTextEntry
           keyboardType="number-pad" style={styles.input} placeholder="PIN (6 números)" placeholderTextColor={colors.muted} />
-        {status && !status.pin_set ? (
+        {(status && !status.pin_set) || resetOpen ? (
           <TextInput testID="admin-pin-confirm" value={pin2} onChangeText={(v) => setPin2(v.replace(/\D/g, ""))} maxLength={6} secureTextEntry
             keyboardType="number-pad" style={styles.input} placeholder="Repita o PIN" placeholderTextColor={colors.muted} />
         ) : null}
@@ -139,16 +158,32 @@ export function AdminGate({ children }: { children: React.ReactNode }) {
           <TextInput testID="admin-totp-input" value={totp} onChangeText={(v) => setTotp(v.replace(/\D/g, ""))} maxLength={6}
             keyboardType="number-pad" style={styles.input} placeholder="Código do autenticador" placeholderTextColor={colors.muted} />
         ) : null}
+        {status?.pin_set && status?.role === "owner" ? (
+          resetOpen ? (
+            <>
+              <Text style={styles.sub}>Esqueceu o PIN? Digite o código de recuperação (o segredo ADMIN_PIN_RESET_CODE que você definiu) e o novo PIN (6 números) duas vezes acima.</Text>
+              <TextInput testID="admin-reset-code" value={resetCode} onChangeText={setResetCode} secureTextEntry autoCapitalize="none"
+                style={[styles.input, { fontSize: 15, letterSpacing: 1 }]} placeholder="Código de recuperação" placeholderTextColor={colors.muted} />
+              <Button testID="admin-reset-confirm" label="Redefinir PIN" icon="lock-reset" loading={busy} disabled={pin.length !== 6 || pin2 !== pin || resetCode.length < 8}
+                onPress={resetPin} style={{ alignSelf: "stretch" }} />
+              <Text testID="admin-reset-cancel" style={[styles.sub, styles.link]} onPress={() => { setResetOpen(false); setPin(""); setPin2(""); setResetCode(""); setErr(null); }}>Cancelar redefinição</Text>
+            </>
+          ) : (
+            <Text testID="admin-forgot-pin" style={[styles.sub, styles.link]} onPress={() => setResetOpen(true)}>Esqueci meu PIN</Text>
+          )
+        ) : null}
         <ErrorText message={err} testID="admin-gate-error" />
+        {ok ? <Text style={[styles.sub, { color: colors.success, fontWeight: "800" }]} testID="admin-reset-ok">{ok}</Text> : null}
         <Button testID="admin-unlock" label={status && !status.pin_set ? "Criar PIN e entrar" : "Desbloquear"} icon="lock-open" loading={busy}
-          disabled={!status || pin.length !== 6} onPress={status && !status.pin_set ? create : unlock} style={{ alignSelf: "stretch" }} />
+          disabled={!status || pin.length !== 6 || resetOpen} onPress={status && !status.pin_set ? create : unlock} style={{ alignSelf: "stretch" }} />
       </View>
-    </View>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  gate: { flex: 1, alignItems: "center", justifyContent: "center", padding: spacing.xl },
+  link: { color: colors.gold, textDecorationLine: "underline", paddingVertical: 14, paddingHorizontal: spacing.md },
+  gate: { flexGrow: 1, alignItems: "center", justifyContent: "center", padding: spacing.xl },
   backdrop: { flex: 1, backgroundColor: colors.overlay, alignItems: "center", justifyContent: "center", padding: spacing.xl },
   box: { width: "100%", maxWidth: 380, backgroundColor: colors.hudNavy, borderRadius: radius.lg, borderWidth: 2, borderColor: colors.gold, padding: spacing.xl, gap: spacing.md, alignItems: "center" },
   title: { color: colors.onSurface, fontSize: 20, fontWeight: "900", textAlign: "center" },

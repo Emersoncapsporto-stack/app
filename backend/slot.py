@@ -34,6 +34,15 @@ GAMES = {
         "cherry": ("Cereja", 11, 3),
         "clover": ("Trevo", 14, 1),
     }},
+    "carnaval": {"name": "Carnaval da Sorte", "feature": "respin", "symbols": {
+        "arara": ("Arara Wild", 2, 50),
+        "mascara": ("Máscara de Carnaval", 3, 25),
+        "pandeiro": ("Pandeiro", 4, 12),
+        "coco": ("Água de Coco", 6, 8),
+        "abacaxi": ("Abacaxi", 8, 5),
+        "caju": ("Caju", 11, 3),
+        "confete": ("Confete", 14, 1),
+    }},
 }
 MULTS = [2, 2, 2, 3, 3, 5, 10]  # Dragão Dourado: multiplier rolled on a win when the feature triggers
 for _g in GAMES.values():

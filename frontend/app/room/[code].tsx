@@ -1,8 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import * as ScreenOrientation from "expo-screen-orientation";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
-import { ActivityIndicator, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { api, fmt, fmtUnit } from "@/src/api";
@@ -21,6 +20,8 @@ const LABEL: Record<string, string> = { paulista: "Truco Paulista", mineiro: "Tr
 export default function RoomScreen() {
   const { code } = useLocalSearchParams<{ code: string }>();
   const insets = useSafeAreaInsets();
+  const { width: winW, height: winH } = useWindowDimensions();
+  const land = winW > winH;
   const router = useRouter();
   const qc = useQueryClient();
   const { user, refresh } = useAuth();
@@ -32,13 +33,6 @@ export default function RoomScreen() {
   const q = useQuery({ queryKey: key, queryFn: () => api(`/rooms/${code}`), refetchInterval: 1000 });
   const room = q.data;
   useGameSounds(room);
-  const isPoker = room?.game === "poker";
-  useEffect(() => {
-    // poker table plays horizontally; truco and everything else stays portrait
-    if (Platform.OS === "web" || !isPoker) return;
-    ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE).catch(() => undefined);
-    return () => { ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => undefined); };
-  }, [isPoker]);
 
   // multi-table tournaments: follow the player when they are moved to another table
   const tq = useQuery({
@@ -90,10 +84,20 @@ export default function RoomScreen() {
   const isHost = room.host_id === user?.user_id;
   const showLobby = room.status === "waiting" || (!seated && !room.tournament && room.game === "poker" && room.seats.some((s: any) => !s));
   const backToTournament = () => router.replace(`/tournament/${room.tournament}`);
+  // landscape poker: the table takes the whole screen; back / leave / share move to the table's side rail
+  const fullTable = land && !showLobby;
+  const share = () => shareApp(`Venha jogar ${LABEL[room.variant]} comigo! Código da mesa: ${room.code}`);
+  const menu = (
+    <>
+      <Pressable testID="room-back" onPress={goBack} hitSlop={6} style={styles.railBtn}><Icon name="arrow-left" size={22} color={colors.onSurface} /></Pressable>
+      {seated ? <Pressable testID="room-leave" hitSlop={6} style={styles.railBtn} onPress={() => setConfirmLeave(true)}><Icon name="exit-run" size={20} color={colors.error} /></Pressable> : null}
+      <Pressable testID="room-share" hitSlop={6} style={styles.railBtn} onPress={share}><Icon name="share-variant" size={20} color={colors.onSurface} /></Pressable>
+    </>
+  );
 
   return (
-    <View style={styles.root} testID="room-screen">
-      <View style={[styles.header, { paddingTop: insets.top + spacing.xs, paddingLeft: spacing.md + insets.left, paddingRight: spacing.md + insets.right }]}>
+    <View style={[styles.root, fullTable && { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }]} testID="room-screen">
+      {fullTable ? null : <View style={[styles.header, land && styles.headerLand, { paddingTop: insets.top + spacing.xs, paddingLeft: spacing.md + insets.left, paddingRight: spacing.md + insets.right }]}>
         <Pressable testID="room-back" onPress={goBack} hitSlop={10} style={styles.iconBtn}>
           <Icon name="arrow-left" size={24} color={colors.onSurface} />
         </Pressable>
@@ -104,7 +108,7 @@ export default function RoomScreen() {
           </Text>
         </View>
         <Pressable testID="room-share" hitSlop={10} style={styles.iconBtn}
-          onPress={() => shareApp(`Venha jogar ${LABEL[room.variant]} comigo! Código da mesa: ${room.code}`)}>
+          onPress={share}>
           <Icon name="share-variant" size={22} color={colors.onSurface} />
         </Pressable>
 
@@ -113,7 +117,7 @@ export default function RoomScreen() {
             <Icon name="exit-run" size={22} color={colors.error} />
           </Pressable>
         ) : null}
-      </View>
+      </View>}
       {err ? <View style={{ paddingHorizontal: spacing.lg }}><ErrorText message={err} testID="room-error" /></View> : null}
 
       {showLobby ? (
@@ -169,10 +173,10 @@ export default function RoomScreen() {
           </View>
         </ScrollView>
       ) : room.game === "truco" ? (
-        <TrucoTable room={room} act={act} busy={busy} bottomInset={insets.bottom} onResume={() => call("/resume")} chat={chatBtn}
+        <TrucoTable room={room} act={act} busy={busy} bottomInset={insets.bottom} onResume={() => call("/resume")} chat={chatBtn} menu={fullTable ? menu : undefined}
           onRematch={room.tournament ? backToTournament : () => call("/rematch")} />
       ) : (
-        <PokerTable room={room} act={act} busy={busy} bottomInset={insets.bottom} chat={chatBtn}
+        <PokerTable room={room} act={act} busy={busy} bottomInset={insets.bottom} chat={chatBtn} menu={fullTable ? menu : undefined}
           onRebuy={() => call("/rebuy")} onAddon={() => call("/addon")} onTopup={() => call("/topup")} onBackToTournament={backToTournament} />
       )}
 
@@ -206,6 +210,8 @@ const styles = StyleSheet.create({
   centered: { alignItems: "center", justifyContent: "center", padding: spacing.xl },
   header: { flexDirection: "row", alignItems: "center", gap: spacing.xs, paddingHorizontal: spacing.sm, paddingBottom: spacing.sm, borderBottomWidth: 1, borderBottomColor: colors.border },
   iconBtn: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
+  headerLand: { paddingBottom: 2 },
+  railBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.glass, borderWidth: 1, borderColor: colors.hudNavyBorder, alignItems: "center", justifyContent: "center" },
   title: { color: colors.onSurface, fontSize: 17, fontWeight: "900" },
   sub: { color: colors.muted, fontSize: 12 },
   lobby: { padding: spacing.lg, gap: spacing.md },

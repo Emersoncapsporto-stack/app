@@ -298,6 +298,10 @@ def view(g, seat):
     mine = seat is not None and g.get("onze") and seat % 2 == g["onze"]["team"] and n == 4
     out["partner_hand"] = g["hands"].get(str((seat + 2) % n), []) if mine else None
     out["my_hand"] = g["hands"].get(str(seat), []) if seat is not None else []
+    # dupla signals: only the partner's own signal is ever sent to this seat (rivals never receive it)
+    if seat is not None and n == 4:
+        sig = (g.get("signals") or {}).get(str((seat + 2) % n))
+        out["partner_signal"] = sig if sig and time.time() - sig["at"] < 8 else None
     out["hand_counts"] = {k: len(v) for k, v in g["hands"].items()}
     nv = None
     if g.get("phase") == "playing" and not g.get("locked") and g["value"] < 12:

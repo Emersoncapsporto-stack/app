@@ -3,7 +3,7 @@ import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
-import { Platform, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from "react-native";
+import { Platform, Pressable, RefreshControl, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -24,6 +24,8 @@ const LABEL: Record<string, string> = { paulista: "Paulista", mineiro: "Mineiro"
 
 export default function Lobby() {
   const insets = useSafeAreaInsets();
+  const { width: winW, height: winH } = useWindowDimensions();
+  const land = winW > winH;  // phone lying down: everything smaller so more fits at once
   const router = useRouter();
   const { user, refresh } = useAuth();
   const [createGame, setCreateGame] = useState<"truco" | "poker" | null>(null);
@@ -111,7 +113,7 @@ export default function Lobby() {
   return (
     <View style={styles.root}>
       <LinearGradient colors={[colors.lobbyTop, colors.lobbyBottom]} style={StyleSheet.absoluteFill} />
-      <View style={[styles.header, { paddingTop: insets.top + spacing.md }]}>
+      <View style={[styles.header, { paddingTop: insets.top + (land ? spacing.xs : spacing.md) }, land && L.header]}>
         <View style={[styles.row, { flexShrink: 1, minWidth: 0 }]}>
           <Avatar name={user?.name} picture={user?.picture} />
           <View style={{ flexShrink: 1, minWidth: 0 }}>
@@ -142,7 +144,7 @@ export default function Lobby() {
       </View>
       <KeyboardAwareScrollView
         bottomOffset={24}
-        contentContainerStyle={[styles.content, { paddingBottom: (usesNativeTabs ? insets.bottom : 0) + 96 }]}
+        contentContainerStyle={[styles.content, land && L.content, { paddingBottom: (usesNativeTabs ? insets.bottom : 0) + (land ? 64 : 96) }]}
         refreshControl={<RefreshControl refreshing={false} tintColor={colors.brand} onRefresh={() => { refresh(); rooms.refetch(); }} />}
         keyboardShouldPersistTaps="handled"
       >
@@ -159,7 +161,7 @@ export default function Lobby() {
           </View>
         ))}
 
-        <View style={styles.shortcuts}>
+        <View style={[styles.shortcuts, land && L.shortcuts]}>
           {[
             { id: "rewards", icon: "gift", label: "Tarefas", color: colors.gold, onPress: () => router.push("/rewards") },
             { id: "friends", icon: "account-group", label: "Amigos", color: colors.info, onPress: () => router.push("/friends") },
@@ -167,41 +169,41 @@ export default function Lobby() {
             { id: "share", icon: "share-variant", label: "Convidar", color: colors.pokerA, onPress: () => shareApp() },
           ].map((b) => (
             <Pressable key={b.id} testID={`shortcut-${b.id}`} onPress={() => { tap(); b.onPress(); }}
-              style={({ pressed }) => [styles.shortcut, pressed && { transform: [{ scale: 0.94 }] }]}>
-              <View style={[styles.shortcutIcon, { backgroundColor: b.color }]}>
-                <Icon name={b.icon} size={26} color={colors.onSurfaceInverse} />
+              style={({ pressed }) => [styles.shortcut, land && L.shortcut, pressed && { transform: [{ scale: 0.94 }] }]}>
+              <View style={[styles.shortcutIcon, land && L.shortcutIcon, { backgroundColor: b.color }]}>
+                <Icon name={b.icon} size={land ? 20 : 26} color={colors.onSurfaceInverse} />
               </View>
-              <Text style={styles.shortcutText}>{b.label}</Text>
+              <Text style={[styles.shortcutText, land && L.shortcutText]}>{b.label}</Text>
             </Pressable>
           ))}
         </View>
 
-        <Text style={styles.section}>Partida rápida</Text>
-        <View style={styles.games}>
+        <Text style={[styles.section, land && L.section]}>Partida rápida</Text>
+        <View style={[styles.games, land && L.games]}>
           {[
             { key: "qt", label: "Truco 1v1", sub: "Paulista · aposta 10", body: { game: "truco", variant: "paulista", stake: 10, players: 2 } },
             { key: "qt4", label: "Truco 2v2", sub: "Paulista · duplas", body: { game: "truco", variant: "paulista", stake: 10, players: 4 } },
           ].map((q) => (
             <Pressable key={q.key} testID={`quick-${q.key}`} disabled={!!quick} onPress={() => quickMatch(q.key, q.body)}
               style={({ pressed }) => [{ flex: 1 }, pressed && { transform: [{ scale: 0.97 }] }]}>
-              <LinearGradient colors={[colors.quickA, colors.quickB]} style={styles.quick}>
+              <LinearGradient colors={[colors.quickA, colors.quickB]} style={[styles.quick, land && L.quick]}>
                 <Icon name={quick === q.key ? "timer-sand" : "lightning-bolt"} size={26} color={colors.onBrand} />
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.quickTitle}>{q.label}</Text>
+                  <Text style={[styles.quickTitle, land && L.quickTitle]}>{q.label}</Text>
                   <Text style={styles.quickSub}>{quick === q.key ? "Procurando mesa..." : q.sub}</Text>
                 </View>
               </LinearGradient>
             </Pressable>
           ))}
         </View>
-        <View style={styles.games}>
+        <View style={[styles.games, land && L.games]}>
           {[
             { key: "qp", label: "Poker Cash", sub: "Hold'em · blinds 5/10", icon: "poker-chip", onPress: () => quickMatch("qp", { game: "poker", variant: "holdem", stake: 10 }) },
             { key: "qtour", label: "Torneios", sub: "Hora, rebuy e add-on", icon: "trophy", onPress: () => router.push("/tournaments") },
           ].map((q) => (
             <Pressable key={q.key} testID={`quick-${q.key}`} disabled={!!quick} onPress={() => { tap(); q.onPress(); }}
               style={({ pressed }) => [{ flex: 1 }, pressed && { transform: [{ scale: 0.97 }] }]}>
-              <LinearGradient colors={q.key === "qp" ? [colors.pokerA, colors.pokerB] : [colors.arcadePurple, colors.arcadePurpleDark]} style={styles.quick}>
+              <LinearGradient colors={q.key === "qp" ? [colors.pokerA, colors.pokerB] : [colors.arcadePurple, colors.arcadePurpleDark]} style={[styles.quick, land && L.quick]}>
                 <Icon name={quick === q.key ? "timer-sand" : (q.icon as any)} size={26} color={colors.gold} />
                 <View style={{ flex: 1 }}>
                   <Text style={[styles.quickTitle, { color: colors.onSurface }]}>{q.label}</Text>
@@ -211,10 +213,10 @@ export default function Lobby() {
             </Pressable>
           ))}
         </View>
-        <InstallAppButton testID="lobby-install-app" />
+        {land ? null : <InstallAppButton testID="lobby-install-app" />}
         <ErrorText message={quickErr} testID="quick-error" />
 
-        <Text style={styles.section}>Mesas livres</Text>
+        {land && !openRooms.data?.length ? null : <Text style={[styles.section, land && L.section]}>Mesas livres</Text>}
         {openRooms.data?.length ? (
           openRooms.data.map((r) => (
             <Pressable key={r.code} testID={`open-room-${r.code}`} style={styles.roomRow} onPress={() => acceptInvite({ code: r.code, invite_id: "" })}>
@@ -226,12 +228,12 @@ export default function Lobby() {
               <View style={styles.joinPill}><Text style={styles.joinPillText}>Entrar</Text></View>
             </Pressable>
           ))
-        ) : (
+        ) : land ? null : (
           <Text style={styles.roomSub} testID="open-rooms-empty">Nenhuma mesa livre agora. Use a Partida rápida ou crie uma mesa livre.</Text>
         )}
 
-        <Text style={styles.section}>Escolha o jogo</Text>
-        <View style={styles.games}>
+        <Text style={[styles.section, land && L.section]}>Escolha o jogo</Text>
+        <View style={[styles.games, land && L.games]}>
           {(["truco", "poker"] as const).map((g) => (
             <Pressable
               key={g}
@@ -239,11 +241,11 @@ export default function Lobby() {
               onPress={() => { tap(); setCreateGame(g); }}
               style={({ pressed }) => [{ flex: 1 }, pressed && { transform: [{ scale: 0.97 }] }]}
             >
-              <LinearGradient colors={g === "truco" ? [colors.trucoA, colors.trucoB] : [colors.pokerA, colors.pokerB]} style={styles.gameCard}>
+              <LinearGradient colors={g === "truco" ? [colors.trucoA, colors.trucoB] : [colors.pokerA, colors.pokerB]} style={[styles.gameCard, land && L.gameCard]}>
               <View style={styles.gameIcon}>
                 <Icon name={g === "truco" ? "cards-playing-club-multiple" : "poker-chip"} size={30} color={colors.gold} />
               </View>
-              <Text style={styles.gameTitle}>{g === "truco" ? "TRUCO" : "POKER"}</Text>
+              <Text style={[styles.gameTitle, land && L.gameTitle]}>{g === "truco" ? "TRUCO" : "POKER"}</Text>
               <Text style={styles.gameSub}>{g === "truco" ? "Paulista · Mineiro\n1x1 ou 2x2" : "Hold'em · Omaha\naté 9 jogadores"}</Text>
               <View style={styles.gameCta}>
                 <Icon name="plus" size={16} color={colors.onBrand} />
@@ -253,15 +255,16 @@ export default function Lobby() {
             </Pressable>
           ))}
         </View>
-        <Text style={styles.section}>Slots</Text>
+        <Text style={[styles.section, land && L.section]}>Slots</Text>
         <View style={styles.slotRow}>
           {([["tiger", "🐯", "TIGRE DA SORTE", "Re-giro do Tigre", colors.slotTop, colors.slotBottom],
-            ["dragon", "🐲", "DRAGÃO DOURADO", "Multiplicador até 10x", colors.dragonTop, colors.dragonBottom]] as const).map(([id, emo, name, sub, a, b]) => (
+            ["dragon", "🐲", "DRAGÃO DOURADO", "Multiplica até 10x", colors.dragonTop, colors.dragonBottom],
+            ["carnaval", "🦜", "CARNAVAL DA SORTE", "Bloco de re-giros", colors.carnavalTop, colors.carnavalBottom]] as const).map(([id, emo, name, sub, a, b]) => (
             <Pressable key={id} testID={id === "tiger" ? "game-card-slot" : `game-card-slot-${id}`} onPress={() => { tap(); router.push(id === "tiger" ? "/slot" : `/slot?game=${id}`); }}
               style={({ pressed }) => [{ flex: 1 }, pressed && { transform: [{ scale: 0.97 }] }]}>
-              <LinearGradient colors={[a, b]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.slotCard}>
+              <LinearGradient colors={[a, b]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.slotCard, land && L.slotCard]}>
                 {freeSpin ? <View style={styles.freeBadge} testID={`slot-free-badge-${id}`}><Text style={styles.freeBadgeText}>GIRO GRÁTIS</Text></View> : null}
-                <Image source={SLOT_THEMES[id].art.mascot} style={styles.slotArt} contentFit="contain" accessibilityLabel={emo} />
+                <Image source={SLOT_THEMES[id].art.mascot} style={[styles.slotArt, land && L.slotArt]} contentFit="contain" accessibilityLabel={emo} />
                 <Text style={styles.slotTitle} numberOfLines={2}>{name}</Text>
                 <Text style={styles.gameSub}>{sub}</Text>
                 <View style={styles.gameCta}>
@@ -273,7 +276,7 @@ export default function Lobby() {
           ))}
         </View>
 
-        <Text style={styles.section}>Entrar com código</Text>
+        <Text style={[styles.section, land && L.section]}>Entrar com código</Text>
         <View style={styles.joinRow}>
           <TextInput
             testID="join-code-input"
@@ -291,7 +294,7 @@ export default function Lobby() {
         </View>
         <ErrorText message={joinErr} testID="join-room-error" />
 
-        <Text style={styles.section}>Minhas mesas</Text>
+        <Text style={[styles.section, land && L.section]}>Minhas mesas</Text>
         {rooms.data?.length ? (
           rooms.data.map((r) => (
             <Pressable key={r.code} testID={`my-room-${r.code}`} style={styles.roomRow} onPress={() => router.push(`/room/${r.code}`)}>
@@ -351,12 +354,12 @@ const styles = StyleSheet.create({
   content: { padding: spacing.lg, gap: spacing.md },
   section: { color: colors.gold, fontSize: 12, fontWeight: "800", letterSpacing: 1.2, textTransform: "uppercase", marginTop: spacing.sm },
   games: { flexDirection: "row", gap: spacing.md },
-  slotRow: { flexDirection: "row", gap: spacing.md },
+  slotRow: { flexDirection: "row", gap: spacing.sm },
   freeBadge: { position: "absolute", top: 8, right: 8, backgroundColor: colors.arcadeGreen, borderRadius: radius.pill, paddingHorizontal: 8, paddingVertical: 2, borderWidth: 1, borderColor: colors.gold, zIndex: 2 },
   freeBadgeText: { color: colors.onSurface, fontSize: 9, fontWeight: "900", letterSpacing: 0.5 },
-  slotCard: { alignItems: "center", gap: 4, borderRadius: radius.lg, padding: spacing.md, borderWidth: 2, borderColor: colors.gold },
-  slotArt: { width: 96, height: 96 },
-  slotTitle: { color: colors.gold, fontWeight: "900", fontSize: 14, textAlign: "center" },
+  slotCard: { alignItems: "center", gap: 4, borderRadius: radius.lg, padding: spacing.sm, paddingTop: spacing.lg, borderWidth: 2, borderColor: colors.gold },
+  slotArt: { width: 76, height: 76 },
+  slotTitle: { color: colors.gold, fontWeight: "900", fontSize: 12, textAlign: "center", minHeight: 30 },
   gameCard: {
     flex: 1,
     borderRadius: radius.lg,
@@ -391,4 +394,22 @@ const styles = StyleSheet.create({
   empty: { alignItems: "center", gap: spacing.sm, padding: spacing.xl, backgroundColor: "rgba(255,255,255,0.08)", borderRadius: radius.md },
   emptyText: { color: colors.muted, textAlign: "center", fontSize: 14 },
   hint: { color: colors.warning, fontSize: 13, textAlign: "center" },
+});
+
+// landscape overrides: ~35% smaller so several game cards are visible without scrolling
+const L = StyleSheet.create({
+  header: { paddingBottom: spacing.xs },
+  content: { paddingVertical: spacing.sm, paddingHorizontal: spacing.lg, gap: spacing.sm },
+  shortcuts: { justifyContent: "flex-start", gap: spacing.lg },
+  shortcut: { width: "auto", flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44 },
+  shortcutIcon: { width: 34, height: 34, borderRadius: 10 },
+  shortcutText: { marginTop: 0 },
+  quick: { minHeight: 44, paddingVertical: 2 },
+  quickTitle: { fontSize: 14 },
+  games: { gap: spacing.sm },
+  gameCard: { padding: spacing.sm, minHeight: 0 },
+  gameTitle: { fontSize: 18 },
+  section: { fontSize: 11, marginTop: 2 },
+  slotCard: { paddingTop: spacing.sm, padding: spacing.xs },
+  slotArt: { width: 52, height: 52 },
 });

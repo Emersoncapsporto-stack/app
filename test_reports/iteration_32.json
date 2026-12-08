@@ -1,0 +1,43 @@
+{
+  "summary": "Retest of the iteration_31 fixes. Backend: test_iter32_truco_signal_abandon_pin.py passed 10/10. UI tested at 844x390 and 740x360 against the re-exported web_dist. Passing: 4p truco abandon ('VITORIA!' and 'A dupla adversaria abandonou a mesa' stay after a second loser leaves and after reload); 2p abandon ('VITORIA!', truco-abandon-text, +1 fichas); signals go only to the partner and are hidden in 2p; signal chips and toggle are 44px tall; admin gate scrolls, 'Esqueci meu PIN' opens the confirm field, reset is disabled on mismatch or a short code, the 503 'Codigo de recuperacao nao configurado' shows in red, and the real PIN still elevates (200); tournament prize shows in the list (PREMIO 25) and in the detail (tournament-prize-pool=25); slots fit at both sizes for all 3 themes, spin takes about 2.7s, max main-thread lag is 71ms and the balance is debited. Poker with 5 players: the board has no overlaps, the hero is in the bottom bar, and the top-seat action pills are inside the viewport (y=8). Remaining issues: top-seat chat bubbles are still clipped at y=-20 at both sizes; the lobby game cards still start below the tab bar (y=358 vs tab bar y=340), though the quick-game row and shortcut pills fit; stats pills still overlap the top-right seat's card backs at 740x360.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/rooms/{code}/leave (truco abandon)", "issue": "The abandoned room stays status='finished' with the winners still seated. GET /rooms/mine excludes finished rooms, so the winners' room is missing from 'my rooms'. That is acceptable, but rematch from this state reuses the room: confirm it is intended."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Poker top-seat chat bubble (RoundSeat bubble)", "issue": "At 844x390 and 740x360, chat bubbles of the top seats (seats 2 and 3) are at y=-20 (h=36), so the first line is cut off. The bubble also covers that seat's action pill (seat-2 status at y=8). At 740, the seat-1 bubble covers its 'Check' pill. Cause: bubble style bottom:'100%' in round-seat.tsx:141. For top seats, place the bubble below or beside the avatar, or clamp it to y>=0.", "testID": "poker-seat-2-bubble, poker-seat-3-bubble", "priority": "MEDIUM"},
+      {"component": "Poker stats pills at 740x360", "issue": "poker-stats is at x=577..732, y=32..62. The top-right seat-3 hole-card backs reach x of about 597 (seat at 511, y 20..97). The VITORIA pill overlaps the card backs during preflop.", "testID": "poker-stats", "priority": "LOW"},
+      {"component": "Poker street/notice banner", "issue": "'O jogo comecou, boa sorte!' and 'Turn virou!' still cover the 'Pote' label for a moment (known minor, still present).", "testID": "poker-seat-notice", "priority": "LOW"},
+      {"component": "Poker showdown result", "issue": "poker-hand-result ('Tester 11 +10 · Sequencia') at y 178..222 covers the bottom half of the board cards (y 144..208) at 740x360 during showdown. The 'Recomprar' button sits below it.", "testID": "poker-hand-result", "priority": "LOW"},
+      {"component": "Tournament list", "issue": "Tournaments with max_players=0 (unlimited) show '2/0 inscritos'. Show '2 inscritos' when max_players is 0. Reference: app/(tabs)/tournaments.tsx:71", "testID": "", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Lobby 844x390", "issues": ["Shortcut pills are now compact (44px) and the 4 quick cards are visible (y=134..230). The game cards (game-card-truco/poker) still start at y=358, below the tab bar (y=340), so no game or slot card is visible without scrolling. The 'Baixar App' button takes its own row (y=238) and the empty 'Mesas livres' section takes about 60px. Moving those would bring the game cards up."]},
+      {"screen": "Admin gate", "issues": ["When the reset form is open, the 'Desbloquear' button stays enabled with the new PIN typed in. A mis-tap counts as a wrong-PIN attempt toward the 5-attempt lockout. There is also no cancel or back link to close the reset form."]},
+      {"screen": "Slots", "issues": ["At 844, the win ribbon truncates 'Sem premio — tente de no…'. At 740, the title truncates 'CARNAVAL DA S...'. The visual size of the bet -/+ is 30-35px and turbo/auto is 31-36px. hitSlop=8 makes them at least 44 on native, but react-native-web may ignore hitSlop on Pressable."]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_iter32_truco_signal_abandon_pin.py", "/app/test_reports/pytest/iter32.xml"],
+  "action_items": [
+    "Poker: keep the top-seat chat bubbles inside the viewport (round-seat.tsx:141 bubble bottom:'100%' gives y=-20 for seats 2 and 3). Render the bubble below or beside the avatar for top seats, and do not cover the seat's action pill.",
+    "Lobby 844x390: game cards still start at y=358, below the tab bar at 340. Put 'Baixar App' in the shortcut row and/or collapse the empty 'Mesas livres' block so the game cards start inside the viewport.",
+    "Poker 740x360: move or shrink poker-stats so it does not overlap the top-right seat's card backs.",
+    "Optional: disable or hide 'Desbloquear' while the PIN reset form is open, and add a cancel link. Show 'N inscritos' when max_players=0."
+  ],
+  "critical_code_review_comments": [
+    "server.py:1033 now keeps state and status when last_result.reason=='abandono'. Correct, and verified by test_4p_abandon_other_team_wins and in the UI after reload.",
+    "admin-gate.tsx:167: reset disabled logic is correct (pin len 6, pin2==pin, code>=8)."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "100% (10/10)", "frontend": "about 85% (all requested flows work; chat-bubble clipping and lobby game-card visibility remain)"},
+  "seed_data_creation": "Ran seed_test_users.py (idempotent tokens). Temporary poker room Q8PS9Z and truco rooms R5P4RY/6APHT2 were created and then left via ui_iter32_cleanup.py. Sent 4 'Boa jogada pessoal!' chat messages in Q8PS9Z. No PIN was changed.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Env var in frontend/.env is EXPO_PUBLIC_BACKEND_URL. Poker: run ui_iter31_landscape_setup.py 5 4 150 (hero test_token_7) and post /rooms/{code}/chat from tokens 8-11 to get bubbles. Measure [data-testid$='-bubble'] and [data-testid$='-status']. Truco: ui_iter32_truco_setup.py. Admin reset: env ADMIN_PIN_RESET_CODE is unset, so the 503 path is the only one to test.",
+  "rca_of_issue": "Chat-bubble clipping: RoundSeat bubble is absolutely positioned at bottom:'100%' plus marginBottom 4 and is 36px tall for 2 lines. Top seats sit at y=20 inside a tableWrapLand with marginTop 46, so the bubble's top lands at y=-20. The marginTop 46 fix was enough for the 15px action pills but not for the 36px bubbles."
+}

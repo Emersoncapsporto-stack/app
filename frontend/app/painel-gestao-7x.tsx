@@ -207,7 +207,7 @@ function SettingsForm({ part }: { part: "gain" | "limits" | "slot" }) {
     <>
       {part === "slot" ? (
         <>
-          <Toggle id="feature-slot" label="Slots ativados (Tigre e Dragão)" value={s.features.slot !== false} onChange={(v) => setS({ ...s, features: { ...s.features, slot: v } })} />
+          <Toggle id="feature-slot" label="Slots ativados (Tigre, Dragão e Carnaval)" value={s.features.slot !== false} onChange={(v) => setS({ ...s, features: { ...s.features, slot: v } })} />
           {SLOT_FIELDS.map(([k, label, hint]) => (
             <Field key={k} id={`slot-${k}`} label={label} hint={hint} value={String(s.slot?.[k] ?? "")} onChange={(v) => setS({ ...s, slot: { ...s.slot, [k]: v.replace(",", ".").replace(/[^\d.]/g, "") } })} />
           ))}

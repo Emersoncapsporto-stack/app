@@ -100,6 +100,11 @@ const dark = {
   dragonBottom: "#03110F",
   dragonCell: "#06302C",
   dragonAccent: "#2EE6C5",
+  // Carnaval da Sorte slot
+  carnavalTop: "#5B1E8C",
+  carnavalBottom: "#160427",
+  carnavalCell: "#2C0B4C",
+  carnavalAccent: "#FFD23F",
 };
 
 export type ThemeColors = typeof dark;

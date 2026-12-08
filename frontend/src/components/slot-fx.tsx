@@ -1,7 +1,7 @@
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import React, { useEffect, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Image as RNImage, StyleSheet, Text, View } from "react-native";
 import Animated, {
   Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withSpring, withTiming,
 } from "react-native-reanimated";
@@ -14,12 +14,12 @@ export type SlotTheme = {
   id: string; title: string; mascot: string; top: string; bottom: string; cell: string; accent: string;
   /** symbol ids in paytable order (first = wild) */
   emoji: Record<string, string>; featureText: (f: any) => string;
-  art: { mascot: any; bg: any; sym: Record<string, any> };
+  art: { mascot: any; win: any; bg: any; sym: Record<string, any> };
 };
 
 // original illustrated art generated for this app (backend/scripts/gen_slot_art.py)
 const TIGER_ART = {
-  mascot: require("../../assets/slots/tiger_mascot.png"), bg: require("../../assets/slots/tiger_bg.jpg"),
+  mascot: require("../../assets/slots/tiger_mascot.png"), win: require("../../assets/slots/tiger_win.png"), bg: require("../../assets/slots/tiger_bg.jpg"),
   sym: {
     tiger: require("../../assets/slots/tiger_wild.png"), gold: require("../../assets/slots/tiger_gold.png"),
     bag: require("../../assets/slots/tiger_bag.png"), envelope: require("../../assets/slots/tiger_envelope.png"),
@@ -28,12 +28,22 @@ const TIGER_ART = {
   },
 };
 const DRAGON_ART = {
-  mascot: require("../../assets/slots/dragon_mascot.png"), bg: require("../../assets/slots/dragon_bg.jpg"),
+  mascot: require("../../assets/slots/dragon_mascot.png"), win: require("../../assets/slots/dragon_win.png"), bg: require("../../assets/slots/dragon_bg.jpg"),
   sym: {
     dragon: require("../../assets/slots/dragon_wild.png"), crown: require("../../assets/slots/dragon_crown.png"),
     lantern: require("../../assets/slots/dragon_lantern.png"), koi: require("../../assets/slots/dragon_koi.png"),
     bell: require("../../assets/slots/dragon_bell.png"), cherry: require("../../assets/slots/dragon_cherry.png"),
     clover: require("../../assets/slots/dragon_clover.png"),
+  },
+};
+
+const CARNAVAL_ART = {
+  mascot: require("../../assets/slots/carnaval_mascot.png"), win: require("../../assets/slots/carnaval_win.png"), bg: require("../../assets/slots/carnaval_bg.jpg"),
+  sym: {
+    arara: require("../../assets/slots/carnaval_wild.png"), mascara: require("../../assets/slots/carnaval_mascara.png"),
+    pandeiro: require("../../assets/slots/carnaval_pandeiro.png"), coco: require("../../assets/slots/carnaval_coco.png"),
+    abacaxi: require("../../assets/slots/carnaval_abacaxi.png"), caju: require("../../assets/slots/carnaval_caju.png"),
+    confete: require("../../assets/slots/carnaval_confete.png"),
   },
 };
 
@@ -48,6 +58,11 @@ export const SLOT_THEMES: Record<string, SlotTheme> = {
     emoji: { dragon: "🐉", crown: "👑", lantern: "🏮", koi: "🐠", bell: "🔔", cherry: "🍒", clover: "🍀", blank: "" },
     featureText: (f) => `DRAGÃO MULTIPLICOU ${f?.mult ?? ""}x!`, art: DRAGON_ART,
   },
+  carnaval: {
+    id: "carnaval", title: "CARNAVAL DA SORTE", mascot: "🦜", top: colors.carnavalTop, bottom: colors.carnavalBottom, cell: colors.carnavalCell, accent: colors.carnavalAccent,
+    emoji: { arara: "🦜", mascara: "🎭", pandeiro: "🥁", coco: "🥥", abacaxi: "🍍", caju: "🍎", confete: "🎊", blank: "" },
+    featureText: () => "A ARARA PUXOU O BLOCO!", art: CARNAVAL_ART,
+  },
 };
 
 export function SlotSymbol({ theme, id, size = 40 }: { theme: SlotTheme; id: string; size?: number }) {
@@ -57,7 +72,7 @@ export function SlotSymbol({ theme, id, size = 40 }: { theme: SlotTheme; id: str
 }
 
 /** big illustrated mascot: gentle float while idle, jumps on wins */
-export function Mascot({ theme, height, celebrate }: { theme: SlotTheme; height: number; celebrate: number }) {
+export const Mascot = React.memo(function Mascot({ theme, height, celebrate, pose }: { theme: SlotTheme; height: number; celebrate: number; pose?: "win" }) {
   const y = useSharedValue(0);
   const s = useSharedValue(1);
   useEffect(() => {
@@ -71,10 +86,11 @@ export function Mascot({ theme, height, celebrate }: { theme: SlotTheme; height:
   const st = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }, { scale: s.value }] }));
   return (
     <Animated.View style={st} testID="slot-mascot">
-      <Image source={theme.art.mascot} style={{ width: height, height }} contentFit="contain" />
+      <Image source={pose === "win" ? theme.art.win : theme.art.mascot} style={{ width: height, height }} contentFit="contain" transition={150}
+        testID={pose === "win" ? "slot-mascot-win" : undefined} />
     </Animated.View>
   );
-}
+});
 
 /** value rolling up 0 -> value */
 export function RollUp({ value, style, prefix = "+", testID }: { value: number; style: any; prefix?: string; testID?: string }) {
@@ -93,7 +109,7 @@ export function RollUp({ value, style, prefix = "+", testID }: { value: number; 
 }
 
 /** slowly rotating sun rays (behind mascot / win overlay) */
-export function Rays({ size, fast }: { size: number; fast?: boolean }) {
+export const Rays = React.memo(function Rays({ size, fast }: { size: number; fast?: boolean }) {
   const r = useSharedValue(0);
   useEffect(() => {
     r.value = 0;
@@ -108,34 +124,43 @@ export function Rays({ size, fast }: { size: number; fast?: boolean }) {
       ))}
     </Animated.View>
   );
-}
+});
 
-/** blinking marquee bulbs around the cabinet */
-export function Bulbs({ count, active, accent }: { count: number; active: boolean; accent: string }) {
-  const [t, setT] = useState(0);
+/** blinking marquee bulbs: two alternating groups animated on the UI thread (no React re-renders) */
+export const Bulbs = React.memo(function Bulbs({ count, active, accent }: { count: number; active: boolean; accent: string }) {
+  const t = useSharedValue(0);
   useEffect(() => {
-    const id = setInterval(() => setT((x) => x + 1), active ? 160 : 520);
-    return () => clearInterval(id);
-  }, [active]);
+    t.value = 0;
+    t.value = withRepeat(withTiming(1, { duration: active ? 180 : 600, easing: Easing.linear }), -1, true);
+    return () => cancelAnimation(t);
+  }, [active, t]);
+  const a = useAnimatedStyle(() => ({ opacity: t.value > 0.5 ? 1 : 0.25 }));
+  const b = useAnimatedStyle(() => ({ opacity: t.value > 0.5 ? 0.25 : 1 }));
   return (
     <View style={styles.bulbs} pointerEvents="none">
-      {Array.from({ length: count }, (_, i) => {
-        const on = active ? (i + t) % 3 === 0 : (i + t) % 2 === 0;
-        return <View key={i} style={[styles.bulb, on ? { backgroundColor: colors.slotGoldLight, shadowColor: accent, shadowOpacity: 1, shadowRadius: 6 } : { backgroundColor: colors.slotGoldDark }]} />;
-      })}
+      {Array.from({ length: count }, (_, i) => (
+        <Animated.View key={i} style={[styles.bulb, { backgroundColor: colors.slotGoldLight, shadowColor: accent, shadowOpacity: 1, shadowRadius: 5 }, i % 2 ? a : b]} />
+      ))}
     </View>
   );
-}
+});
 
-/** one reel column: strip scrolls while spinning, bounces when it lands */
-export function Reel({ theme, syms, spinning, cell, winSet, dimOthers, col, locked }: {
+const STRIP = 8;
+
+/** one reel column. While spinning it scrolls a fixed blurred strip on the UI thread (no state updates per frame);
+ * when it stops it shows the server symbols with a bounce. */
+export const Reel = React.memo(function Reel({ theme, syms, spinning, cell, winSet, dimOthers, col, locked }: {
   theme: SlotTheme; syms: string[]; spinning: boolean; cell: number; winSet: Set<number>; dimOthers: boolean; col: number; locked: boolean;
 }) {
   const y = useSharedValue(0);
+  const ids = Object.keys(theme.art.sym);
+  // a new random strip per spin (memo on the spin start only)
+  const strip = React.useMemo(() => Array.from({ length: STRIP }, (_, k) => ids[(k * 3 + col * 5 + Math.floor(Math.random() * ids.length)) % ids.length]),
+    [spinning]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (spinning) {
-      y.value = -cell;
-      y.value = withRepeat(withTiming(0, { duration: 110, easing: Easing.linear }), -1);
+      y.value = -cell * (STRIP - 3);
+      y.value = withRepeat(withTiming(0, { duration: 420, easing: Easing.linear }), -1);
     } else {
       cancelAnimation(y);
       y.value = -cell * 0.35;
@@ -143,30 +168,39 @@ export function Reel({ theme, syms, spinning, cell, winSet, dimOthers, col, lock
     }
   }, [spinning, cell, y]);
   const st = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }));
-  const strip = spinning ? [syms[2], ...syms] : syms;
   return (
     <View style={[styles.reel, { height: cell * 3 + 8, width: cell }]}>
-      <Animated.View style={[{ marginTop: spinning ? -cell : 0 }, st]}>
-        {strip.map((s, k) => {
-          const row = spinning ? k - 1 : k;
-          const idx = row * 3 + col;
-          return (
-            <Tile key={`${k}`} theme={theme} id={s} cell={cell} win={!spinning && winSet.has(idx)}
-              dim={!spinning && dimOthers && !winSet.has(idx)} blur={spinning} locked={locked && s !== "blank"} testID={row >= 0 ? `slot-cell-${idx}` : undefined} />
-          );
-        })}
+      <Animated.View style={st}>
+        {spinning
+          ? strip.map((s, k) => <Tile key={`s${k}`} theme={theme} id={s} cell={cell} win={false} dim={false} blur locked={false} />)
+          : syms.map((s, row) => {
+            const idx = row * 3 + col;
+            return (
+              <Tile key={`r${row}`} theme={theme} id={s} cell={cell} win={winSet.has(idx)} dim={dimOthers && !winSet.has(idx)} blur={false}
+                locked={locked && s !== "blank"} testID={`slot-cell-${idx}`} />
+            );
+          })}
       </Animated.View>
       <LinearGradient pointerEvents="none" colors={[colors.slotDim, "transparent", "transparent", colors.slotDim]} locations={[0, 0.16, 0.84, 1]} style={StyleSheet.absoluteFill} />
     </View>
   );
+});
+
+/** warm the image cache so the first spin doesn't stutter while decoding */
+export function prefetchSlotArt(theme: SlotTheme) {
+  const all = [theme.art.mascot, theme.art.win, theme.art.bg, ...Object.values(theme.art.sym)];
+  if (typeof RNImage.resolveAssetSource !== "function") return;  // web: assets are plain URLs, browser caches them
+  const uris = all.map((m) => RNImage.resolveAssetSource(m)?.uri).filter((u): u is string => !!u);
+  if (uris.length) Image.prefetch(uris).catch(() => undefined);
 }
 
-function Tile({ theme, id, cell, win, dim, blur, locked, testID }: {
+const Tile = React.memo(function Tile({ theme, id, cell, win, dim, blur, locked, testID }: {
   theme: SlotTheme; id: string; cell: number; win: boolean; dim: boolean; blur: boolean; locked: boolean; testID?: string;
 }) {
   const p = useSharedValue(1);
   useEffect(() => {
-    p.value = win ? withRepeat(withSequence(withTiming(1.14, { duration: 240 }), withTiming(0.98, { duration: 240 })), -1) : withTiming(1);
+    if (win) p.value = withRepeat(withSequence(withTiming(1.14, { duration: 240 }), withTiming(0.98, { duration: 240 })), -1);
+    else { cancelAnimation(p); p.value = 1; }
   }, [win, p]);
   const st = useAnimatedStyle(() => ({ transform: [{ scale: p.value }, { rotate: `${(p.value - 1) * 40}deg` }] }));
   const wild = id === Object.keys(theme.emoji)[0];
@@ -184,7 +218,7 @@ function Tile({ theme, id, cell, win, dim, blur, locked, testID }: {
       </LinearGradient>
     </View>
   );
-}
+});
 
 const COIN = require("../../assets/slots/tiger_coin.png");
 
@@ -206,6 +240,7 @@ function Coin({ i, h }: { i: number; h: number }) {
 }
 
 export function CoinShower({ count = 26, h = 800 }: { count?: number; h?: number }) {
+  count = Math.min(count, 22);  // keep the overlay light on low-end phones
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="none">
       {Array.from({ length: count }, (_, i) => <Coin key={i} i={i} h={h} />)}

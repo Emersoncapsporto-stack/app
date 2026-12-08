@@ -4,6 +4,7 @@ import React, { useEffect } from "react";
 import { StatusBar } from "expo-status-bar";
 import * as ScreenOrientation from "expo-screen-orientation";
 import { ActivityIndicator, LogBox, Platform, StyleSheet, View } from "react-native";
+import { RotateHint } from "@/src/components/rotate-hint";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 
@@ -12,8 +13,8 @@ import { ErrorBoundary } from "@/src/components/error-boundary";
 import { queryClient } from "@/src/query-client";
 import { colors } from "@/src/theme";
 
-// App screens are portrait; only the poker table switches to landscape (see app/room/[code].tsx).
-if (Platform.OS !== "web") ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => undefined);
+// The whole app plays lying down (landscape). On the web we can't lock it, so a "rotate your phone" hint shows in portrait.
+if (Platform.OS !== "web") ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE).catch(() => undefined);
 
 // Disable logbox errors etc so that users can see the app
 // and agent works as expected.
@@ -69,6 +70,7 @@ export default function RootLayout() {
             <AuthProvider>
               <StatusBar style="light" />
               <Gate />
+              <RotateHint />
             </AuthProvider>
           </KeyboardProvider>
         </QueryClientProvider>

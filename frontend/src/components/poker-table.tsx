@@ -23,15 +23,16 @@ const POS: Record<string, P> = {
   bottom: { x: 0.5, y: 0.95 }, midLeft: { x: 0.1, y: 0.66 }, upLeft: { x: 0.14, y: 0.24 }, upRight: { x: 0.86, y: 0.24 }, midRight: { x: 0.9, y: 0.66 },
 };
 // horizontal oval (landscape phones)
+// big oval filling the screen: seats on the rail, board band (x .3-.7, y .33-.61) always free
 const POS_LAND: Record<string, P> = {
-  bottom: { x: 0.5, y: 0.86 }, midLeft: { x: 0.05, y: 0.55 }, upLeft: { x: 0.27, y: 0.06 }, upRight: { x: 0.73, y: 0.06 }, midRight: { x: 0.95, y: 0.55 },
+  bottom: { x: 0.5, y: 1.06 }, midLeft: { x: 0.02, y: 0.5 }, upLeft: { x: 0.26, y: 0.0 }, upRight: { x: 0.74, y: 0.0 }, midRight: { x: 0.98, y: 0.5 },
 };
 /** up to 8 opponents evenly around the oval (tournament tables of 6–9 seats) */
 // 8 opponent anchors (clockwise from the hero) kept out of the board's horizontal band and away from the hero's cards
 const RING_P: P[] = [{ x: 0.13, y: 0.86 }, { x: 0.06, y: 0.66 }, { x: 0.06, y: 0.31 }, { x: 0.25, y: 0.09 },
   { x: 0.75, y: 0.09 }, { x: 0.94, y: 0.31 }, { x: 0.94, y: 0.66 }, { x: 0.87, y: 0.86 }];
-const RING_L: P[] = [{ x: 0.2, y: 0.9 }, { x: 0.03, y: 0.64 }, { x: 0.03, y: 0.28 }, { x: 0.27, y: 0.05 },
-  { x: 0.73, y: 0.05 }, { x: 0.97, y: 0.28 }, { x: 0.97, y: 0.64 }, { x: 0.8, y: 0.9 }];
+const RING_L: P[] = [{ x: 0.14, y: 0.92 }, { x: 0.01, y: 0.62 }, { x: 0.04, y: 0.18 }, { x: 0.3, y: -0.02 },
+  { x: 0.7, y: -0.02 }, { x: 0.96, y: 0.18 }, { x: 0.99, y: 0.62 }, { x: 0.86, y: 0.92 }];
 const RING_PICK: Record<number, number[]> = { 5: [1, 2, 3, 5, 6], 6: [1, 2, 3, 4, 5, 6], 7: [0, 1, 2, 3, 4, 5, 6], 8: [0, 1, 2, 3, 4, 5, 6, 7] };
 const ringPos = (k: number, land: boolean): Record<string, P> => {
   const out: Record<string, P> = { bottom: (land ? POS_LAND : POS).bottom };
@@ -55,9 +56,11 @@ type Props = {
   onRebuy: () => void; onAddon: () => void; onBackToTournament: () => void; onTopup: () => void;
   /** room chat button, shown at the bottom-left, above the action bar */
   chat?: React.ReactNode;
+  /** back / leave / share buttons shown in the side rail when the screen header is hidden (landscape) */
+  menu?: React.ReactNode;
 };
 
-export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onBackToTournament, onTopup, chat }: Props) {
+export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onBackToTournament, onTopup, chat, menu }: Props) {
   const st = room.state ?? {};
   const me: number | null = room.my_seat;
   const n: number = room.max_players;
@@ -139,6 +142,20 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
     return undefined;
   };
 
+  const hint = drawHint(myPl?.hole, st.board, room.variant === "omaha", st.my_hand_rank);
+  const handPills = (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 4 }}>
+      {st.my_hand_rank !== undefined && st.my_hand_rank !== null && st.phase !== "waiting" ? (
+        <View style={styles.handPill} testID="poker-my-hand"><Icon name="cards" size={14} color={colors.gold} />
+          <Text style={styles.handText}>{HAND_EN[st.my_hand_rank]}</Text></View>
+      ) : null}
+      {hint && !myPl?.folded ? (
+        <View style={[styles.handPill, styles.drawPill]} testID="poker-draw-hint"><Icon name="trending-up" size={14} color={colors.neonCyan} />
+          <Text style={[styles.handText, { color: colors.neonCyan }]}>{hint}</Text></View>
+      ) : null}
+    </View>
+  );
+
   const seatView = (s: number) => {
     const pos = posOfSeat[s];
     const a = xy(pos);
@@ -149,7 +166,7 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
     return (
       <View key={s} style={[styles.seat, { left: a.x - SEAT_W / 2, top: a.y - SEAT_H / 2 }]} pointerEvents="box-none">
         {seat ? (
-          <RoundSeat testID={`poker-seat-${isMe ? "me" : s}`} seat={isMe ? { ...seat, name: "Você" } : seat} size={isMe ? 46 : big ? 36 : 44}
+          <RoundSeat bubbleBelow={isLand && a.y < 70} testID={`poker-seat-${isMe ? "me" : s}`} seat={isMe ? { ...seat, name: "Você" } : seat} size={isLand ? (isMe ? 42 : 36) : isMe ? 46 : big ? 36 : 44}
             active={active} timeLeft={active ? left : 0} total={30} coins={f(seat.stack)}
             dealer={st.dealer === s && st.phase !== "waiting"} blind={st.phase === "playing" ? (st.sb_seat === s ? "SB" : st.bb_seat === s ? "BB" : undefined) : undefined}
             status={status(s)} winner={st.phase === "hand_over" && winners.includes(s)} bubble={bubbles[s]} />
@@ -169,6 +186,195 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
       </View>
     );
   };
+
+  if (isLand) {
+    return (
+      <View style={[styles.root, styles.rootLand, { paddingBottom: bottomInset }]}>
+      <LinearGradient colors={[colors.casinoTop, colors.casinoBottom]} style={StyleSheet.absoluteFill} />
+      <View style={styles.motifs} pointerEvents="none">
+        {["♠", "♥", "♣", "♦", "♠", "♥"].map((m, i) => <Text key={i} style={[styles.motif, { left: `${8 + i * 16}%`, top: i % 2 ? "8%" : "72%" }]}>{m}</Text>)}
+      </View>
+      <View style={styles.glow} pointerEvents="none" />
+
+        <View style={styles.sideRail} testID="poker-side-rail">
+          {menu}
+          <QuickReactions code={room.code} />
+          <Pressable testID="poker-hand-guide-btn" accessibilityLabel="Guia de mãos" style={styles.iconBtn} onPress={() => setGuide(true)}>
+            <Icon name="help-circle-outline" size={20} color={colors.gold} />
+          </Pressable>
+          <Pressable testID="poker-sound-toggle" accessibilityLabel="Som" style={styles.iconBtn} onPress={() => { soundSettings.setSfx(!sfx); setSfx(!sfx); }}>
+            <Icon name={sfx ? "volume-high" : "volume-off"} size={20} color={sfx ? colors.neonCyan : colors.muted} />
+          </Pressable>
+          {chat && !drawerOpen ? <View style={styles.railChat} testID="poker-chat-fab">{chat}</View> : null}
+        </View>
+        <View style={{ flex: 1 }}>
+      <View style={[styles.topBar, styles.topBarLand]} pointerEvents="box-none">
+        <View style={styles.topLeft}>
+          {ti ? (
+            <View style={styles.badge} testID="tournament-bar"><Icon name="trophy" size={14} color={colors.gold} />
+              <Text style={styles.badgeText} numberOfLines={1}>
+                {ti.prize_pool ? `Prêmio ${fmtUnit(ti.prize_pool, false)} · ` : ""}{ti.final_table ? "Mesa final" : ti.tables > 1 ? `Mesa ${ti.table_no}/${ti.tables}` : ti.name} · Nível {ti.level}{ti.remaining ? ` · ${ti.remaining} rest.` : ""}
+              </Text></View>
+          ) : null}
+          <Text style={styles.street} testID="poker-street">{room.status === "finished" ? "Encerrado" : STREET[st.street] ?? "Aguardando"}</Text>
+        </View>
+        <View style={{ alignItems: "flex-end", gap: 4 }}>
+          <View style={styles.badge} testID="poker-blind-badge"><Text style={styles.badgeText}>{room.cents ? "Micro · " : ""}Blind: {f(ti?.sb ?? st.sb)}/{f(ti?.bb ?? st.bb)}</Text></View>
+          <View style={[styles.stats, width < 800 && { display: "none" }]} testID="poker-stats">
+            {st.equity !== undefined && st.equity !== null ? <Stat id="equity" label="Vitória" value={`${st.equity}%`} color={colors.success} /> : null}
+            {potOdds !== null && myTurn ? <Stat id="potodds" label="Pot Odds" value={`${potOdds}%`} color={colors.neonCyan} /> : null}
+            {tableShare !== null ? <Stat id="share" label="% Mesa" value={`${tableShare}%`} color={colors.gold} /> : null}
+          </View>
+        </View>
+      </View>
+
+      <View style={[styles.tableWrap, styles.tableWrapLand]}>
+        <Image source={DEALER} style={[styles.dealer, styles.dealerLand]} contentFit="contain" testID="table-dealer" />
+        <DealerBanner room={room} />
+        {notice ? (
+          <Animated.View key={notice} entering={ZoomIn} style={styles.notice} testID="poker-seat-notice" pointerEvents="none">
+            <Icon name="swap-horizontal" size={14} color={colors.gold} />
+            <Text style={styles.noticeText} numberOfLines={1}>{notice}</Text>
+          </Animated.View>
+        ) : null}
+        <LinearGradient colors={[colors.gold, colors.brandPrimary, colors.tableRim]} style={styles.rail}>
+          <View style={styles.bevel}>
+            <LinearGradient colors={[colors.tableFeltBright, colors.tableFelt]} style={styles.felt} onLayout={(e: LayoutChangeEvent) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
+              <View style={styles.centerBox}>
+                {room.status !== "finished" ? (
+                  <Animated.View key={`pot-${st.pot}`} entering={ZoomIn.duration(220)} style={styles.pot} testID="poker-pot">
+                    <Icon name="poker-chip" size={16} color={colors.gold} />
+                    <Text style={styles.potText}>Pote: {f(st.pot ?? 0)}</Text>
+                  </Animated.View>
+                ) : null}
+                {st.runout && st.phase === "playing" ? (
+                  <Animated.View key={`ro-${st.board?.length}`} entering={ZoomIn.springify().damping(10)} style={styles.runoutBanner} testID="poker-runout-banner">
+                    <Icon name="fire" size={16} color={colors.gold} />
+                    <Text style={styles.runoutText}>{(st.board?.length ?? 0) >= 5 ? "E O RIVER É..." : (st.board?.length ?? 0) >= 4 ? "VEM O RIVER!" : "ALL-IN! VEM O TURN"}</Text>
+                  </Animated.View>
+                ) : null}
+                <View style={styles.board} testID="poker-board">
+                  {[0, 1, 2, 3, 4].map((i) =>
+                    st.board?.[i] ? (
+                      <Animated.View key={`${st.hand_no}-${i}`} entering={FlipInEasyY.duration(st.runout && i >= 3 ? 900 : 450).delay(i < 3 ? i * (st.runout ? 260 : 140) : 0)}
+                        style={st.runout && i === st.board.length - 1 ? styles.revealGlow : undefined}>
+                        <PlayingCard card={st.board[i]} size="board" />
+                      </Animated.View>
+                    ) : <View key={i} style={styles.emptyCard} />,
+                  )}
+                </View>
+              </View>
+            </LinearGradient>
+          </View>
+        </LinearGradient>
+
+        {box.w ? (
+          <View style={[StyleSheet.absoluteFill, styles.overlay]} pointerEvents="box-none">
+            {/* bets in front of each seat, flying in from the seat */}
+            {Object.keys(posOfSeat).map((k) => {
+              const s = Number(k);
+              const bet = p(s)?.bet;
+              if (!bet || room.status === "finished") return null;
+              const from = xy(posOfSeat[s]);
+              // hero chips sit beside the avatar (cards are above it on big tables); others stop short of the board
+              // side seats: chip goes straight inward next to the avatar, above the name plate
+              const side = Math.abs(from.x - center.x) > box.w * 0.3;
+              const to = s === me ? (isLand ? { x: from.x, y: box.h * 0.82 } : { x: from.x + 66, y: from.y - 10 })
+                : from.y > box.h * 0.75 ? { x: from.x + (from.x < center.x ? 1 : -1) * 34, y: from.y - 52 }  // bottom corners: up, clear of the hero's cards
+                : side ? { x: from.x + (from.x < center.x ? 1 : -1) * 58, y: from.y + 22 } : lerp(from, center, big ? 0.27 : 0.33);
+              return <ChipFly key={`b-${st.hand_no}-${st.street}-${s}-${bet}`} from={from} to={to} label={f(bet)} stay testID={`poker-bet-${s}`} />;
+            })}
+            {/* when a street closes, the bets slide into the pot */}
+            {collect.map((c) => posOfSeat[c.seat] ? (
+              <ChipFly key={`c-${c.key}-${c.seat}`} from={lerp(xy(posOfSeat[c.seat]), center, 0.42)} to={center} label={f(c.bet)} testID="poker-chip-collect" />
+            ) : null)}
+            {/* pot awarded to the winners */}
+            {st.phase === "hand_over" ? winners.map((s) => posOfSeat[s] ? (
+              <ChipFly key={`w-${st.hand_no}-${s}`} from={center} to={xy(posOfSeat[s])} label={`+${f((st.results ?? []).find((r: any) => r.seat === s)?.amount ?? 0)}`} />
+            ) : null) : null}
+            {Object.keys(posOfSeat).filter((k) => Number(k) !== me).map((k) => seatView(Number(k)))}
+
+          </View>
+        ) : null}
+      </View>
+
+          <View style={styles.brLand} pointerEvents="box-none">
+            {/* hero: seat + cards + hand label live BELOW the felt, never over the board */}
+            <View style={styles.heroBox} testID="poker-hero-box">
+              {me !== null && mySeat ? (
+                <RoundSeat testID="poker-seat-me" seat={{ ...mySeat, name: "Você" }} size={40} active={myTurn} timeLeft={myTurn ? left : 0} total={30} coins={f(mySeat.stack)}
+                  dealer={st.dealer === me && st.phase !== "waiting"} blind={st.phase === "playing" ? (st.sb_seat === me ? "SB" : st.bb_seat === me ? "BB" : undefined) : undefined}
+                  status={status(me)} winner={st.phase === "hand_over" && winners.includes(me)} bubble={bubbles[me]} compact />
+              ) : null}
+              {me !== null && myPl?.hole ? (
+                <View style={styles.hole} testID="poker-my-hole">
+                  {myPl.hole.map((c: string, k: number) => (
+                    <Animated.View key={`${st.hand_no}-${c}`} entering={SlideInDown.duration(380).delay(k * 140)} style={{ marginLeft: k ? -10 : 0, transform: [{ rotate: `${(k - (myPl.hole.length - 1) / 2) * 6}deg` }] }}>
+                      <PlayingCard card={c} size={myPl.hole.length > 2 ? "xs" : "sm"} dim={myPl.folded} highlight={winners.includes(me)} />
+                    </Animated.View>
+                  ))}
+                </View>
+              ) : null}
+              {handPills}
+            </View>
+            <View style={styles.brLeft} pointerEvents="box-none">
+        {st.phase === "hand_over" && st.results ? (
+          <View style={styles.result} testID="poker-hand-result">
+            {me !== null && winners.includes(me) ? <Text style={[styles.bigWin, { fontSize: 13 }]} testID="poker-you-win">VOCÊ GANHOU!</Text> : null}
+            {st.results.filter((r: any) => r.amount > 0).slice(0, 2).map((r: any) => (
+              <Text key={r.seat} style={styles.resultText} numberOfLines={1}>{r.seat === me ? "Você" : room.seats[r.seat]?.name ?? "Jogador"} +{f(r.amount)} · {r.hand}</Text>
+            ))}
+            <Text style={styles.small}>Próxima mão em instantes...</Text>
+          </View>
+        ) : null}
+        {room.status === "finished" && ti ? (
+          <View style={styles.result} testID="poker-tournament-finished">
+            <Text style={styles.resultText}>Torneio encerrado!</Text>
+            <ArcadeButton testID="poker-back-tournament" label="Ver resultado" tone="gold" onPress={onBackToTournament} style={{ flex: 0 }} />
+          </View>
+        ) : null}
+        {mySeat?.out ? <Text style={styles.small} testID="poker-eliminated">Você foi eliminado do torneio.</Text> : null}
+        {canRebuy || canAddon ? (
+          <View style={styles.row}>
+            {canRebuy ? <ArcadeButton testID="poker-rebuy-button" label="Rebuy" sub={`${f(ti.rebuy_fee)} → ${f(ti.rebuy_stack)}`} tone="green" disabled={busy} onPress={onRebuy} /> : null}
+            {canAddon ? <ArcadeButton testID="poker-addon-button" label="Add-on" sub={`${f(ti.addon_fee)} → ${f(ti.addon_stack)}`} tone="purple" disabled={busy} onPress={onAddon} /> : null}
+          </View>
+        ) : null}
+        {cashBust ? (
+          <View style={styles.result} testID="poker-bust">
+            <Text style={styles.resultText}>Suas fichas acabaram</Text>
+            <ArcadeButton testID="poker-topup-button" label="RECOMPRAR" sub={`${f(room.min_buy_in ?? room.stake * 20)} fichas da carteira`} tone="green" disabled={busy} onPress={onTopup} style={{ flex: 0 }} />
+          </View>
+        ) : null}
+        {refill > 0 && !myTurn && st.phase !== "hand_over" ? (
+          <Pressable testID="poker-refill-button" disabled={busy} onPress={() => { tap(); onTopup(); }} style={({ pressed }) => [styles.refill, pressed && { transform: [{ scale: 0.95 }] }, busy && { opacity: 0.5 }]}>
+            <Icon name="plus-circle" size={18} color={colors.onSuccess} />
+            <Text style={styles.refillText}>Recomprar +{f(refill)}</Text>
+          </Pressable>
+        ) : null}
+        {st.phase === "waiting" && !cashBust ? <Text style={styles.small} testID="poker-waiting">Aguardando pelo menos 2 jogadores com fichas...</Text> : null}
+            </View>
+            <View style={styles.brRight} pointerEvents="box-none">
+        {myTurn && info ? (
+          <PokerControls st={st} info={info} busy={busy} act={act} variant={room.variant} myBet={myPl?.bet ?? 0} cents={room.cents} hole={myPl?.hole} onOpenChange={setDrawerOpen} />
+        ) : st.phase === "playing" ? (
+          <Text style={styles.turnText} testID="poker-turn-indicator">{st.turn !== null ? `Vez de ${room.seats[st.turn]?.name?.split(" ")[0] ?? ""} · ${left}s` : ""}</Text>
+        ) : null}
+        {myTurn ? (
+          <View style={styles.timerWrap} testID="poker-turn-timer">
+            <View style={styles.timerTrack}>
+              <View style={[styles.timerFill, { width: `${Math.max(0, Math.min(1, left / 30)) * 100}%`, backgroundColor: left <= 5 ? colors.arcadeRed : colors.gold }]} />
+            </View>
+            <Text style={[styles.turnText, { color: left <= 5 ? colors.arcadeRed : colors.gold }]} testID="poker-turn-indicator">Sua vez · {left}s</Text>
+          </View>
+        ) : null}
+            </View>
+          </View>
+        </View>
+        <HandGuide open={guide} onClose={() => setGuide(false)} />
+      </View>
+    );
+  }
 
   return (
     <View style={[styles.root, { paddingBottom: bottomInset }]}>
@@ -190,7 +396,7 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
           {ti ? (
             <View style={styles.badge} testID="tournament-bar"><Icon name="trophy" size={14} color={colors.gold} />
               <Text style={styles.badgeText} numberOfLines={1}>
-                {ti.final_table ? "Mesa final" : ti.tables > 1 ? `Mesa ${ti.table_no}/${ti.tables}` : ti.name} · Nível {ti.level}{ti.remaining ? ` · ${ti.remaining} rest.` : ""}
+                {ti.prize_pool ? `Prêmio ${fmtUnit(ti.prize_pool, false)} · ` : ""}{ti.final_table ? "Mesa final" : ti.tables > 1 ? `Mesa ${ti.table_no}/${ti.tables}` : ti.name} · Nível {ti.level}{ti.remaining ? ` · ${ti.remaining} rest.` : ""}
               </Text></View>
           ) : null}
           <Text style={styles.street} testID="poker-street">{room.status === "finished" ? "Encerrado" : STREET[st.street] ?? "Aguardando"}</Text>
@@ -205,7 +411,7 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
         </View>
       </View>
 
-      <View style={[styles.tableWrap, isLand && { marginHorizontal: 70, marginTop: 52, marginBottom: 28, marginRight: 330 }]}>
+      <View style={styles.tableWrap}>
         <Image source={DEALER} style={styles.dealer} contentFit="contain" testID="table-dealer" />
         <DealerBanner room={room} />
         {notice ? (
@@ -256,7 +462,7 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
               // hero chips sit beside the avatar (cards are above it on big tables); others stop short of the board
               // side seats: chip goes straight inward next to the avatar, above the name plate
               const side = Math.abs(from.x - center.x) > box.w * 0.3;
-              const to = s === me ? { x: from.x + 66, y: from.y - 10 }
+              const to = s === me ? (isLand ? { x: from.x - 78, y: from.y - 14 } : { x: from.x + 66, y: from.y - 10 })
                 : from.y > box.h * 0.75 ? { x: from.x + (from.x < center.x ? 1 : -1) * 34, y: from.y - 52 }  // bottom corners: up, clear of the hero's cards
                 : side ? { x: from.x + (from.x < center.x ? 1 : -1) * 58, y: from.y + 22 } : lerp(from, center, big ? 0.27 : 0.33);
               return <ChipFly key={`b-${st.hand_no}-${st.street}-${s}-${bet}`} from={from} to={to} label={f(bet)} stay testID={`poker-bet-${s}`} />;
@@ -271,17 +477,8 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
             ) : null) : null}
             {Object.keys(posOfSeat).map((k) => seatView(Number(k)))}
       {/* my hole cards + live hand strength, beside my seat */}
-      <View style={[styles.mine, { left: xy("bottom").x - 70, width: 140, bottom: box.h - xy("bottom").y + (isLand ? 42 : 46) }]} pointerEvents="box-none">
-        <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 4 }}>
-          {st.my_hand_rank !== undefined && st.my_hand_rank !== null && st.phase !== "waiting" ? (
-            <View style={styles.handPill} testID="poker-my-hand"><Icon name="cards" size={14} color={colors.gold} />
-              <Text style={styles.handText}>{HAND_EN[st.my_hand_rank]}</Text></View>
-          ) : null}
-          {drawHint(myPl?.hole, st.board, room.variant === "omaha", st.my_hand_rank) && !myPl?.folded ? (
-            <View style={[styles.handPill, styles.drawPill]} testID="poker-draw-hint"><Icon name="trending-up" size={14} color={colors.neonCyan} />
-              <Text style={[styles.handText, { color: colors.neonCyan }]}>{drawHint(myPl?.hole, st.board, room.variant === "omaha", st.my_hand_rank)}</Text></View>
-          ) : null}
-        </View>
+      <View style={[styles.mine, isLand ? { left: xy("bottom").x + 44, width: 120, top: xy("bottom").y - 44 } : { left: xy("bottom").x - 70, width: 140, bottom: box.h - xy("bottom").y + 46 }]} pointerEvents="box-none">
+        {isLand ? null : handPills}
         {me !== null && myPl?.hole ? (
           <View style={styles.hole} testID="poker-my-hole">
             {myPl.hole.map((c: string, k: number) => (
@@ -299,7 +496,7 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
       </View>
 
       {/* bottom action bar & messages, below my seat */}
-      <View style={[styles.br, isLand && styles.brLand, isLand && { bottom: bottomInset + spacing.sm }]} pointerEvents="box-none">
+      <View style={styles.br} pointerEvents="box-none">
         {chat && !drawerOpen ? <View style={styles.chatFab} testID="poker-chat-fab">{chat}</View> : null}
         {st.phase === "hand_over" && st.results ? (
           <View style={styles.result} testID="poker-hand-result">
@@ -384,17 +581,26 @@ function ChipFly({ from, to, label, stay, testID }: { from: P; to: P; label: str
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  motifs: { ...StyleSheet.absoluteFillObject },
+  motifs: { ...StyleSheet.absoluteFill },
   motif: { position: "absolute", fontSize: 56, color: "rgba(255,255,255,0.04)" },
   glow: { position: "absolute", alignSelf: "center", top: "20%", width: "70%", height: "60%", borderRadius: 400, backgroundColor: "rgba(160,90,255,0.10)" },
   topBar: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: spacing.md, paddingTop: 4, zIndex: 3 },
   topLeft: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: spacing.xs, flexShrink: 1 },
-  brLand: { position: "absolute", right: spacing.sm, width: 310, paddingHorizontal: 0 },
+  rootLand: { flexDirection: "row" },
+  sideRail: { width: 56, alignItems: "center", gap: 6, paddingTop: 6, paddingLeft: 4, zIndex: 5 },
+  railChat: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.hudNavy, borderWidth: 2, borderColor: colors.gold, alignItems: "center", justifyContent: "center" },
+  topBarLand: { position: "absolute", top: 0, left: 0, right: 0, paddingHorizontal: spacing.sm, paddingTop: 2, zIndex: 6 },
+  tableWrapLand: { marginTop: 46, marginBottom: 4, marginLeft: 40, marginRight: 44 },
+  heroBox: { flexDirection: "row", alignItems: "center", gap: spacing.sm, marginRight: "auto", paddingLeft: spacing.xs },
+  brLand: { flexDirection: "row", alignItems: "flex-end", justifyContent: "flex-end", gap: spacing.sm, paddingHorizontal: spacing.sm, paddingBottom: 4, minHeight: 58 },
+  brLeft: { position: "absolute", alignSelf: "center", left: "30%", right: "30%", bottom: "100%", marginBottom: 0, alignItems: "center", justifyContent: "flex-end", gap: 4, zIndex: 8 },
+  brRight: { width: 400, maxWidth: "62%", gap: 4 },
   badge: { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: colors.glass, borderWidth: 1, borderColor: colors.gold, borderRadius: radius.pill, paddingHorizontal: spacing.sm, height: 26, maxWidth: 220 },
   badgeText: { color: colors.gold, fontWeight: "900", fontSize: 12 },
   street: { color: colors.onSurfaceTertiary, fontWeight: "900", fontSize: 11, letterSpacing: 1.5, textTransform: "uppercase" },
   tableWrap: { flex: 1, marginTop: 64, marginBottom: spacing.xl, marginHorizontal: 44 },
   dealer: { position: "absolute", width: 80, height: 86, top: -70, alignSelf: "center", zIndex: 0 },
+  dealerLand: { width: 52, height: 56, top: -44 },
   rail: { flex: 1, borderRadius: 999, padding: 7, shadowColor: "#000", shadowOpacity: 0.6, shadowRadius: 14, shadowOffset: { width: 0, height: 8 }, elevation: 10 },
   bevel: { flex: 1, borderRadius: 999, padding: 5, backgroundColor: colors.cardBlack },
   felt: { flex: 1, borderRadius: 999, alignItems: "center", justifyContent: "center", overflow: "hidden" },

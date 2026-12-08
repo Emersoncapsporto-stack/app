@@ -1,0 +1,36 @@
+{
+  "summary": "Frontend retest of the iteration_32 open items, at 844x390 and 740x360 on the Expo preview with 5-player poker rooms. Found and fixed one regression: on react-native-web, the new top-seat 'bubbleBelow' style used bottom:undefined, which did not override bottom:'100%'. The bubble got both top and bottom set to 100%, collapsed to 8px tall, and the chat text spilled onto the felt with no background. Changed it to bottom:'auto' in round-seat.tsx and re-exported web_dist. After the fix, the top-seat bubbles are at y=101 (h=36), fully on screen, and do not cover the top action pills (y=8-11). The 740 stats pills are hidden (poker-stats not rendered). The lobby at 844 has no 'Baixar App' or 'Mesas livres', and the game cards start at y=260, above the tab bar at y=327. The admin gate works: 'Desbloquear' is disabled while the reset form is open and tapping it sends no POST; Cancel closes the form; the 503 'Código de recuperação não configurado' still shows; the real PIN still elevates. Regression checks pass: the board probe shows no overlaps at either size, the hero is in the bottom bar, a slot spin debits 1, the 4p truco signal toggle is visible (44px tall) and the 2p game has none. The showdown result shows at most 2 winner lines, but it still overlaps the board in some cases (see ui_bugs).",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "RoundSeat bubbleBelow (FIXED by T1)", "issue": "On web, bubbleBelow {bottom: undefined} did not reset bottom:'100%', because RNW skips undefined values. The bubble ended up 8px tall at y=101 and the text overflowed without a background. Fixed with bottom:'auto' for both bubbleBelow and bubbleTailUp. Verified: the bubbles are now 130x36 at y=101.", "testID": "poker-seat-2-bubble, poker-seat-3-bubble", "priority": "HIGH (fixed)"},
+      {"component": "Poker showdown result (740x360)", "issue": "Usually there is no overlap: the result is at y=229..276 and the board at y=143..209. When the hero wins, the 'VOCÊ GANHOU!' line makes the box 75px tall (y=202) and it covers the bottom 6-7px of the board cards. In one hand where the hero had lost chips, the box was at y=181 and covered 28px of the board (area 4396 px²). Likely cause: poker-refill-button (minHeight 44, plus a 4px gap) renders in the same brLeft column. That column grows upward from bottom:'100%' of the bottom bar, so the result is pushed up 48px. I did not re-hit the refill state to confirm. Reference: poker-table.tsx:320-350 and the brLeft style at line 596.", "testID": "poker-hand-result", "priority": "MEDIUM"},
+      {"component": "Poker side-seat bubble", "issue": "Side seats (y>=70) still put the bubble above the avatar. At 844, the seat-4 bubble (y=93..131) covers its own status pill (y=123, area 408 px²). In iteration_32, seat 1 did the same at 740.", "testID": "poker-seat-4-bubble / poker-seat-1-bubble", "priority": "LOW"},
+      {"component": "Poker top-seat bubble vs. street notice", "issue": "The lowered top-seat bubbles (y=101..137) can overlap the wide street notice ('Showdown! Quem leva o pote?', about y=103..133) for the ~2s it is shown. This happened with the seat-2 bubble at 844 and the seat-3 bubble at 740.", "testID": "poker-seat-notice", "priority": "LOW"},
+      {"component": "Icon font load", "issue": "In one preview load, right after Metro rebuilt, a red toast 'Failed to load font MaterialDesignIcons' appeared and every rail icon showed as a box. It did not happen on the next loads. It is probably a fontfaceobserver timeout on a slow load, but real users on slow 3G could see it. Consider not showing a toast for font timeouts and retrying the load.", "testID": "", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Lobby 844x390", "issues": ["The game cards now start at y=260, above the tab bar at y=327. Only the top 67px (the icons) shows; the TRUCO/POKER titles are below the tab bar. This meets the request. Optional: shorten the landscape game cards so their titles are visible."]},
+      {"screen": "Admin gate", "issues": ["After 'Cancelar redefinição', the new PIN typed in the reset form (e.g. 246802) stays in admin-pin-input and 'Desbloquear' becomes enabled. Tapping it would count as a wrong-PIN attempt. The red 503 error also stays. Suggest clearing pin and err in the cancel handler (admin-gate.tsx:169). The cancel link is 143x43, just under 44px."]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/ui_iter33_chat.py", "/app/backend/tests/ui_iter31_landscape_setup.py", "/app/backend/tests/ui_iter32_poker_probe.js"],
+  "action_items": [
+    "Poker landscape showdown: keep poker-hand-result clear of the board when poker-refill-button or 'VOCÊ GANHOU!' is shown. For example, put the refill button beside the result instead of in the same column, or cap the result's top at the board's bottom.",
+    "Admin gate cancel: also run setPin('') and setErr('') so a leftover new PIN cannot be sent to /admin/elevate.",
+    "Optional: side-seat bubbles should not cover their own status pill; avoid the bubble/notice overlap; do not show a toast for icon-font timeouts."
+  ],
+  "critical_code_review_comments": [
+    "round-seat.tsx: never use `prop: undefined` to override a style on react-native-web. Use 'auto' (now fixed at lines 144-145).",
+    "poker-table.tsx brLeft is one absolutely positioned column that grows upward and holds the result, rebuy/add-on, bust and refill. Any extra child pushes the result into the board."
+  ],
+  "updated_files": ["/app/frontend/src/components/round-seat.tsx (bubbleBelow/bubbleTailUp bottom:'auto')", "/app/backend/web_dist (re-exported)", "/app/backend/tests/ui_iter33_chat.py (new helper)"],
+  "success_rate": {"backend": "n/a (frontend only)", "frontend": "about 88%: 6/6 requested items verified after the bubble fix. Showdown/board overlap remains in 2 of 4 hands (6-7px) and once (28px) in the refill state."},
+  "seed_data_creation": "Temporary poker rooms PG9CZ9, DVNLVQ, K2EM6R (tokens 7-11) and truco rooms EP3ZTF/N4KEZF (tokens 1-6) were created and then left with ui_iter32_cleanup.py. Chat messages were sent in the poker rooms. One slot spin was made with test_token_7 (-1). One POST /admin/pin/reset was sent with a fake code (503). The real PIN was not changed.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "The app forces landscape: portrait shows 'Gire o celular', so use 844x390. A poker hero who closes the browser is marked offline and removed, so create a new room for each browser session (ui_iter31_landscape_setup.py 5 4 300, hero test_token_7). Post chat from inside the page with fetch, using Bearer test_token_8..11. The public preview URL serves Expo dev, not web_dist.",
+  "rca_of_issue": "Bubble collapse: styles.bubble had bottom:'100%', and bubbleBelow added {bottom: undefined, top:'100%'}. RNW's style resolver drops undefined values, so the element kept both top and bottom at 100% and its height shrank to its padding (8px). Mitigation applied: bottom:'auto'."
+}

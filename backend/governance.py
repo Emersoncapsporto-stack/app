@@ -1,5 +1,7 @@
 """Platform governance: settings (gain %/rake, fees, split), limits, feature switches, roles, agents (promoters),
 moderation and an append-only audit log. Server wires its helpers in through `init()`."""
+import hmac
+import os
 import hashlib
 import secrets
 import time
@@ -30,7 +32,7 @@ DEFAULTS = {
 }
 SETTINGS: dict = {**DEFAULTS, "limits": dict(DEFAULTS["limits"]), "features": dict(DEFAULTS["features"]), "slot": dict(DEFAULTS["slot"])}
 FEATURE_NAMES = {"cash_poker": "Mesas de poker cash", "truco": "Truco", "tournaments": "Torneios",
-                 "rebuys": "Recompras e add-ons", "slot": "Slots (Tigre e Dragão)"}
+                 "rebuys": "Recompras e add-ons", "slot": "Slots (Tigre, Dragão e Carnaval)"}
 BUYIN_KINDS = ["poker_buyin", "truco_stake", "tournament_entry", "tournament_rebuy", "tournament_addon"]
 
 
@@ -204,6 +206,32 @@ async def set_pin(body: PinSetupIn, request: Request, user=Depends(_user)):
     h = bcrypt.hashpw(body.pin.encode(), bcrypt.gensalt(12)).decode()
     await CTX["db"].users.update_one({"user_id": user["user_id"]}, {"$set": {"pin_hash": h}})
     await security_log("pin_set", request, user)
+    return {"ok": True}
+
+
+class PinResetIn(BaseModel):
+    reset_code: str = Field(min_length=8, max_length=128)
+    pin: str = Field(pattern=r"^\d{6}$")
+
+
+@router.post("/admin/pin/reset")
+async def reset_pin(body: PinResetIn, request: Request, user=Depends(_user)):
+    """Forgot the Master PIN: the owner proves control of the deployment with the recovery code kept as the
+    ADMIN_PIN_RESET_CODE secret (never stored in code/DB). Brute-force protected; the PIN is stored only as a bcrypt hash."""
+    if role_of(user) != "owner":
+        raise HTTPException(403, "Só o dono pode redefinir o PIN")
+    keys = (f"ip:{client_ip(request)}", f"user:{user['user_id']}", "pin_reset")
+    check_lock(*keys)
+    secret = os.environ.get("ADMIN_PIN_RESET_CODE", "")
+    if not secret:
+        raise HTTPException(503, "Código de recuperação não configurado")
+    if not hmac.compare_digest(body.reset_code.strip().encode(), secret.encode()):
+        await register_fail(request, user, "pin_reset", *keys)
+        raise HTTPException(403, "Código de recuperação incorreto")
+    clear_fails(*keys)
+    h = bcrypt.hashpw(body.pin.encode(), bcrypt.gensalt(12)).decode()
+    await CTX["db"].users.update_one({"user_id": user["user_id"]}, {"$set": {"pin_hash": h}})
+    await security_log("pin_reset", request, user)
     return {"ok": True}
 
 

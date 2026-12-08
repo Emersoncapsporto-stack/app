@@ -22,6 +22,8 @@ type Props = {
   status?: SeatStatus;
   winner?: boolean;
   bubble?: string;
+  /** render the chat bubble under the seat (seats at the top edge of the screen) */
+  bubbleBelow?: boolean;
   /** metallic frame colour */
   frame?: "gold" | "blue";
   compact?: boolean;
@@ -38,7 +40,7 @@ const TONE: Record<SeatStatus["tone"], [string, string]> = {
 };
 
 /** Circular avatar with metallic frame, radial turn timer, dealer/blind chips and floating status badge. */
-export function RoundSeat({ seat, testID, size = 50, active, timeLeft = 0, total = 40, coins, dealer, blind, status, winner, bubble, frame = "gold", compact, bot }: Props) {
+export function RoundSeat({ seat, testID, size = 50, active, timeLeft = 0, total = 40, coins, dealer, blind, status, winner, bubble, bubbleBelow, frame = "gold", compact, bot }: Props) {
   const pulse = useRef(new Animated.Value(1)).current;
   useEffect(() => {
     if (!winner) return;
@@ -61,9 +63,9 @@ export function RoundSeat({ seat, testID, size = 50, active, timeLeft = 0, total
   return (
     <View style={styles.wrap} testID={testID}>
       {bubble ? (
-        <Reanimated.View key={bubble} entering={BounceIn.duration(420)} style={styles.bubble} testID={`${testID}-bubble`}>
+        <Reanimated.View key={bubble} entering={BounceIn.duration(420)} style={[styles.bubble, bubbleBelow && styles.bubbleBelow]} testID={`${testID}-bubble`}>
           <Text style={[styles.bubbleText, [...bubble].length <= 2 && styles.bubbleEmoji]} numberOfLines={2}>{bubble}</Text>
-          <View style={styles.bubbleTail} />
+          <View style={[styles.bubbleTail, bubbleBelow && styles.bubbleTailUp]} />
         </Reanimated.View>
       ) : null}
       {winner ? (
@@ -139,5 +141,7 @@ const styles = StyleSheet.create({
   coinRow: { flexDirection: "row", alignItems: "center", gap: 2 },
   coins: { color: colors.gold, fontSize: 10, fontWeight: "800", fontVariant: ["tabular-nums"] },
   bubble: { position: "absolute", bottom: "100%", backgroundColor: colors.surfaceInverse, borderRadius: radius.md, paddingHorizontal: spacing.sm, paddingVertical: 4, marginBottom: 4, width: 130, zIndex: 5 },
+  bubbleBelow: { bottom: "auto", top: "100%", marginBottom: 0, marginTop: 4 },
+  bubbleTailUp: { bottom: "auto", top: -5 },
   bubbleText: { color: colors.onSurfaceInverse, fontSize: 12, fontWeight: "700", textAlign: "center" },
 });

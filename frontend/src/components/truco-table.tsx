@@ -1,13 +1,13 @@
 import { router } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import React, { useEffect, useRef, useState } from "react";
-import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { Modal, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   SlideInDown, SlideInLeft, SlideInRight, SlideInUp, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming, ZoomIn,
 } from "react-native-reanimated";
 
-import { fmt } from "@/src/api";
+import { api, fmt } from "@/src/api";
 import { ArcadeButton } from "@/src/components/arcade-button";
 import { PlayingCard } from "@/src/components/playing-card";
 import { RoundSeat } from "@/src/components/round-seat";
@@ -39,7 +39,9 @@ const SWEEP: Record<Pos, { x: number; y: number }> = { bottom: { x: 0, y: 280 },
 
 type Props = { room: any; act: (action: string, extra?: any) => void; busy: boolean; onRematch: () => void; bottomInset: number; onResume: () => void;
   /** room chat button, bottom-left */
-  chat?: React.ReactNode };
+  chat?: React.ReactNode;
+  /** back / leave / share shown in the side panel when the screen header is hidden (landscape) */
+  menu?: React.ReactNode };
 
 /** flag the card that took the trick (covered cards never win; a tie has no single best card) */
 const markBest = (cards: any[], st: any) => {
@@ -51,7 +53,9 @@ const markBest = (cards: any[], st: any) => {
 
 const reasonIsRun = (st: any) => String(st?.last_result?.reason ?? "").startsWith("correu");
 
-export function TrucoTable({ room, act, busy, onRematch, bottomInset, onResume, chat }: Props) {
+export function TrucoTable({ room, act, busy, onRematch, bottomInset, onResume, chat, menu }: Props) {
+  const { width: winW, height: winH } = useWindowDimensions();
+  const land = winW > winH;
   const st = room.state;
   const me: number = room.my_seat ?? 0;
   const n: number = room.max_players;
@@ -162,11 +166,12 @@ export function TrucoTable({ room, act, busy, onRematch, bottomInset, onResume, 
   };
 
   return (
-    <View style={styles.root}>
+    <View style={[styles.root, land && styles.rootLand]}>
       <LinearGradient colors={[colors.navyTop, colors.navyBottom]} style={StyleSheet.absoluteFill} />
+      <View style={{ flex: 1 }}>
       <TrucoHud st={st} myTeam={myTeam} four={n === 4} />
 
-      <View style={styles.rim}>
+      <View style={[styles.rim, land && styles.rimLand]}>
         <LinearGradient colors={[colors.feltEmerald, colors.feltEmeraldDark]} style={styles.felt}>
           <View style={styles.watermark} pointerEvents="none">
             <Text style={styles.wmText}>♠ ♥</Text>
@@ -212,9 +217,12 @@ export function TrucoTable({ room, act, busy, onRematch, bottomInset, onResume, 
           </View>
         </LinearGradient>
       </View>
+      </View>
 
-      <View style={[styles.bottom, { paddingBottom: bottomInset + spacing.sm }]}>
-        {chat ? <View style={styles.chatFab} testID="truco-chat-fab">{chat}</View> : null}
+      <View style={[styles.bottom, { paddingBottom: bottomInset + spacing.sm }, land && styles.bottomLand]}>
+        {land ? (
+          <View style={styles.landMenu}>{menu}{chat ? <View style={styles.landChat} testID="truco-chat-fab">{chat}</View> : null}</View>
+        ) : chat ? <View style={styles.chatFab} testID="truco-chat-fab">{chat}</View> : null}
         {!spectator && bots.includes(me) && st.phase !== "game_over" ? (
           <Pressable testID="truco-bot-banner" onPress={onResume} style={styles.botBanner}>
             <Icon name="robot" size={22} color={colors.onSurfaceInverse} />
@@ -237,6 +245,7 @@ export function TrucoTable({ room, act, busy, onRematch, bottomInset, onResume, 
             </View>
           </View>
         ) : null}
+        {n === 4 && !spectator && st.phase === "playing" ? <SignalBar code={room.code} partnerSignal={st.partner_signal} /> : null}
         {onze && !myOnze && st.phase === "playing" ? <Text style={styles.waitText}>Rivais decidindo a mão de onze... {left}s</Text> : null}
 
         {pending ? (
@@ -298,6 +307,37 @@ export function TrucoTable({ room, act, busy, onRematch, bottomInset, onResume, 
 
       {callout && st.phase !== "game_over" ? <TrucoCallout key={callout.id} c={callout} /> : null}
       <MatchEnd room={room} myTeam={myTeam} onRematch={onRematch} />
+    </View>
+  );
+}
+
+const SIGNALS: [string, string][] = [["zap", "Zap"], ["copas", "Copas"], ["espadilha", "Espadilha"], ["pica_fumo", "Pica-fumo"], ["tres", "Tem 3"], ["manilha", "Manilha"], ["nada", "Nada"]];
+
+/** Truco em dupla: secret signals to the partner. The server only ever sends a signal to the sender's partner. */
+function SignalBar({ code, partnerSignal }: { code: string; partnerSignal?: { s: string; at: number } | null }) {
+  const [open, setOpen] = useState(false);
+  const send = async (s: string) => {
+    setOpen(false);
+    try { await api(`/rooms/${code}/signal`, { body: { signal: s } }); } catch { /* ignore */ }
+  };
+  const label = partnerSignal ? SIGNALS.find(([k]) => k === partnerSignal.s)?.[1] : null;
+  return (
+    <View style={styles.sigWrap}>
+      {label ? (
+        <Animated.View key={`${partnerSignal?.at}`} entering={ZoomIn} style={styles.sigPartner} testID="truco-partner-signal">
+          <Icon name="eye" size={14} color={colors.onSurfaceInverse} /><Text style={styles.sigPartnerText}>Parceiro: {label}</Text>
+        </Animated.View>
+      ) : null}
+      {open ? (
+        <View style={styles.sigRow}>
+          {SIGNALS.map(([k, l]) => (
+            <Pressable key={k} testID={`truco-signal-${k}`} onPress={() => send(k)} style={styles.sigChip}><Text style={styles.sigChipText}>{l}</Text></Pressable>
+          ))}
+        </View>
+      ) : null}
+      <Pressable testID="truco-signal-toggle" onPress={() => setOpen((o) => !o)} style={styles.sigBtn}>
+        <Icon name="hand-wave" size={16} color={colors.gold} /><Text style={styles.sigBtnText}>Sinais (só o parceiro vê)</Text>
+      </Pressable>
     </View>
   );
 }
@@ -410,6 +450,7 @@ function MatchEnd({ room, myTeam, onRematch }: { room: any; myTeam: number; onRe
         <Animated.View entering={ZoomIn.springify().damping(12)} style={[styles.modal, { borderColor: won ? colors.gold : colors.arcadeRed }]} testID="truco-game-over">
           <Icon name={won ? "trophy" : "emoticon-sad-outline"} size={54} color={won ? colors.gold : colors.arcadeRed} />
           <Text style={[styles.bigResult, { color: won ? colors.gold : colors.arcadeRed }]} testID="truco-game-over-title">{won ? "VITÓRIA!" : "DERROTA!"}</Text>
+          {st.last_result?.reason === "abandono" ? <Text style={styles.waitText} testID="truco-abandon-text">{won ? (n === 4 ? "A dupla adversária abandonou a mesa" : "O adversário abandonou a mesa") : (n === 4 ? "Sua dupla abandonou a mesa" : "Você abandonou a mesa")}</Text> : null}
           <Text style={styles.score}>{st.scores[myTeam]} × {st.scores[1 - myTeam]}</Text>
           {room.tournament ? (
             <Text style={styles.waitText}>{won ? "Você avança na chave do torneio!" : "Você foi eliminado do torneio"}</Text>
@@ -445,6 +486,19 @@ const styles = StyleSheet.create({
   botBtn: { backgroundColor: colors.onSurfaceInverse, borderRadius: radius.pill, paddingHorizontal: spacing.md, height: 32, justifyContent: "center" },
   botBtnText: { color: colors.neonCyan, fontWeight: "900", fontSize: 12 },
   root: { flex: 1 },
+  rootLand: { flexDirection: "row" },
+  sigWrap: { alignItems: "center", gap: 4 },
+  sigRow: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 4 },
+  sigChip: { minHeight: 44, paddingHorizontal: spacing.sm, borderRadius: radius.pill, backgroundColor: colors.hudNavy, borderWidth: 1, borderColor: colors.gold, justifyContent: "center" },
+  sigChipText: { color: colors.onSurface, fontWeight: "800", fontSize: 12 },
+  sigBtn: { flexDirection: "row", alignItems: "center", gap: 4, minHeight: 44, paddingHorizontal: spacing.md, borderRadius: radius.pill, backgroundColor: colors.glass, borderWidth: 1, borderColor: colors.gold },
+  sigBtnText: { color: colors.gold, fontWeight: "800", fontSize: 12 },
+  sigPartner: { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: colors.gold, borderRadius: radius.pill, paddingHorizontal: spacing.md, paddingVertical: 4 },
+  sigPartnerText: { color: colors.onSurfaceInverse, fontWeight: "900", fontSize: 13 },
+  rimLand: { borderRadius: 120, marginTop: 4 },
+  bottomLand: { width: "42%", maxWidth: 420, justifyContent: "flex-end", paddingTop: spacing.xs },
+  landMenu: { flexDirection: "row", gap: spacing.xs, justifyContent: "flex-end", marginBottom: "auto" },
+  landChat: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.hudNavy, borderWidth: 2, borderColor: colors.gold, alignItems: "center", justifyContent: "center" },
   rim: { flex: 1, margin: spacing.sm, borderRadius: 150, borderWidth: 4, borderColor: colors.neonCyan, padding: 3, backgroundColor: colors.navyBottom,
     shadowColor: colors.neonCyan, shadowOpacity: 0.9, shadowRadius: 16, shadowOffset: { width: 0, height: 0 }, elevation: 12 },
   felt: { flex: 1, borderRadius: 145, overflow: "hidden", alignItems: "center", justifyContent: "center", borderWidth: 3, borderColor: colors.feltEmeraldDark },

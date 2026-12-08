@@ -10,7 +10,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api, fmt } from "@/src/api";
 import { useAuth } from "@/src/auth";
 import {
-  Bulbs, CoinShower, GlowRing, Mascot, Rays, Reel, RollUp, SLOT_THEMES, SlotSymbol, SpinGlyph, WinTitle, tierOf,
+  Bulbs, CoinShower, GlowRing, Mascot, Rays, Reel, RollUp, SLOT_THEMES, SlotSymbol, SpinGlyph, WinTitle, prefetchSlotArt, tierOf,
 } from "@/src/components/slot-fx";
 import { ErrorText, Icon, tap } from "@/src/components/ui";
 import { fx, initSound, soundSettings } from "@/src/sound";
@@ -52,7 +52,6 @@ export default function Slot() {
   const gid = params.game && SLOT_THEMES[params.game] ? params.game : "tiger";
   const T = SLOT_THEMES[gid];
   const ALL = Object.keys(T.emoji).filter((k) => k !== "blank");
-  const rand = () => Array.from({ length: 9 }, () => ALL[Math.floor(Math.random() * ALL.length)]);
 
   const cfg = useQuery({ queryKey: ["slot-config", gid], queryFn: () => api<any>(`/slot/config?game_id=${gid}`) });
   const hist = useQuery({ queryKey: ["slot-history"], queryFn: () => api<any[]>("/slot/history") });
@@ -74,12 +73,12 @@ export default function Slot() {
   const [freeAvail, setFreeAvail] = useState(false);
   const stopAuto = useRef(false);
 
-  useEffect(() => { initSound(); }, []);
+  useEffect(() => { initSound(); prefetchSlotArt(T); }, [T]);
   useEffect(() => { if (cfg.data) { setBalance(cfg.data.balance); setFreeAvail(!!cfg.data.free_spin); if (!cfg.data.bets.includes(bet)) setBet(cfg.data.bets[0] ?? 1); } }, [cfg.data]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const c = cfg.data;
   const bets: number[] = c?.bets ?? [1];
-  const winCells = new Set<number>((res?.wins ?? []).flatMap((w: any) => LINES[w.line]));
+  const winCells = React.useMemo(() => new Set<number>((res?.wins ?? []).flatMap((w: any) => LINES[w.line])), [res]);
   const dailyLeft = res?.daily_left !== undefined ? res.daily_left : c?.daily_left;
   const limitHit = dailyLeft === 0;
   const cell = frameW ? Math.floor((frameW - PAD * 2 - GAP * 2) / 3) : 0;
@@ -104,10 +103,10 @@ export default function Slot() {
     const spinMs = turbo ? 500 : 1200;
     let r: any;
     try {
+      // reels scroll on the UI thread; only a light tick sound runs here (no per-frame React state updates)
       while (Date.now() - t0 < spinMs) {
-        setGrid(rand());
         fx("reelTick");
-        await sleep(turbo ? 55 : 85);
+        await sleep(turbo ? 110 : 170);
       }
       r = await reqP;
     } catch (e: any) {
@@ -119,12 +118,9 @@ export default function Slot() {
     const respin = r.feature?.type === "respin" || (r.feature && r.feature.frames);
     const base = respin ? r.feature.frames[0] : r.grid;
     // reels stop one by one, left to right; the last reel teases a little longer
+    setGrid(base);
     for (let col = 0; col < 3; col++) {
-      const ticks = turbo ? 2 : col === 2 ? 7 : 4;
-      for (let k = 0; k < ticks; k++) {
-        setGrid((g) => g.map((s, i) => (i % 3 > col ? rand()[i] : i % 3 === col ? (k === ticks - 1 ? base[i] : rand()[i]) : s)));
-        await sleep(turbo ? 45 : 80);
-      }
+      await sleep(turbo ? 90 : col === 2 ? 560 : 320);  // the last reel teases a little longer
       setStopped((st) => st.map((v, i) => (i <= col ? true : v)));
       fx("reelStop");
     }
@@ -200,45 +196,29 @@ export default function Slot() {
   }
 
   const spinDisabled = (spinning && !autoLeft) || (limitHit && !autoLeft);
+  const land = winW > winH;
   // size everything from the screen so the reels, the win strip and the spin bar all fit without scrolling
-  const mascotH = Math.max(70, Math.min(210, winH - 700));
+  const mascotH = land ? Math.max(80, Math.min(200, winH - 190)) : Math.max(70, Math.min(210, winH - 700));
   const fixedH = insets.top + 56 + mascotH + 28 + 88 + 150 + insets.bottom;
-  const cabW = Math.max(240, Math.min(400, winW - 24, (winH - fixedH - 30) / 0.97));
+  const cabW = land ? Math.max(200, Math.min(420, winH - insets.top - insets.bottom - 56 - 44, winW * 0.4))
+    : Math.max(240, Math.min(400, winW - 24, (winH - fixedH - 30) / 0.97));
 
-  return (
-    <View style={[styles.root, { backgroundColor: T.bottom }]}>
-      <Image source={T.art.bg} style={StyleSheet.absoluteFill} contentFit="cover" />
-      <LinearGradient colors={["transparent", colors.slotDim, T.bottom]} locations={[0, 0.55, 1]} style={StyleSheet.absoluteFill} />
-      <View style={[styles.header, { paddingTop: insets.top + spacing.sm }]}>
-        <Pressable testID="slot-back" hitSlop={10} style={styles.iconBtn} onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}>
-          <Icon name="arrow-left" size={24} color={colors.onSurface} />
-        </Pressable>
-        <View style={styles.balance} testID="slot-balance">
-          <Icon name="poker-chip" size={16} color={colors.gold} />
-          <Text style={styles.balanceText}>{fmt(balance ?? c?.balance)}</Text>
-        </View>
-        <View style={{ flex: 1 }} />
-        <Pressable testID="slot-info" hitSlop={10} style={styles.iconBtn} onPress={() => setInfo(true)}>
-          <Icon name="information-outline" size={22} color={colors.onSurface} />
-        </Pressable>
-        <Pressable testID="slot-mute" hitSlop={10} style={styles.iconBtn}
-          onPress={async () => { await soundSettings.setSfx(muted); setMuted(!muted); }}>
-          <Icon name={muted ? "volume-off" : "volume-high"} size={22} color={colors.onSurface} />
-        </Pressable>
-      </View>
-
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: spacing.md, gap: spacing.sm, paddingBottom: spacing.lg + 44, alignItems: "center" }}>
+  const heroEl = (
+    <>
         {/* big illustrated mascot over rotating rays + title plaque */}
-        <View style={[styles.hero, { height: mascotH + 28 }]}>
+        <View style={[styles.hero, { height: mascotH + 28 }, land && { width: undefined, flex: 1 }]}>
           <Rays size={mascotH * 1.7} fast={spinning || hasWin} />
-          <Mascot theme={T} height={mascotH} celebrate={hasWin ? res.win : 0} />
-          <LinearGradient colors={[colors.slotGoldLight, colors.gold, colors.slotGoldDark]} style={styles.plaque}>
+          <Mascot theme={T} height={mascotH} celebrate={hasWin ? res.win : 0} pose={mega || (hasWin && res.win >= (res.free ? 1 : bet) * 5) ? "win" : undefined} />
+          <LinearGradient colors={[colors.slotGoldLight, colors.gold, colors.slotGoldDark]} style={[styles.plaque, land && { minWidth: 0, maxWidth: "100%" }]}>
             <View style={[styles.plaqueInner, { backgroundColor: T.bottom }]}>
-              <Text style={[styles.logo, { textShadowColor: T.accent }]} numberOfLines={1}>{T.title}</Text>
+              <Text style={[styles.logo, { textShadowColor: T.accent }, land && { fontSize: 16, letterSpacing: 1 }]} numberOfLines={1}>{T.title}</Text>
             </View>
           </LinearGradient>
         </View>
-
+    </>
+  );
+  const cabEl = (
+    <>
         {/* ornate gold cabinet */}
         <View style={[styles.cabinetWrap, { maxWidth: cabW }]}>
           <LinearGradient colors={[colors.slotGoldLight, colors.gold, colors.slotGoldDark, colors.gold, colors.slotGoldLight]} style={styles.cabinet}>
@@ -268,10 +248,13 @@ export default function Slot() {
             <Bulbs count={13} active={spinning || hasWin} accent={T.accent} />
           </LinearGradient>
         </View>
-
+    </>
+  );
+  const stripEl = (
+    <>
         {/* big win strip */}
         <LinearGradient colors={hasWin ? [colors.arcadePurpleDark, colors.arcadePurple, colors.arcadePurpleDark] : [colors.slotDim, colors.glass, colors.slotDim]}
-          start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={[styles.winStrip, { maxWidth: cabW }, hasWin && styles.winStripOn]} testID="slot-win">
+          start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={[styles.winStrip, { maxWidth: land ? 300 : cabW }, hasWin && styles.winStripOn]} testID="slot-win">
           <View style={[styles.stripGem, { left: 10 }]} /><View style={[styles.stripGem, { right: 10 }]} />
           {res ? (
             res.win > 0 ? (
@@ -292,34 +275,37 @@ export default function Slot() {
           <Text style={styles.muted} testID="slot-daily-left">Ganhos hoje: {fmt(res?.won_today ?? c.won_today)} / {fmt(c.daily_win_cap)} fichas</Text>
         ) : null}
         <ErrorText message={err} testID="slot-error" />
-
+    </>
+  );
+  const freeEl = (
+    <>
         {freeAvail && !limitHit ? (
           <Animated.View entering={BounceIn} style={styles.freeWrap}>
             <Pressable testID="slot-free-spin" disabled={spinning || !!autoLeft} onPress={spinFree}
               style={({ pressed }) => [pressed && { transform: [{ scale: 0.95 }] }, (spinning || !!autoLeft) && { opacity: 0.5 }]}>
               <LinearGradient colors={[colors.arcadeGreen, colors.arcadeGreenDark]} style={styles.freeBtn}>
                 <Icon name="gift" size={22} color={colors.onSurface} />
-                <View>
-                  <Text style={styles.freeTitle}>GIRO GRÁTIS DO DIA</Text>
-                  <Text style={styles.freeSub}>1 por dia, em qualquer slot · vale aposta de {c?.free_bet ?? 1}</Text>
+                <View style={{ flexShrink: 1 }}>
+                  <Text style={styles.freeTitle} numberOfLines={1}>GIRO GRÁTIS DO DIA</Text>
+                  <Text style={styles.freeSub} numberOfLines={1}>1 por dia, em qualquer slot · vale aposta de {c?.free_bet ?? 1}</Text>
                 </View>
               </LinearGradient>
             </Pressable>
           </Animated.View>
         ) : res?.free ? <Text style={styles.muted} testID="slot-free-used">Giro grátis usado. Volte amanhã para outro!</Text> : null}
         {autoLeft ? <Text style={styles.muted}>Toque no botão para parar o auto-giro</Text> : null}
-      </ScrollView>
-
-      {/* themed control bar with the big spin button in the center */}
-      <LinearGradient colors={[T.top, T.bottom]} style={[styles.bar, { paddingBottom: insets.bottom + spacing.sm }]}>
+    </>
+  );
+  const controls = (
+    <>
         <View style={styles.barRow}>
           <View style={styles.sideCol}>
-            <Pressable testID="slot-turbo" onPress={() => { tap(); setTurbo(!turbo); }} style={[styles.roundBtn, turbo && styles.roundOn]}>
+            <Pressable testID="slot-turbo" hitSlop={8} onPress={() => { tap(); setTurbo(!turbo); }} style={[styles.roundBtn, turbo && styles.roundOn]}>
               <Icon name="lightning-bolt" size={22} color={turbo ? colors.onSurfaceInverse : colors.gold} />
             </Pressable>
             <Text style={styles.sideText}>Turbo</Text>
           </View>
-          <Pressable testID="slot-bet-minus" disabled={spinning || bet === bets[0]} onPress={() => stepBet(-1)} style={[styles.stepBtn, (spinning || bet === bets[0]) && { opacity: 0.4 }]}>
+          <Pressable testID="slot-bet-minus" hitSlop={8} disabled={spinning || bet === bets[0]} onPress={() => stepBet(-1)} style={[styles.stepBtn, (spinning || bet === bets[0]) && { opacity: 0.4 }]}>
             <Icon name="minus" size={22} color={colors.onSurfaceInverse} />
           </Pressable>
           <View style={styles.spinCol}>
@@ -339,17 +325,65 @@ export default function Slot() {
               <Text style={styles.betValue} testID="slot-bet-value">{fmt(bet)}</Text>
             </View>
           </View>
-          <Pressable testID="slot-bet-plus" disabled={spinning || bet === bets[bets.length - 1]} onPress={() => stepBet(1)} style={[styles.stepBtn, (spinning || bet === bets[bets.length - 1]) && { opacity: 0.4 }]}>
+          <Pressable testID="slot-bet-plus" hitSlop={8} disabled={spinning || bet === bets[bets.length - 1]} onPress={() => stepBet(1)} style={[styles.stepBtn, (spinning || bet === bets[bets.length - 1]) && { opacity: 0.4 }]}>
             <Icon name="plus" size={22} color={colors.onSurfaceInverse} />
           </Pressable>
           <View style={styles.sideCol}>
-            <Pressable testID="slot-auto" disabled={spinning} onPress={() => { tap(); setAuto(AUTO[(AUTO.indexOf(auto) + 1) % AUTO.length]); }} style={[styles.roundBtn, auto > 0 && styles.roundOn]}>
+            <Pressable testID="slot-auto" hitSlop={8} disabled={spinning} onPress={() => { tap(); setAuto(AUTO[(AUTO.indexOf(auto) + 1) % AUTO.length]); }} style={[styles.roundBtn, auto > 0 && styles.roundOn]}>
               <Icon name="autorenew" size={22} color={auto ? colors.onSurfaceInverse : colors.gold} />
             </Pressable>
             <Text style={styles.sideText}>{auto ? `Auto ${auto}` : "Auto"}</Text>
           </View>
         </View>
-      </LinearGradient>
+    </>
+  );
+
+  return (
+    <View style={[styles.root, { backgroundColor: T.bottom }]}>
+      <Image source={T.art.bg} style={StyleSheet.absoluteFill} contentFit="cover" />
+      <LinearGradient colors={["transparent", colors.slotDim, T.bottom]} locations={[0, 0.55, 1]} style={StyleSheet.absoluteFill} />
+      <View style={[styles.header, { paddingTop: insets.top + spacing.sm }]}>
+        <Pressable testID="slot-back" hitSlop={10} style={styles.iconBtn} onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}>
+          <Icon name="arrow-left" size={24} color={colors.onSurface} />
+        </Pressable>
+        <View style={styles.balance} testID="slot-balance">
+          <Icon name="poker-chip" size={16} color={colors.gold} />
+          <Text style={styles.balanceText}>{fmt(balance ?? c?.balance)}</Text>
+        </View>
+        <View style={{ flex: 1 }} />
+        <Pressable testID="slot-info" hitSlop={10} style={styles.iconBtn} onPress={() => setInfo(true)}>
+          <Icon name="information-outline" size={22} color={colors.onSurface} />
+        </Pressable>
+        <Pressable testID="slot-mute" hitSlop={10} style={styles.iconBtn}
+          onPress={async () => { await soundSettings.setSfx(muted); setMuted(!muted); }}>
+          <Icon name={muted ? "volume-off" : "volume-high"} size={22} color={colors.onSurface} />
+        </Pressable>
+      </View>
+
+      {land ? (
+        <View style={[styles.landRow, { paddingLeft: insets.left + spacing.sm, paddingRight: insets.right + spacing.sm, paddingBottom: insets.bottom + spacing.xs }]}>
+          <View style={styles.landSide}>{heroEl}</View>
+          <View style={{ width: cabW + 20, justifyContent: "center" }}>{cabEl}</View>
+          <ScrollView style={styles.landSide} contentContainerStyle={styles.landCtrl}>
+            {stripEl}
+            <View style={[styles.landBar, { transform: [{ scale: Math.min(0.8, ((winW - cabW - 40 - insets.left - insets.right) / 2 - 8) / 330) }] }]}>{controls}</View>
+            {freeEl}
+          </ScrollView>
+        </View>
+      ) : (
+        <>
+          <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: spacing.md, gap: spacing.sm, paddingBottom: spacing.lg + 44, alignItems: "center" }}>
+            {heroEl}
+            {cabEl}
+            {stripEl}
+            {freeEl}
+          </ScrollView>
+          {/* themed control bar with the big spin button in the center */}
+          <LinearGradient colors={[T.top, T.bottom]} style={[styles.bar, { paddingBottom: insets.bottom + spacing.sm }]}>
+            {controls}
+          </LinearGradient>
+        </>
+      )}
 
       <Modal visible={info} transparent animationType="fade" onRequestClose={() => setInfo(false)}>
         <Pressable style={styles.megaBackdrop} onPress={() => setInfo(false)} testID="slot-info-modal">
@@ -368,7 +402,7 @@ export default function Slot() {
                 </View>
               ))}
               <Text style={styles.muted}>5 linhas: 3 horizontais + 2 diagonais · Tela cheia = {c?.full_mult ?? 10}x no prêmio total</Text>
-              <Text style={styles.muted}>{c?.feature === "multiplier" ? "Bônus: o Dragão pode multiplicar um prêmio por 2x, 3x, 5x ou 10x." : "Bônus: o Tigre solta a carta e gira de novo até formar uma linha."}</Text>
+              <Text style={styles.muted}>{c?.feature === "multiplier" ? "Bônus: o Dragão pode multiplicar um prêmio por 2x, 3x, 5x ou 10x." : gid === "carnaval" ? "Bônus: a Arara puxa o bloco — um símbolo fica preso e gira de novo até formar uma linha." : "Bônus: o Tigre solta a carta e gira de novo até formar uma linha."}</Text>
               <Text style={styles.muted}>Auto-giro para em prêmios grandes, saldo baixo ou limite diário. Fichas fictícias, sem valor real.</Text>
             </Pressable>
             {hist.data?.length ? (
@@ -376,7 +410,7 @@ export default function Slot() {
                 <Text style={styles.label}>Últimos giros</Text>
                 {hist.data.slice(0, 8).map((h: any, i: number) => (
                   <View key={i} style={styles.histRow} testID={`slot-history-${i}`}>
-                    <Text style={styles.histText}>{h.game === "dragon" ? "Dragão" : "Tigre"} · Aposta {fmt(h.bet)}</Text>
+                    <Text style={styles.histText}>{h.game === "dragon" ? "Dragão" : h.game === "carnaval" ? "Carnaval" : "Tigre"} · Aposta {fmt(h.bet)}</Text>
                     <Text style={[styles.histText, { color: h.paid ? colors.success : colors.muted, fontWeight: "800" }]}>
                       {h.paid ? `+${fmt(h.paid)}` : "0"}{h.capped ? ` (limitado de ${fmt(h.raw_win)})` : ""}{h.full ? " · 10x!" : ""}{h.free ? " · grátis" : ""}
                     </Text>
@@ -393,7 +427,7 @@ export default function Slot() {
           <Rays size={620} fast />
           <CoinShower count={14 + (mega?.level ?? 1) * 10} h={winH} />
           <Animated.View entering={ZoomIn.springify()} style={styles.megaBox}>
-            <Mascot theme={T} height={180} celebrate={mega?.win ?? 0} />
+            <Mascot theme={T} height={200} celebrate={mega?.win ?? 0} pose="win" />
             <WinTitle text={mega?.label ?? ""} testID="slot-mega-title" />
             <LinearGradient colors={[colors.arcadePurpleDark, colors.arcadePurple, colors.arcadePurpleDark]} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={styles.megaStrip}>
               {mega ? <RollUp value={mega.win} style={styles.megaWin} prefix="" /> : null}
@@ -441,6 +475,10 @@ const styles = StyleSheet.create({
   label: { color: colors.onSurface, fontWeight: "900", fontSize: 14 },
   pill: { height: 44, borderRadius: radius.pill, borderWidth: 2, borderColor: colors.gold, alignItems: "center", justifyContent: "center", paddingHorizontal: spacing.xl },
   pillText: { color: colors.gold, fontWeight: "900", fontSize: 16 },
+  landRow: { flex: 1, flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  landSide: { flex: 1, alignSelf: "stretch" },
+  landCtrl: { flexGrow: 1, justifyContent: "center", alignItems: "center", gap: spacing.sm, paddingVertical: spacing.sm },
+  landBar: { width: 330, paddingTop: 40, marginVertical: -24 },
   bar: { borderTopWidth: 3, borderTopColor: colors.gold, paddingTop: 4, paddingHorizontal: spacing.md },
   barRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", alignSelf: "center", width: "100%", maxWidth: 420 },
   sideCol: { alignItems: "center", gap: 4, width: 52 },
@@ -456,8 +494,8 @@ const styles = StyleSheet.create({
   betLabel: { color: colors.onSurfaceTertiary, fontWeight: "900", fontSize: 10, letterSpacing: 2 },
   betValue: { color: colors.onSurface, fontWeight: "900", fontSize: 16, fontVariant: ["tabular-nums"] },
   freeWrap: { alignSelf: "center", width: "100%", maxWidth: 400 },
-  freeBtn: { flexDirection: "row", alignItems: "center", gap: spacing.md, minHeight: 52, borderRadius: radius.pill, paddingHorizontal: spacing.xl, borderWidth: 2, borderColor: colors.gold },
-  freeTitle: { color: colors.onSurface, fontWeight: "900", fontSize: 16, letterSpacing: 1 },
+  freeBtn: { flexDirection: "row", alignItems: "center", gap: spacing.md, minHeight: 52, borderRadius: radius.pill, paddingHorizontal: spacing.lg, overflow: "hidden", borderWidth: 2, borderColor: colors.gold },
+  freeTitle: { color: colors.onSurface, fontWeight: "900", fontSize: 15, letterSpacing: 0.5 },
   freeSub: { color: colors.onSurfaceSecondary, fontSize: 11, fontWeight: "700" },
   card: { alignSelf: "center", backgroundColor: colors.surface, borderRadius: radius.lg, padding: spacing.md, gap: 6, width: "100%" },
   infoCard: { borderWidth: 2, borderColor: colors.gold, gap: spacing.sm },

@@ -86,3 +86,10 @@ Google login (Emergent) · only real-time multiplayer (private rooms by code) ·
 - backend/slot.py now multi-game: GAMES {tiger (respin feature), dragon "Dragão Dourado" (multiplier 2-10x feature)}; /api/slot/config?game_id=, /api/slot/spin {bet, game}; spins record `game`. BETS up to 1000 (filtered by min/max).
 - frontend/app/slot.tsx (route /slot?game=dragon) + src/components/slot-fx.tsx: gold cabinet with blinking bulbs, scrolling/bouncing reels, glossy tiles, rays, coin shower, GRANDE/MEGA/SUPER GANHO tiers, bet stepper, paytable modal.
 - Lobby: two slot cards. Poker controls: amount shown as sub-label (no truncation); chat FAB hidden while bet drawer open.
+
+## Iteration 31-33 (Dec 2026)
+- Poker landscape: hero seat+cards moved to the bottom bar (outside the felt), board centered and free, top-seat chat bubbles drawn below the avatar, stats hidden under 800px, result box compact.
+- Lobby landscape compact: smaller shortcuts in a pill row, no "Baixar App" and no empty "Mesas livres" block.
+- Truco duplas: secret signals (POST /api/rooms/{code}/signal) that only the partner receives (state.partner_signal). When a player abandons, the result is kept and the other side sees VITÓRIA.
+- Tournaments: prize pool shown in the list and in the table top bar (tinfo.prize_pool).
+- Admin PIN reset: POST /api/admin/pin/reset {reset_code, pin}, owner only, checked against the env secret ADMIN_PIN_RESET_CODE (503 if unset), brute-force protected, PIN stored as a bcrypt hash. "Esqueci meu PIN" in the admin gate.

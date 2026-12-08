@@ -44,6 +44,25 @@ ITEMS = {
     "dragon_bell": ("A shiny golden bell with a red ribbon bow. " + STYLE, True),
     "dragon_cherry": ("Two glossy red cherries with a green stem and leaf. " + STYLE, True),
     "dragon_clover": ("A shiny emerald four-leaf clover with gold edges. " + STYLE, True),
+    # Carnaval da Sorte — Brazilian carnival theme (purple, green, yellow)
+    "carnaval_mascot": ("A cute original cartoon blue-and-yellow macaw (arara) mascot, waist-up, wearing a colorful Brazilian carnival "
+                        "feather headdress with sequins, wings open in a samba dance pose, big joyful smile, confetti around. " + STYLE, True),
+    "carnaval_wild": ("Head of a cute original cartoon blue-and-yellow macaw with a small carnival feather crown, inside a round gold medallion. " + STYLE, True),
+    "carnaval_mascara": ("An ornate Venetian-style carnival eye mask in purple and gold with green feathers and sequins. " + STYLE, True),
+    "carnaval_pandeiro": ("A Brazilian pandeiro tambourine with shiny gold jingles and a colorful ribbon. " + STYLE, True),
+    "carnaval_coco": ("A fresh green coconut with a straw and a little yellow paper umbrella. " + STYLE, True),
+    "carnaval_abacaxi": ("A shiny ripe golden pineapple with green leaves. " + STYLE, True),
+    "carnaval_caju": ("A shiny red-yellow cashew fruit (caju) with its nut on top. " + STYLE, True),
+    "carnaval_confete": ("A colorful burst of carnival confetti and streamers in yellow, green, blue and pink around a small gold star. " + STYLE, True),
+    "carnaval_bg": ("Rio de Janeiro carnival night: colorful sambadrome lights, Sugarloaf mountain silhouette in the distance, "
+                    "fireworks, palm trees at the edges, purple green and yellow palette, festive bokeh. " + BG_STYLE, False),
+    # big-win celebration poses
+    "tiger_win": ("The same style cute chubby cartoon tiger mascot in a red silk vest, full body, jumping in the air with joy, "
+                  "both fists up, mouth open cheering, surrounded by flying gold coins and sparkles. " + STYLE, True),
+    "dragon_win": ("The same style cute baby teal-green dragon mascot with gold belly and gold horns, full body, flying upward "
+                   "and cheering with arms wide open, golden pearl glowing above its head, gold coins flying around. " + STYLE, True),
+    "carnaval_win": ("The same style cute blue-and-yellow macaw mascot with carnival feather headdress, full body, dancing samba "
+                     "excitedly with wings up, mouth open cheering, confetti and gold coins flying around. " + STYLE, True),
     "dragon_bg": ("Mystical night sky over misty jade mountains and a calm teal lake, golden clouds, floating glowing lanterns, "
                   "deep teal and gold palette. " + BG_STYLE, False),
 }
@@ -83,7 +102,7 @@ async def gen(name, prompt, transparent):
                 continue
             raw = base64.b64decode(images[0]["data"])
             if transparent:
-                img = key_out(raw, 512 if "mascot" in name else 256)
+                img = key_out(raw, 512 if "mascot" in name or "_win" in name else 256)
                 img.save(f"{OUT}/{name}.png", optimize=True)
             else:
                 img = Image.open(io.BytesIO(raw)).convert("RGB")

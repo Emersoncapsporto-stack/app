@@ -642,6 +642,29 @@ async def settle_truco(room):
                      note=f"Pote {pot} − taxa {rake}")
 
 
+async def cash_out_leavers(room):
+    """Cash poker: all-in players who left mid-hand keep their seat (and their share of the pot) until the hand ends,
+    then they stand up and the whole stack goes back to the wallet."""
+    st = room.get("state") or {}
+    if st.get("phase") == "playing":
+        return False
+    changed = False
+    for i, s in enumerate(room["seats"]):
+        if s and s.get("leaving"):
+            room["seats"][i] = None
+            await room_credit(room, s["user_id"], s["stack"], "poker_cashout")
+            changed = True
+    if changed:
+        if len([s for s in room["seats"] if s]) < 2:
+            room["status"] = "waiting" if any(room["seats"]) else "finished"
+            st["phase"] = "waiting"
+        if not any(s and s["user_id"] == room["host_id"] for s in room["seats"]):
+            nxt = next((s for s in room["seats"] if s), None)
+            if nxt:
+                room["host_id"] = nxt["user_id"]
+    return changed
+
+
 async def poker_engine_room(room):
     """Poker engine expects game state at room['game']; adapt the stored doc."""
     return {"game": room["state"], "seats": room["seats"], "variant": room["variant"], "code": room["code"],
@@ -675,6 +698,8 @@ async def tick_room(room):
                 poker.start_hand(await poker_engine_room(room))
                 return True
     g = room["state"] or {}
+    if not room.get("tournament") and await cash_out_leavers(room):
+        return True
     if g.get("phase") == "playing" and g.get("turn") is not None:
         s = room["seats"][g["turn"]]
         if s and (s.get("away") or is_offline(room["code"], s["user_id"])):
@@ -823,12 +848,36 @@ async def get_room(code: str, user=Depends(get_user)):
         room = await load_room(code)
         changed = await tick_room(room)
         seat = seat_of(room, user["user_id"])
-        if seat is not None and room["seats"][seat].get("away"):
+        if seat is not None and room["seats"][seat].get("away") and not room["seats"][seat].get("leaving"):
             room["seats"][seat]["away"] = False  # back from "Ausente"
             changed = True
         if changed:
             await save_room(room)
     return room_view(room, user["user_id"])
+
+
+TRUCO_SIGNALS = {"zap", "copas", "espadilha", "pica_fumo", "tres", "manilha", "nada"}
+
+
+class SignalIn(BaseModel):
+    signal: str
+
+
+@api.post("/rooms/{code}/signal")
+async def truco_signal(code: str, body: SignalIn, user=Depends(get_user)):
+    """Truco em dupla: secret signal to the partner (stored per seat; truco.view only shows it to the partner)."""
+    code = code.upper()
+    if body.signal not in TRUCO_SIGNALS:
+        raise HTTPException(400, "Sinal inválido")
+    async with room_lock(code):
+        room = await load_room(code)
+        seat = seat_of(room, user["user_id"])
+        if room["game"] != "truco" or room["max_players"] != 4 or seat is None or room["status"] != "playing":
+            raise HTTPException(400, "Sinais só no truco em dupla")
+        mark_seen(code, user["user_id"])
+        room["state"].setdefault("signals", {})[str(seat)] = {"s": body.signal, "at": time.time()}
+        await save_room(room)
+    return {"ok": True}
 
 
 @api.post("/rooms/{code}/resume")
@@ -981,7 +1030,7 @@ async def leave_room(code: str, user=Depends(get_user)):
             room["seats"][seat] = None
             if not any(room["seats"]):
                 room["status"] = "finished"
-            elif room["status"] == "finished":
+            elif room["status"] == "finished" and ((room.get("state") or {}).get("last_result") or {}).get("reason") != "abandono":  # keep the result so the other side sees its victory
                 room["status"] = "waiting"
                 room["state"] = None
         elif room.get("tournament"):
@@ -995,6 +1044,14 @@ async def leave_room(code: str, user=Depends(get_user)):
             await save_room(room)
             return {"ok": True}
         else:
+            st = room.get("state") or {}
+            pl = (st.get("players") or {}).get(str(seat))
+            if st.get("phase") == "playing" and pl and pl["allin"] and not pl["folded"]:
+                # all-in: never fold them out of a pot they already paid for; they leave when the hand ends
+                room["seats"][seat]["leaving"] = True
+                room["seats"][seat]["away"] = True
+                await save_room(room)
+                return {"ok": True, "pending": True, "detail": "Você sai ao fim da mão — sua parte do pote continua garantida"}
             poker.fold_seat(await poker_engine_room(room), seat)
             stack = room["seats"][seat]["stack"]
             room["seats"][seat] = None
@@ -1575,7 +1632,7 @@ async def _open_table(t, entries):
     t.setdefault("tables", []).append(code)
     for e in entries:
         _seat_in(t, room, e)
-    room["tinfo"] = poker_tinfo(t, g, t.get("level", 1)) | {"table_no": len(t["tables"]), "tables": len(t["tables"])}
+    room["tinfo"] = poker_tinfo(t, g, t.get("level", 1)) | {"table_no": len(t["tables"]), "tables": len(t["tables"]), "prize_pool": t.get("prize_pool", 0)}
     if len(entries) >= 2:
         poker.start_hand(await poker_engine_room(room))
     await db.rooms.insert_one(room)
@@ -1692,7 +1749,7 @@ async def _t_break(room):
     room["tinfo"] = poker_tinfo(t, g, level) | {
         "tables": len(t["tables"]), "table_no": t["tables"].index(code) + 1 if code in t["tables"] else 1,
         "remaining": remaining, "avg_stack": chips // max(1, remaining), "final_table": len(t["tables"]) == 1,
-        "seats_per_table": spt}
+        "seats_per_table": spt, "prize_pool": t.get("prize_pool", 0)}
     await save_t(t)
     return "go"
 

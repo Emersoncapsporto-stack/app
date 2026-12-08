@@ -1,0 +1,64 @@
+{
+  "summary": "Iter32 request (file iteration_31). I tested the backend (truco signals, abandon, tournament prize, PIN reset) and the UI at 844x390 and 740x360 (poker with 3 and 5 players, lobby, 3 slots, truco 2p/4p, tournament list and table, admin gate). CRITICAL bug found and fixed: POST /rooms/{code}/leave returned 500 (NameError 'abandoned') for truco. The variable had been put in _start_locked instead of leave_room. Because of it the truco abandon victory never worked. It also paid the pot again on every retried leave, since settle_truco credited the pot before the crash and the room was never saved. After the fix the abandon victory screen works ('VITÓRIA!' + 'O adversário abandonou a mesa'). Partner signals are only sent to the partner. 2p signal and invalid signal return 400. PIN reset: non-owner gets 403, owner with the env unset gets 503 'Código de recuperação não configurado', and the real PIN still works. Poker board was not covered in any captured state. Slots fit and spin in about 2.7s with no main-thread lag. Remaining issues: the lobby landscape still shows 0 game cards without scrolling. In 4p truco, when a losing player leaves after the abandon, the winners' victory screen is wiped. Poker top-seat action pill is partly offscreen. Stats pills overlap the top-right seat at 740x360.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "POST /api/rooms/{code}/leave (truco)", "issue": "NameError 'abandoned' -> 500. settle_truco credited the pot before the crash and the room was never saved, so every retried leave paid the pot again. FIXED by T1 in server.py leave_room (define abandoned there) and _start_locked (back to plain status check).", "priority": "CRITICAL"}
+    ],
+    "minor": [
+      {"endpoint": "POST /api/rooms/{code}/leave (4p truco after abandon)", "issue": "After the abandon the room is 'finished'. When another seat (e.g. the leaver's partner) also leaves, the branch `status=='finished' and not abandoned` resets status to waiting and state to None, so the winners lose the game-over/victory state (GET room state=None). The same applies to any finished game where the loser leaves before the winner has seen the result. Test test_4p_abandon_other_team_wins fails on this."},
+      {"endpoint": "POST /api/admin/pin/reset", "issue": "The body field is 'pin', not 'new_pin' as the review request says. The frontend matches the backend, so it works. The lock key 'pin_reset' is global, so failed attempts from anyone count toward everyone's lock (owner-only, so acceptable)."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Lobby landscape shortcuts", "issue": "L.shortcut/L.shortcutIcon landscape overrides were defined but never applied (icons stayed 56px). FIXED by T1.", "testID": "shortcut-*", "priority": "low"},
+      {"component": "Poker tournament topbar", "issue": "'Prêmio X' came last in a numberOfLines=1 badge and was truncated at 844x390 ('Mesa final · Nível 1 · 2 rest. · P…'). FIXED by T1: the prize now comes first ('Prêmio 25 · Mesa final · Nível 3 · 2 rest.').", "testID": "tournament-bar", "priority": "medium"},
+      {"component": "Truco 4p abandon text", "issue": "In 4p the leaver's partner saw 'Você abandonou a mesa'. FIXED by T1: 'Sua dupla abandonou a mesa' / 'A dupla adversária abandonou a mesa' in 4p.", "testID": "truco-abandon-text", "priority": "low"},
+      {"component": "Poker seat status pill (top seats)", "issue": "The action pill ('Check') of top-row seats renders at y=-4 and is partly cut off at the top of the screen (844x390, seat-2-status [586,-4,51,15]). The seat-3 chat bubble is at y=-24, fully offscreen at 740x360.", "testID": "poker-seat-2-status", "priority": "medium"},
+      {"component": "Poker stats pills 740x360", "issue": "The VITÓRIA/POT ODDS/% MESA pills (top-right) overlap the avatar of the top-right seat (seat-4 at [638,45]).", "testID": "poker-stats", "priority": "low"},
+      {"component": "Poker street banner", "issue": "'River decisivo!'/'Turn virou!' banner covers the 'Pote: X' label while it is shown.", "testID": "poker-pot", "priority": "low"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Lobby landscape 844x390", "issues": ["No game card is visible without scrolling: game-card-truco starts at y=372 (viewport 390, tab bar at 340). The header, shortcuts, 2x2 quick-match buttons, a full-width 'Baixar App' button and 'Mesas livres' fill the screen. The truco/poker game cards are 181px tall and mostly empty. Suggestion: one row of 4 quick buttons, game and slot cards in one horizontal row, move 'Baixar App' into the header."]},
+      {"screen": "Slot landscape", "issues": ["Bet -/+ buttons are 35px and Turbo/Auto 36px (below 44).", "Win strip text is truncated ('Sem prêmio — tente de no…').", "The bottom ornament of the grid frame touches the bottom edge."]},
+      {"screen": "Truco 4p", "issues": ["Signal chips are 36px tall.", "Played cards overlap seat avatars and name plates (the hero's K card covers the 'Você' avatar and BOT badge)."]},
+      {"screen": "Admin gate landscape", "issues": ["The gate card is taller than 390px: the error text and buttons end up below the fold, and the card top is clipped.", "The 'Esqueci meu PIN' link is 15px tall.", "In reset mode the PIN field still says 'PIN (6 números)' for the NEW PIN, with no confirm field or client-side 6-digit check.", "The success message goes through setErr, so it is styled as an error."]},
+      {"screen": "Poker tournament table", "issues": ["Empty 'Assumir lugar' seat placeholders show at tournament tables, where players cannot take a seat."]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iter32_truco_signal_abandon_pin.py",
+    "/app/backend/tests/ui_iter32_truco_setup.py",
+    "/app/backend/tests/ui_iter32_tourney_setup.py",
+    "/app/backend/tests/ui_iter32_poker_probe.js",
+    "/app/backend/tests/ui_iter32_cleanup.py",
+    "/app/test_reports/pytest/pytest_iter32.xml"
+  ],
+  "action_items": [
+    "Re-export the web build to /app/backend/web_dist. T1 fixed index.tsx, poker-table.tsx and truco-table.tsx in source only.",
+    "Keep the truco game-over state when other players leave a finished/abandoned room (do not reset to waiting while a winner still has to see the result). See test_4p_abandon_other_team_wins.",
+    "Lobby landscape: make game and slot cards visible in the first viewport at 844x390.",
+    "Poker: keep the action pills and chat bubbles of top seats inside the viewport. Move the stats pills so they do not cover the top-right seat at 740x360.",
+    "Admin gate: make the card fit / scroll in landscape, add a new-PIN confirm field and a 6-digit check, and show the success message in a non-error style.",
+    "Raise touch targets to 44px: slot bet +/- and turbo/auto, truco signal chips, the 'Esqueci meu PIN' link."
+  ],
+  "critical_code_review_comments": [
+    "server.py leave_room/_start_locked: a misplaced variable caused a 500 and repeated pot credits (fixed). Consider making settle_truco idempotent at the DB level (e.g. atomic status update finished-if-playing) so a crash after the credit can never pay twice.",
+    "server.py is very large (>2000 lines). It should be split into modules (rooms/truco/poker/tournaments)."
+  ],
+  "updated_files": [
+    "/app/backend/server.py",
+    "/app/frontend/app/(tabs)/index.tsx",
+    "/app/frontend/src/components/poker-table.tsx",
+    "/app/frontend/src/components/truco-table.tsx",
+    "/app/backend/tests/test_iter32_truco_signal_abandon_pin.py"
+  ],
+  "success_rate": {"backend": "90% (9/10 after fix; before fix the abandon flow was 100% broken)", "frontend": "80%"},
+  "seed_data_creation": "TEST_i32_prize poker tournament (entry 10, bonus 5 deducted from the promoter, now finished), truco rooms KLF2DP (4p) and 9PRPL5 (2p), poker rooms J7ZZQM and N9HXNA via the helper (all left). Small truco stakes moved between test_token_1..6. Before the fix, repeated failed leaves may have credited test_token_6 the 2-chip pot extra times.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "App is landscape-only: RotateHint covers portrait under 900px wide, so test at 844x390 / 740x360. Poker: python ui_iter31_landscape_setup.py PLAYERS NJOIN SECONDS (host test_token_7 = hero) and the ui_iter32_poker_probe.js overlap probe (read the file and pass it to page.evaluate). Truco: ui_iter32_truco_setup.py (4p tokens 1-4, 2p tokens 5/6). Tournament: ui_iter32_tourney_setup.py. Cleanup: ui_iter32_cleanup.py CODES. The street text is uppercase (compare with .upper()).",
+  "rca_of_issue": "Truco abandon: when E1 added `abandoned` to leave_room it was written into _start_locked (truco branch) instead. In leave_room the elif `room['status']=='finished' and not abandoned` raised NameError after settle_truco had already credited the pot and set status finished in memory. The request returned 500 with the room unsaved, so the other side never saw the victory and every retry paid the pot again. Mitigation applied: define `abandoned = room['status']=='playing'` at the top of the truco branch in leave_room."
+}

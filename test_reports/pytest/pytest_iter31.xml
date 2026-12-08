@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="7" time="77.796" timestamp="2026-12-08T18:16:49.788602+00:00" hostname="agent-env-b66153c5-9bf9-41f9-ba61-ec9aa2c6808d"><testcase classname="tests.test_iter31_carnaval_safe_leave.TestCarnavalSlot" name="test_config" time="0.191" /><testcase classname="tests.test_iter31_carnaval_safe_leave.TestCarnavalSlot" name="test_unknown_game_404" time="0.124" /><testcase classname="tests.test_iter31_carnaval_safe_leave.TestCarnavalSlot" name="test_spin_debit_credit" time="3.269" /><testcase classname="tests.test_iter31_carnaval_safe_leave.TestCarnavalSlot" name="test_spin_other_games_regression" time="0.244" /><testcase classname="tests.test_iter31_carnaval_safe_leave.TestCarnavalSlot" name="test_free_spin_shared" time="1.247" /><testcase classname="tests.test_iter31_carnaval_safe_leave.TestSafeAllinLeave" name="test_leave_during_runout_keeps_share" time="41.630"><failure message="requests.exceptions.ConnectTimeout: HTTPSConnectionPool(host='truco-poker--7x4izvxn.preview.emergentagent.com', port=443): Max retries exceeded with url: /api/rooms/FZ236Q (Caused by ConnectTimeoutError(&lt;HTTPSConnection(host='truco-poker--7x4izvxn.preview.emergentagent.com', port=443) at 0xf8f396debc50&gt;, 'Connection to truco-poker--7x4izvxn.preview.emergentagent.com timed out. (connect timeout=15)'))">/root/.venv/lib/python3.11/site-packages/urllib3/connection.py:239: in _new_conn
+    sock = connection.create_connection(
+/root/.venv/lib/python3.11/site-packages/urllib3/util/connection.py:85: in create_connection
+    raise err
+/root/.venv/lib/python3.11/site-packages/urllib3/util/connection.py:73: in create_connection
+    sock.connect(sa)
+E   TimeoutError: timed out
+
+The above exception was the direct cause of the following exception:
+/root/.venv/lib/python3.11/site-packages/urllib3/connectionpool.py:793: in urlopen
+    response = self._make_request(
+/root/.venv/lib/python3.11/site-packages/urllib3/connectionpool.py:494: in _make_request
+    raise new_e
+/root/.venv/lib/python3.11/site-packages/urllib3/connectionpool.py:470: in _make_request
+    self._validate_conn(conn)
+/root/.venv/lib/python3.11/site-packages/urllib3/connectionpool.py:1125: in _validate_conn
+    conn.connect()
+/root/.venv/lib/python3.11/site-packages/urllib3/connection.py:827: in connect
+    self.sock = sock = self._new_conn()
+                       ^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/urllib3/connection.py:248: in _new_conn
+    raise ConnectTimeoutError(
+E   urllib3.exceptions.ConnectTimeoutError: (&lt;HTTPSConnection(host='truco-poker--7x4izvxn.preview.emergentagent.com', port=443) at 0xf8f396debc50&gt;, 'Connection to truco-poker--7x4izvxn.preview.emergentagent.com timed out. (connect timeout=15)')
+
+The above exception was the direct cause of the following exception:
+/root/.venv/lib/python3.11/site-packages/requests/adapters.py:696: in send
+    resp = conn.urlopen(
+/root/.venv/lib/python3.11/site-packages/urllib3/connectionpool.py:847: in urlopen
+    retries = retries.increment(
+/root/.venv/lib/python3.11/site-packages/urllib3/util/retry.py:555: in increment
+    raise MaxRetryError(_pool, url, reason) from reason  # type: ignore[arg-type]
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   urllib3.exceptions.MaxRetryError: HTTPSConnectionPool(host='truco-poker--7x4izvxn.preview.emergentagent.com', port=443): Max retries exceeded with url: /api/rooms/FZ236Q (Caused by ConnectTimeoutError(&lt;HTTPSConnection(host='truco-poker--7x4izvxn.preview.emergentagent.com', port=443) at 0xf8f396debc50&gt;, 'Connection to truco-poker--7x4izvxn.preview.emergentagent.com timed out. (connect timeout=15)'))
+
+During handling of the above exception, another exception occurred:
+tests/test_iter31_carnaval_safe_leave.py:135: in test_leave_during_runout_keeps_share
+    vb = get(code, O)
+         ^^^^^^^^^^^^
+tests/test_iter31_carnaval_safe_leave.py:15: in get
+    return requests.get(f"{B}/rooms/{code}", headers=H(t), timeout=15).json()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/api.py:87: in get
+    return request("get", url, params=params, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/api.py:71: in request
+    return session.request(method=method, url=url, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:651: in request
+    resp = self.send(prep, **send_kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:784: in send
+    r = adapter.send(request, **kwargs)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/adapters.py:717: in send
+    raise ConnectTimeout(e, request=request)
+E   requests.exceptions.ConnectTimeout: HTTPSConnectionPool(host='truco-poker--7x4izvxn.preview.emergentagent.com', port=443): Max retries exceeded with url: /api/rooms/FZ236Q (Caused by ConnectTimeoutError(&lt;HTTPSConnection(host='truco-poker--7x4izvxn.preview.emergentagent.com', port=443) at 0xf8f396debc50&gt;, 'Connection to truco-poker--7x4izvxn.preview.emergentagent.com timed out. (connect timeout=15)'))</failure></testcase><testcase classname="tests.test_iter31_carnaval_safe_leave.TestSafeAllinLeave" name="test_leave_not_allin_folds_and_cashes_out" time="30.974" /></testsuite></testsuites>
