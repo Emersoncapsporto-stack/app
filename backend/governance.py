@@ -26,7 +26,7 @@ DEFAULTS = {
     "features": {"cash_poker": True, "truco": True, "tournaments": True, "rebuys": True, "slot": True, "maintenance": False},
     "apk_url": "",
     # Tigre da Sorte slot: target return %, bet range, per-spin payout cap, daily win cap per player (0 = unlimited)
-    "slot": {"rtp": 95, "min_bet": 1, "max_bet": 100, "max_win": 5000, "daily_win_cap": 500, "respin_chance": 3},
+    "slot": {"rtp": 95, "min_bet": 1, "max_bet": 100, "max_win": 5000, "daily_win_cap": 500, "respin_chance": 3, "win_freq": 100, "prize_size": 100},
     # manual chip adjustments >= this need the two-step confirmation + Master PIN
     "high_value_threshold": 1000,
 }
@@ -372,6 +372,8 @@ class SlotCfg(BaseModel):
     max_win: int = Field(ge=0, le=1_000_000_000)
     daily_win_cap: int = Field(ge=0, le=1_000_000_000)
     respin_chance: float = Field(ge=0, le=20)
+    win_freq: float = Field(100, ge=10, le=100)    # % of winning spins kept (lower = wins less often)
+    prize_size: float = Field(100, ge=30, le=100)  # % of the normal prize paid (lower = smaller prizes)
 
 
 class SettingsIn(BaseModel):

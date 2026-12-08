@@ -5,7 +5,7 @@ import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { api, fmt } from "@/src/api";
+import { api, brToMs, fmt } from "@/src/api";
 import { useAuth } from "@/src/auth";
 import { Button, ErrorText, Icon } from "@/src/components/ui";
 import { AdminGate } from "@/src/components/admin-gate";
@@ -93,15 +93,17 @@ function NewTournamentInner() {
     const m = startDate.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
     const t = startTime.match(/^(\d{2}):(\d{2})$/);
     if (!m || !t) return undefined;
-    const d = new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]), Number(t[1]), Number(t[2]));
-    return isNaN(d.getTime()) || d.getTime() < Date.now() ? undefined : d.toISOString();
+    const ms = brToMs(Number(m[3]), Number(m[2]), Number(m[1]), Number(t[1]), Number(t[2]));
+    const chk = new Date(Date.UTC(Number(m[3]), Number(m[2]) - 1, Number(m[1])));
+    if (chk.getUTCDate() !== Number(m[1]) || chk.getUTCMonth() !== Number(m[2]) - 1 || Number(t[1]) > 23 || Number(t[2]) > 59) return undefined;
+    return isNaN(ms) || ms < Date.now() ? undefined : new Date(ms).toISOString();
   };
 
   const submit = async () => {
     if (name.trim().length < 2) return setErr("Dê um nome ao torneio");
     if (!splitOk) return setErr("A divisão do prêmio deve somar 100%");
     const start_at = parseStart();
-    if (start_at === undefined) return setErr("Hora de início inválida (use DD/MM/AAAA e HH:MM no futuro)");
+    if (start_at === undefined) return setErr("Hora de início inválida (use DD/MM/AAAA e HH:MM no futuro, horário de Brasília)");
     const schedule = blinds.split(/[,;\s]+/).filter(Boolean).map(Number);
     if (schedule.some((b) => !b)) return setErr("Estrutura de blinds: use números separados por vírgula");
     setBusy(true);
@@ -148,7 +150,7 @@ function NewTournamentInner() {
         <TextInput testID="tournament-name-input" value={name} onChangeText={(t) => { setErr(null); setName(t); }} maxLength={60}
           placeholder="Ex: Torneio de Sexta" placeholderTextColor={colors.muted} style={styles.input} />
 
-        <Text style={styles.label}>Hora de início (opcional — começa sozinho)</Text>
+        <Text style={styles.label}>Hora de início — horário de Brasília (opcional, começa sozinho)</Text>
         <View style={styles.row}>
           <TextInput testID="t-start-date" value={startDate} onChangeText={(t) => { setErr(null); setStartDate(t); }} placeholder="DD/MM/AAAA" maxLength={10}
             placeholderTextColor={colors.muted} style={[styles.input, { flex: 1 }]} keyboardType="numbers-and-punctuation" />
@@ -232,7 +234,7 @@ function NewTournamentInner() {
               <View style={styles.row}>
                 <Num testID="t-rebuy-fee" label="Valor" value={f.rebuy_fee} onChange={set("rebuy_fee")} dec={cents} />
                 <Num testID="t-rebuy-stack" label="Fichas" value={f.rebuy_stack} onChange={set("rebuy_stack")} />
-                <Num testID="t-rebuy-levels" label="Até nível" value={f.rebuy_levels} onChange={set("rebuy_levels")} />
+                <Num testID="t-rebuy-levels" label="Rebuy até o nível" value={f.rebuy_levels} onChange={set("rebuy_levels")} />
                 <Num testID="t-max-rebuys" label="Máx/jog." value={f.max_rebuys} onChange={set("max_rebuys")} />
               </View>
             ) : null}
@@ -245,7 +247,7 @@ function NewTournamentInner() {
             <View style={styles.toggle}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.toggleTitle}>Add-on</Text>
-                <Text style={styles.hint}>Compra única de fichas extras até o fim do período de rebuy (+1 nível)</Text>
+                <Text style={styles.hint}>Compra única de fichas extras: abre por 1 minuto assim que termina a inscrição tardia</Text>
               </View>
               <Switch testID="t-addon-switch" value={addon} onValueChange={setAddon} trackColor={{ true: colors.brandPrimary, false: colors.surfaceTertiary }} thumbColor={colors.onSurface} />
             </View>

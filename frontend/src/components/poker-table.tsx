@@ -111,7 +111,8 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
   const mySeat = me !== null ? room.seats[me] : null;
   const myPl = me !== null ? p(me) : null;
   const canRebuy = ti?.rebuy_open && st.phase !== "playing" && mySeat && !mySeat.out && mySeat.stack + mySeat.pending_add === 0 && mySeat.rebuys < ti.max_rebuys;
-  const canAddon = ti?.addon_open && mySeat && !mySeat.out && !mySeat.addon_used;
+  const addonLeft = ti?.addon_until ? Math.max(0, Math.ceil(ti.addon_until - Date.now() / 1000)) : 0;
+  const canAddon = ti?.addon_open && addonLeft > 0 && mySeat && !mySeat.out && !mySeat.addon_used;
   const inLiveHand = st.phase === "playing" && myPl && !myPl.folded;
   const cashBust = !ti && mySeat && mySeat.stack === 0 && !inLiveHand;
   // cash rebuy as soon as the stack drops below the player's own buy-in (between hands / after folding)
@@ -341,7 +342,7 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
         {canRebuy || canAddon ? (
           <View style={styles.row}>
             {canRebuy ? <ArcadeButton testID="poker-rebuy-button" label="Rebuy" sub={`${f(ti.rebuy_fee)} → ${f(ti.rebuy_stack)}`} tone="green" disabled={busy} onPress={onRebuy} /> : null}
-            {canAddon ? <ArcadeButton testID="poker-addon-button" label="Add-on" sub={`${f(ti.addon_fee)} → ${f(ti.addon_stack)}`} tone="purple" disabled={busy} onPress={onAddon} /> : null}
+            {canAddon ? <ArcadeButton testID="poker-addon-button" label={`Add-on · ${addonLeft}s`} sub={`${f(ti.addon_fee)} → ${f(ti.addon_stack)}`} tone="purple" disabled={busy} onPress={onAddon} /> : null}
           </View>
         ) : null}
         {cashBust ? (
@@ -523,7 +524,7 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
         {canRebuy || canAddon ? (
           <View style={styles.row}>
             {canRebuy ? <ArcadeButton testID="poker-rebuy-button" label="Rebuy" sub={`${f(ti.rebuy_fee)} → ${f(ti.rebuy_stack)}`} tone="green" disabled={busy} onPress={onRebuy} /> : null}
-            {canAddon ? <ArcadeButton testID="poker-addon-button" label="Add-on" sub={`${f(ti.addon_fee)} → ${f(ti.addon_stack)}`} tone="purple" disabled={busy} onPress={onAddon} /> : null}
+            {canAddon ? <ArcadeButton testID="poker-addon-button" label={`Add-on · ${addonLeft}s`} sub={`${f(ti.addon_fee)} → ${f(ti.addon_stack)}`} tone="purple" disabled={busy} onPress={onAddon} /> : null}
           </View>
         ) : null}
         {cashBust ? (

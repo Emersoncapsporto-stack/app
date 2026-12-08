@@ -211,6 +211,13 @@ function SettingsForm({ part }: { part: "gain" | "limits" | "slot" }) {
           {SLOT_FIELDS.map(([k, label, hint]) => (
             <Field key={k} id={`slot-${k}`} label={label} hint={hint} value={String(s.slot?.[k] ?? "")} onChange={(v) => setS({ ...s, slot: { ...s.slot, [k]: v.replace(",", ".").replace(/[^\d.]/g, "") } })} />
           ))}
+          <Stepper id="slot-win_freq" label="Frequência de ganhos (%)" hint="100 = normal · menor = ganha menos vezes" min={10} max={100}
+            value={Number(s.slot?.win_freq ?? 100)} onChange={(v) => setS({ ...s, slot: { ...s.slot, win_freq: v } })} />
+          <Stepper id="slot-prize_size" label="Tamanho dos prêmios (%)" hint="100 = normal · menor = prêmios menores" min={30} max={100}
+            value={Number(s.slot?.prize_size ?? 100)} onChange={(v) => setS({ ...s, slot: { ...s.slot, prize_size: v } })} />
+          <Text style={[styles.label, { color: colors.gold }]} testID="slot-est-return">
+            Retorno estimado ao jogador: {(Number(s.slot?.rtp || 0) * Number(s.slot?.win_freq ?? 100) * Number(s.slot?.prize_size ?? 100) / 10000).toFixed(1)}%
+          </Text>
           <Text style={styles.muted}>Os resultados são sorteados no servidor. O lucro da casa entra na receita da plataforma e segue a divisão Dono/Promotores/Promoções.</Text>
         </>
       ) : part === "gain" ? (
@@ -245,6 +252,29 @@ function SettingsForm({ part }: { part: "gain" | "limits" | "slot" }) {
     </>
   );
 }
+
+function Stepper({ id, label, hint, value, min, max, onChange }: { id: string; label: string; hint: string; value: number; min: number; max: number; onChange: (v: number) => void }) {
+  const set = (v: number) => onChange(Math.max(min, Math.min(max, v)));
+  const pct = (value - min) / (max - min);
+  return (
+    <View style={{ gap: 4 }} testID={`admin-stepper-${id}`}>
+      <Text style={styles.label}>{label}: <Text style={{ color: colors.gold }} testID={`admin-stepper-${id}-value`}>{value}%</Text></Text>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.sm }}>
+        <Pressable testID={`admin-stepper-${id}-minus`} onPress={() => set(value - 5)} style={stepS.btn}><Text style={stepS.btnText}>−</Text></Pressable>
+        <View style={stepS.track}><View style={[stepS.fill, { width: `${Math.round(pct * 100)}%` }]} /></View>
+        <Pressable testID={`admin-stepper-${id}-plus`} onPress={() => set(value + 5)} style={stepS.btn}><Text style={stepS.btnText}>+</Text></Pressable>
+      </View>
+      <Text style={styles.muted}>{hint}</Text>
+    </View>
+  );
+}
+
+const stepS = StyleSheet.create({
+  btn: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.gold, alignItems: "center", justifyContent: "center" },
+  btnText: { color: colors.onBrand, fontSize: 22, fontWeight: "900" },
+  track: { flex: 1, height: 10, borderRadius: 5, backgroundColor: colors.surfaceSecondary, overflow: "hidden" },
+  fill: { height: "100%", backgroundColor: colors.gold },
+});
 
 function Field({ id, label, hint, value, onChange }: { id: string; label: string; hint?: string; value: string; onChange: (v: string) => void }) {
   return (

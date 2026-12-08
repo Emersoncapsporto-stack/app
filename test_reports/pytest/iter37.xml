@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="4" time="154.802" timestamp="2026-12-08T21:11:58.574964+00:00" hostname="agent-env-b66153c5-9bf9-41f9-ba61-ec9aa2c6808d"><testcase classname="tests.test_iter37_brt_truco_stake1.TestTournamentStartAt" name="test_start_at_roundtrip_utc" time="3.539" /><testcase classname="tests.test_iter37_brt_truco_stake1.TestTrucoStake1" name="test_stake0_rejected" time="2.412" /><testcase classname="tests.test_iter37_brt_truco_stake1.TestTrucoStake1" name="test_full_game_stake1" time="151.422"><failure message="AssertionError: [8, 7]&#10;assert 'playing' == 'finished'&#10;  &#10;  - finished&#10;  + playing">tests/test_iter37_brt_truco_stake1.py:88: in test_full_game_stake1
+    assert v["status"] == "finished", v["state"].get("scores")
+E   AssertionError: [8, 7]
+E   assert 'playing' == 'finished'
+E     
+E     - finished
+E     + playing</failure></testcase><testcase classname="tests.test_iter37_brt_truco_stake1.TestQuickmatch" name="test_quickmatch_truco_stake1" time="0.593" /></testsuite></testsuites>

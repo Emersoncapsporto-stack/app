@@ -168,6 +168,16 @@ def spin_outcome(c, g, gid="tiger"):
             if not line_wins(g, grid):
                 break
         wins, mult, full = [], 0, False
+    # admin controls on top of the RTP gate: how often spins win and how big the prizes are
+    if mult and _rng.random() * 100 >= c.get("win_freq", 100):
+        feature = None
+        while True:
+            grid = draw(g, _rng)
+            if not line_wins(g, grid):
+                break
+        wins, mult, full = [], 0, False
+    if mult:
+        mult = mult * c.get("prize_size", 100) / 100
     return grid, wins, mult, full, feature
 
 

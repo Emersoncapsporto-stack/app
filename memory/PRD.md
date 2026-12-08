@@ -97,3 +97,10 @@ Google login (Emergent) · only real-time multiplayer (private rooms by code) ·
 ## Iteration 34-35 (Dec 2026)
 - Poker landscape: hero avatar is centered on the bottom rail of the table, cards to its right, hand label to its left. The bottom bar has a fixed height (no jump on your turn). Street banner is smaller and higher in landscape.
 - Login: compact title, two columns in landscape, and the rotate screen is not shown on /login, so login works upright too.
+
+## Iteration 36-37 (Dec 2026)
+- Tournament add-on: opens for 1 minute when late registration ends (addon_level, addon_until); rebuy only until the chosen level.
+- Admin slot panel: win frequency (10-100%) and prize size (30-100%) controls with estimated return.
+- Install reminder (web only) on entry and every 5 minutes after dismissal.
+- Tournament times always in Brasília time (fmtBR/brToMs in src/api.ts), shown with "horário de Brasília"; start time entered in Brasília time.
+- Truco stakes from 1 ficha: 1, 2, 5, 10, 20, 50, 100, 500, 1000.

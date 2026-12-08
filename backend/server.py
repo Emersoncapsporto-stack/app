@@ -33,7 +33,7 @@ import truco
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
 
-client = AsyncIOMotorClient(os.environ['MONGO_URL'])
+client = AsyncIOMotorClient(os.environ['MONGO_URL'], tz_aware=True)
 db = client[os.environ['DB_NAME']]
 PROMOTER_EMAILS = {e.strip().lower() for e in os.environ.get('PROMOTER_EMAILS', '').split(',') if e.strip()}
 # OWNER_EMAIL (optional) locks the single platform owner too; owners are only ever decided by env, never by the DB
@@ -1515,8 +1515,23 @@ def rebuy_open(t, level):
     return t["rebuy_enabled"] and level <= t["rebuy_levels"]
 
 
-def addon_open(t, level):
-    return t["addon_enabled"] and level <= (t["rebuy_levels"] if t["rebuy_enabled"] else 0) + 1
+ADDON_WINDOW = 60  # seconds the add-on stays on sale
+
+
+def addon_level(t):
+    """The add-on always opens right when late registration ends (fallback: after the rebuy period)."""
+    base = t.get("late_reg_levels", 0) or (t["rebuy_levels"] if t["rebuy_enabled"] else 1)
+    return base + 1
+
+
+def addon_open(t, level=None):
+    """Open only during the 1-minute window that starts when the tournament reaches the add-on level."""
+    return bool(t["addon_enabled"] and t.get("addon_until") and time.time() < t["addon_until"])
+
+
+def addon_tick(t, level):
+    if t["addon_enabled"] and level >= addon_level(t) and not t.get("addon_until"):
+        t["addon_until"] = time.time() + ADDON_WINDOW
 
 
 def poker_tinfo(t, g, level):
@@ -1529,8 +1544,8 @@ def poker_tinfo(t, g, level):
             "rebuy_open": rebuy_open(t, level), "addon_open": addon_open(t, level),
             "rebuy_fee": t["rebuy_fee"] / 100 if t.get("cents") else t["rebuy_fee"], "rebuy_stack": t["rebuy_stack"],
             "max_rebuys": t["max_rebuys"], "addon_fee": t["addon_fee"] / 100 if t.get("cents") else t["addon_fee"],
-            "addon_stack": t["addon_stack"],
-            "rebuy_wait_until": g.get("rebuy_wait_until")}
+            "addon_stack": t["addon_stack"], "addon_level": addon_level(t), "addon_until": t.get("addon_until"),
+            "rebuy_levels": t["rebuy_levels"], "rebuy_wait_until": g.get("rebuy_wait_until")}
 
 
 async def pay_tournament(t, groups):
@@ -1657,6 +1672,7 @@ async def _t_break(room):
             s["pending_add"] = 0
     level = max(t_level(t, g), t.get("level", 1))
     t["level"] = level
+    addon_tick(t, level)
     r_open = rebuy_open(t, level)
     alive = [s for s in seats if s["stack"] > 0]
     waiting = [s for s in seats if s["stack"] == 0 and not s.get("out") and not s.get("left") and r_open
@@ -1811,7 +1827,7 @@ def t_public(t, user_id):
     out = {k: t.get(k) for k in ("tid", "name", "game", "variant", "team_size", "max_players", "entry_fee", "bonus",
                                  "prize_split", "prize_pool", "status", "starting_stack", "big_blind",
                                  "hands_per_level", "rebuy_enabled", "rebuy_fee", "rebuy_stack", "rebuy_levels",
-                                 "max_rebuys", "addon_enabled", "addon_fee", "addon_stack", "results", "room_code",
+                                 "max_rebuys", "addon_enabled", "addon_fee", "addon_stack", "addon_until", "results", "room_code",
                                  "late_reg_levels", "level_minutes", "blind_schedule", "rebuy_condition", "fee_percent", "fees")}
     out["cents"] = bool(t.get("cents"))
     if t.get("cents"):  # centavos -> chips for display
@@ -1819,8 +1835,10 @@ def t_public(t, user_id):
             out[k] = (out.get(k) or 0) / 100
         if out.get("results"):
             out["results"] = [dict(x, prize=x["prize"] / 100) for x in out["results"]]
-    out["created_at"] = t["created_at"].isoformat()
-    out["start_at"] = t["start_at"].isoformat() if t.get("start_at") else None
+    # Mongo returns naive UTC datetimes: tag them as UTC so clients don't parse them as device-local time
+    utc_iso = lambda d: (d if d.tzinfo else d.replace(tzinfo=timezone.utc)).isoformat()
+    out["created_at"] = utc_iso(t["created_at"])
+    out["start_at"] = utc_iso(t["start_at"]) if t.get("start_at") else None
     out["paused"] = bool(t.get("paused"))
     out["players"] = t["players"]
     out["registered"] = any(p["user_id"] == user_id for p in t["players"])

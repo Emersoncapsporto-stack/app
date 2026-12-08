@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
@@ -19,7 +20,7 @@ const VARIANTS = {
     { id: "omaha", label: "Omaha (PL)" },
   ],
 };
-const STAKES: Record<Game, (number | string)[]> = { truco: [10, 50, 100, 500, 1000], poker: ["0.01/0.02", "0.02/0.05", "0.05/0.10", 2, 10, 20, 50, 100] };
+const STAKES: Record<Game, (number | string)[]> = { truco: [1, 2, 5, 10, 20, 50, 100, 500, 1000], poker: ["0.01/0.02", "0.02/0.05", "0.05/0.10", 2, 10, 20, 50, 100] };
 const PLAYERS = { truco: [2, 4], poker: [2, 6, 9] };
 /** micro-stakes big blind in centavos */
 const MICRO_BB: Record<string, number> = { "0.01/0.02": 2, "0.02/0.05": 5, "0.05/0.10": 10 };
@@ -50,6 +51,8 @@ export function CreateRoomModal({ game, onClose }: { game: Game | null; onClose:
   const g: Game = game ?? "truco";
   const [variant, setVariant] = useState("paulista");
   const [stake, setStake] = useState<number | string>(10);
+  const status = useQuery({ queryKey: ["platform-status"], queryFn: () => api<any>("/platform/status"), staleTime: 60_000 });
+  const trucoFee = Number(status.data?.truco_fee_percent ?? 1);
   const micro = typeof stake === "string";
   const lo = micro ? Math.max(1, (MICRO_BB[stake] * 20) / 100) : (stake as number) * 20;
   const hi = micro ? Math.max(2, (MICRO_BB[stake] * 200) / 100) : (stake as number) * 200;
@@ -62,7 +65,7 @@ export function CreateRoomModal({ game, onClose }: { game: Game | null; onClose:
   useEffect(() => {
     if (!game) return;
     setVariant(VARIANTS[game][0].id);
-    setStake(STAKES[game][game === "truco" ? 0 : 4]);
+    setStake(STAKES[game][game === "truco" ? 3 : 4]);
     setPlayers(game === "truco" ? 4 : 6);
     setErr(null);
   }, [game]);
@@ -122,7 +125,7 @@ export function CreateRoomModal({ game, onClose }: { game: Game | null; onClose:
               </>
             ) : (
               <Text style={styles.hint}>
-                Prêmio: {fmt(Math.floor(((stake as number) * players - Math.floor(((stake as number) * players) / 100)) / (players / 2)))} fichas para cada vencedor (12 pontos).
+                Prêmio: {fmt(Math.floor(((stake as number) * players - Math.floor(((stake as number) * players * trucoFee) / 100)) / (players / 2)))} fichas para cada vencedor (12 pontos).
               </Text>
             )}
             <View style={{ flexDirection: "row", gap: spacing.sm, marginTop: spacing.sm }}>
@@ -161,7 +164,7 @@ const styles = StyleSheet.create({
   label: { color: colors.muted, fontSize: 12, fontWeight: "700", textTransform: "uppercase", letterSpacing: 1, marginTop: spacing.sm },
   chipRow: { gap: spacing.sm, height: 56, alignItems: "center" },
   chip: {
-    height: 36,
+    height: 44,
     paddingHorizontal: spacing.lg,
     borderRadius: radius.pill,
     backgroundColor: colors.surfaceTertiary,

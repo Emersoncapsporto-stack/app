@@ -1,0 +1,41 @@
+{
+  "summary": "Tested Brasília-time tournaments and truco 1-chip stakes on backend and frontend (web preview, landscape 844x390, browser zones Asia/Tokyo, Europe/Lisbon and America/Sao_Paulo). Found and FIXED one CRITICAL bug: the backend returned tournament start_at without a timezone ('2026-12-09T23:00:00') because Mongo gives back naive datetimes. JS new Date() then read it as device-local time, so in Tokyo a 20:00 BRT tournament showed as 11:00 and the countdown was wrong. Brazilian phones would also have been off by 3h (showing 23:00). After the fix in t_public every zone shows 'Hora: 09/12 20:00 (horário de Brasília)' and 'Início: 09/12/2026 20:00 (horário de Brasília)', including a case that crosses midnight (02:30Z shows as 09/12 23:30). The create form sends start_at=2026-12-09T23:00:00.000Z for 09/12/2026 20:00 typed in Tokyo. The add-on text is correct for both cases ('fim do registro tardio' and 'fim do período de rebuy'). The truco modal offers stakes 1,2,5,10,20,50,100,500,1000 with default 10. A stake-1 1x1 room created from the UI ran a full game, and two API-driven full games settled pot 2, rake 0, winner +1 net / loser -1. The UI showed 'VITÓRIA! Prêmio: 2 fichas +1 fichas' and 'DERROTA! -1 fichas'. Poker modal stakes are unchanged (default 5/10, buy-in 500). Quick match works in the UI and via API at stake 1.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "GET /api/tournaments, GET /api/tournaments/{tid}", "issue": "FIXED by testing agent: start_at/created_at serialized as naive ISO (no 'Z'/+00:00), so clients parsed it as device-local time and the Brasília time display was wrong in every non-UTC zone (Tokyo 20:00 BRT -> 11:00). Fix: server.py t_public tags naive datetimes as UTC before isoformat().", "priority": "CRITICAL"}
+    ],
+    "minor": [
+      {"endpoint": "GET /api/wallet/transactions (+ promoter history, admin audit 'at')", "issue": "Same naive-datetime problem: created_at '2026-12-08T21:27:07.697000' without tz, so wallet.tsx:94 / promoter.tsx:124 / painel-gestao-7x.tsx:441,456 show times off by the device UTC offset (UTC clock shown as local in Brazil). Global fix: AsyncIOMotorClient(MONGO_URL, tz_aware=True) or a shared UTC serializer."},
+      {"endpoint": "tests/test_tournaments_api.py", "issue": "3 stale tests (written in iteration 3) assume tournament_fee_percent=0. Live settings have a 1% fee (208 vs 210, prize_pool 330). These are not regressions from this change. Update the expectations."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Create room modal", "issues": ["Stake chips (stake-*) are 36px tall, under the 44px minimum touch target (widths 42-69px)."]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_iter37_brt_truco_stake1.py", "/app/backend/tests/iter37_finish_truco.py", "/app/test_reports/pytest/iter37.xml", "/app/test_reports/pytest/iter37_regress.xml"],
+  "action_items": [
+    "Review/keep the testing-agent fix in server.py t_public (utc_iso for start_at/created_at). Ideally make it global with Motor tz_aware=True so every datetime returned to clients has an explicit UTC offset (wallet, promoter history, admin audit, chat).",
+    "create-room-modal.tsx:125 truco 'Prêmio' hint hardcodes a 1% fee (floor(pot/100)). Use truco_fee_percent from /platform/status so the hint matches settle_truco when the admin changes the fee.",
+    "tournament/new.tsx parseStart: the day/month check runs after Date.UTC, and day 00 or month 00 are not rejected. For example, 31/02 rolls over to March and 00/12 becomes 30/11. Check that the date round-trips.",
+    "Raise stake chip height to 44px minimum.",
+    "Update stale expectations in tests/test_tournaments_api.py (1% tournament fee)."
+  ],
+  "critical_code_review_comments": [
+    "fmtBR/brToMs (api.ts) are correct fixed UTC-3 math. They depend on the API returning offset-aware ISO strings, which was the root cause here.",
+    "settle_truco with stake 1: rake=int(2*1//100)=0, so the winner gets the full pot of 2. Correct, no rounding errors.",
+    "No tournament notifications/push texts that contain a time exist in the backend, so nothing to convert there. Any future one must format with UTC-3.",
+    "server.py is 2353 lines (>700). Consider splitting tournaments/rooms/admin into modules."
+  ],
+  "updated_files": ["/app/backend/server.py (t_public: UTC-tagged start_at/created_at)", "/app/backend/tests/test_iter37_brt_truco_stake1.py", "/app/backend/tests/iter37_finish_truco.py"],
+  "success_rate": {"backend": "100% of iter37 tests (5/5) after fix; legacy test_tournaments_api 16/19 (3 stale fee expectations)", "frontend": "100% after backend fix (Brasília display was failing before the fix)"},
+  "seed_data_creation": "Ran seed_test_users.py (tokens). TEST_brt_start, TEST_brt_ui_tokyo (t_6ebfe516ff) and TEST_brt_rebuy_addon (t_6201063df0) tournaments created and cancelled. Truco stake-1 rooms BALBML, W95P7X and one pytest room played to completion between test1/test2 (net +-1 chip each). Quick-match rooms left.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "To test other zones use page.context.browser.new_context(timezone_id='Asia/Tokyo', viewport=844x390). Promoter PIN unlock on /tournament/new: click admin-pin-input, keyboard.type the PIN, then click admin-unlock without force (fill+force did not unlock). A full truco game via API takes about 90-200s (play_until_done in test_iter37). Run it with -n 0 -k full_game and timeout 288.",
+  "rca_of_issue": "Repro: create a tournament at 09/12/2026 20:00 BRT with the browser zone set to Asia/Tokyo. The POST correctly sends 23:00Z, but the list/detail showed 11:00. Cause: Motor returns naive datetimes, and t_public used .isoformat() -> '2026-12-09T23:00:00'. new Date() on an ISO string with no offset uses local time (Tokyo +9 -> 14:00Z -> BRT 11:00). Fix: tag naive datetimes as UTC before isoformat (now '+00:00'). Verified in Tokyo, Lisbon and Sao_Paulo."
+}

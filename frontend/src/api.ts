@@ -89,6 +89,17 @@ export type User = {
   status?: string;
 };
 
+/** Brasília time (America/Sao_Paulo, UTC-3, no DST since 2019) regardless of the phone's time zone */
+const BR_OFFSET_MS = 3 * 3600 * 1000;
+const p2 = (n: number) => String(n).padStart(2, "0");
+export const fmtBR = (iso: string | number | Date, withYear = false) => {
+  const d = new Date(new Date(iso).getTime() - BR_OFFSET_MS);
+  return `${p2(d.getUTCDate())}/${p2(d.getUTCMonth() + 1)}${withYear ? `/${d.getUTCFullYear()}` : ""} ${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}`;
+};
+/** DD/MM/AAAA + HH:MM typed in Brasília time -> UTC ms */
+export const brToMs = (y: number, mo: number, d: number, h: number, mi: number) => Date.UTC(y, mo - 1, d, h, mi) + BR_OFFSET_MS;
+export const BR_TZ_LABEL = "horário de Brasília";
+
 export const fmt = (n: number | null | undefined) => {
   const v = n ?? 0;
   // whole chips stay integers; wallets holding centavos always show 2 decimals ("3.391,50")

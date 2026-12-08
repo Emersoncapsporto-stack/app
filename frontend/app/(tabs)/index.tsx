@@ -12,6 +12,7 @@ import { useAuth } from "@/src/auth";
 import { CreateRoomModal } from "@/src/components/create-room-modal";
 import { SLOT_THEMES } from "@/src/components/slot-fx";
 import { InstallAppButton } from "@/src/components/install-app";
+import { InstallNag } from "@/src/components/install-nag";
 import { Avatar, Button, ChipBalance, ErrorText, Icon, tap } from "@/src/components/ui";
 import { usesNativeTabs } from "@/src/navigation";
 import { setInviteCode, shareApp } from "@/src/share";
@@ -242,11 +243,11 @@ export default function Lobby() {
               style={({ pressed }) => [{ flex: 1 }, pressed && { transform: [{ scale: 0.97 }] }]}
             >
               <LinearGradient colors={g === "truco" ? [colors.trucoA, colors.trucoB] : [colors.pokerA, colors.pokerB]} style={[styles.gameCard, land && L.gameCard]}>
-              <View style={styles.gameIcon}>
-                <Icon name={g === "truco" ? "cards-playing-club-multiple" : "poker-chip"} size={30} color={colors.gold} />
+              <View style={[styles.gameIcon, land && L.gameIcon]}>
+                <Icon name={g === "truco" ? "cards-playing-club-multiple" : "poker-chip"} size={land ? 20 : 30} color={colors.gold} />
               </View>
               <Text style={[styles.gameTitle, land && L.gameTitle]}>{g === "truco" ? "TRUCO" : "POKER"}</Text>
-              <Text style={styles.gameSub}>{g === "truco" ? "Paulista · Mineiro\n1x1 ou 2x2" : "Hold'em · Omaha\naté 9 jogadores"}</Text>
+              {land ? <View style={{ flex: 1 }} /> : <Text style={styles.gameSub}>{g === "truco" ? "Paulista · Mineiro\n1x1 ou 2x2" : "Hold'em · Omaha\naté 9 jogadores"}</Text>}
               <View style={styles.gameCta}>
                 <Icon name="plus" size={16} color={colors.onBrand} />
                 <Text style={styles.gameCtaText}>Criar mesa</Text>
@@ -321,6 +322,7 @@ export default function Lobby() {
         ) : null}
       </KeyboardAwareScrollView>
       <CreateRoomModal game={createGame} onClose={() => setCreateGame(null)} />
+      <InstallNag />
     </View>
   );
 }
@@ -399,17 +401,18 @@ const styles = StyleSheet.create({
 // landscape overrides: ~35% smaller so several game cards are visible without scrolling
 const L = StyleSheet.create({
   header: { paddingBottom: spacing.xs },
-  content: { paddingVertical: spacing.sm, paddingHorizontal: spacing.lg, gap: spacing.sm },
-  shortcuts: { justifyContent: "flex-start", gap: spacing.lg },
+  content: { paddingVertical: spacing.xs, paddingHorizontal: spacing.md, gap: 6 },
+  shortcuts: { justifyContent: "flex-start", gap: spacing.md },
   shortcut: { width: "auto", flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44 },
-  shortcutIcon: { width: 34, height: 34, borderRadius: 10 },
-  shortcutText: { marginTop: 0 },
-  quick: { minHeight: 44, paddingVertical: 2 },
-  quickTitle: { fontSize: 14 },
-  games: { gap: spacing.sm },
-  gameCard: { padding: spacing.sm, minHeight: 0 },
-  gameTitle: { fontSize: 18 },
-  section: { fontSize: 11, marginTop: 2 },
-  slotCard: { paddingTop: spacing.sm, padding: spacing.xs },
-  slotArt: { width: 52, height: 52 },
+  shortcutIcon: { width: 28, height: 28, borderRadius: 8 },
+  shortcutText: { marginTop: 0, fontSize: 11 },
+  quick: { minHeight: 44, paddingVertical: 0, paddingHorizontal: spacing.sm },
+  quickTitle: { fontSize: 13 },
+  games: { gap: 6 },
+  gameCard: { padding: 6, minHeight: 44, flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  gameIcon: { width: 32, height: 32 },
+  gameTitle: { fontSize: 15 },
+  section: { fontSize: 10, marginTop: 0 },
+  slotCard: { paddingTop: 4, padding: 4, gap: 0 },
+  slotArt: { width: 40, height: 40 },
 });

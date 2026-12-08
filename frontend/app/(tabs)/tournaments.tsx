@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { api, fmt } from "@/src/api";
+import { api, BR_TZ_LABEL, fmt, fmtBR } from "@/src/api";
 import { useAuth } from "@/src/auth";
 import { Icon } from "@/src/components/ui";
 import { T_LABEL, T_STATUS } from "@/src/labels";
@@ -63,7 +63,7 @@ export default function Tournaments() {
               <Text style={styles.name}>{item.name}</Text>
               {item.start_at ? (
                 <Text style={styles.when} testID={`tournament-start-${item.tid}`}>
-                  Hora: {new Date(item.start_at).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}
+                  Hora: {fmtBR(item.start_at)} ({BR_TZ_LABEL})
                   {item.status === "registering" ? ` · começa em ${countdown(item.start_at)}` : ""}
                 </Text>
               ) : null}

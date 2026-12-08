@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { api, fmt, fmtUnit } from "@/src/api";
+import { api, BR_TZ_LABEL, fmt, fmtBR, fmtUnit } from "@/src/api";
 import { useAuth } from "@/src/auth";
 import { Avatar, Button, ErrorText, Icon } from "@/src/components/ui";
 import { shareApp } from "@/src/share";
@@ -163,6 +163,7 @@ export default function TournamentDetail() {
           </>
         )}
 
+        {t.start_at ? <Text style={styles.infoText} testID="t-start-info">Início: {fmtBR(t.start_at, true)} ({BR_TZ_LABEL})</Text> : null}
         {t.game === "poker" ? (
           <>
             <Text style={styles.section}>Estrutura</Text>
@@ -170,7 +171,7 @@ export default function TournamentDetail() {
               <Text style={styles.infoText}>Fichas iniciais: {fmt(t.starting_stack)} · Blinds: {fmt(Math.floor(t.big_blind / 2))}/{fmt(t.big_blind)} · sobem a cada {t.level_minutes ? `${t.level_minutes} min` : `${t.hands_per_level} mãos`}</Text>
               <Text style={styles.infoText}>Até {t.seats_per_table ?? 9} jogadores por mesa · mesas abertas, balanceadas e unidas automaticamente até a mesa final</Text>
               {t.rebuy_enabled ? <Text style={styles.infoText}>Rebuy: {fmt(t.rebuy_fee)} por {fmt(t.rebuy_stack)} fichas · até o nível {t.rebuy_levels} · máx {t.max_rebuys} por jogador</Text> : null}
-              {t.addon_enabled ? <Text style={styles.infoText}>Add-on: {fmt(t.addon_fee)} por {fmt(t.addon_stack)} fichas · 1 por jogador</Text> : null}
+              {t.addon_enabled ? <Text style={styles.infoText} testID="t-addon-info">Add-on: {fmt(t.addon_fee)} por {fmt(t.addon_stack)} fichas · 1 por jogador · à venda por 1 minuto no início do nível {(t.late_reg_levels || (t.rebuy_enabled ? t.rebuy_levels : 1)) + 1} ({t.late_reg_levels ? "fim do registro tardio" : "fim do período de rebuy"})</Text> : null}
             </View>
           </>
         ) : null}
