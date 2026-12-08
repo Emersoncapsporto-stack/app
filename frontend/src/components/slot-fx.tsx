@@ -1,3 +1,4 @@
+import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import React, { useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
@@ -11,24 +12,68 @@ import { colors, radius } from "@/src/theme";
 
 export type SlotTheme = {
   id: string; title: string; mascot: string; top: string; bottom: string; cell: string; accent: string;
+  /** symbol ids in paytable order (first = wild) */
   emoji: Record<string, string>; featureText: (f: any) => string;
+  art: { mascot: any; bg: any; sym: Record<string, any> };
+};
+
+// original illustrated art generated for this app (backend/scripts/gen_slot_art.py)
+const TIGER_ART = {
+  mascot: require("../../assets/slots/tiger_mascot.png"), bg: require("../../assets/slots/tiger_bg.jpg"),
+  sym: {
+    tiger: require("../../assets/slots/tiger_wild.png"), gold: require("../../assets/slots/tiger_gold.png"),
+    bag: require("../../assets/slots/tiger_bag.png"), envelope: require("../../assets/slots/tiger_envelope.png"),
+    fireworks: require("../../assets/slots/tiger_fireworks.png"), orange: require("../../assets/slots/tiger_orange.png"),
+    coin: require("../../assets/slots/tiger_coin.png"),
+  },
+};
+const DRAGON_ART = {
+  mascot: require("../../assets/slots/dragon_mascot.png"), bg: require("../../assets/slots/dragon_bg.jpg"),
+  sym: {
+    dragon: require("../../assets/slots/dragon_wild.png"), crown: require("../../assets/slots/dragon_crown.png"),
+    lantern: require("../../assets/slots/dragon_lantern.png"), koi: require("../../assets/slots/dragon_koi.png"),
+    bell: require("../../assets/slots/dragon_bell.png"), cherry: require("../../assets/slots/dragon_cherry.png"),
+    clover: require("../../assets/slots/dragon_clover.png"),
+  },
 };
 
 export const SLOT_THEMES: Record<string, SlotTheme> = {
   tiger: {
     id: "tiger", title: "TIGRE DA SORTE", mascot: "🐯", top: colors.slotTop, bottom: colors.slotBottom, cell: colors.slotCell, accent: colors.arcadeOrange,
     emoji: { tiger: "🐯", gold: "🥇", bag: "💰", envelope: "🧧", fireworks: "🎆", orange: "🍊", coin: "🪙", blank: "" },
-    featureText: () => "TIGRE SOLTOU A CARTA!",
+    featureText: () => "TIGRE SOLTOU A CARTA!", art: TIGER_ART,
   },
   dragon: {
     id: "dragon", title: "DRAGÃO DOURADO", mascot: "🐲", top: colors.dragonTop, bottom: colors.dragonBottom, cell: colors.dragonCell, accent: colors.dragonAccent,
     emoji: { dragon: "🐉", crown: "👑", lantern: "🏮", koi: "🐠", bell: "🔔", cherry: "🍒", clover: "🍀", blank: "" },
-    featureText: (f) => `DRAGÃO MULTIPLICOU ${f?.mult ?? ""}x!`,
+    featureText: (f) => `DRAGÃO MULTIPLICOU ${f?.mult ?? ""}x!`, art: DRAGON_ART,
   },
 };
 
 export function SlotSymbol({ theme, id, size = 40 }: { theme: SlotTheme; id: string; size?: number }) {
-  return <Text style={{ fontSize: size * 0.82, lineHeight: size * 1.05, textAlign: "center" }}>{theme.emoji[id] ?? ""}</Text>;
+  const src = theme.art.sym[id];
+  if (!src) return <View style={{ width: size, height: size }} />;
+  return <Image source={src} style={{ width: size, height: size }} contentFit="contain" transition={0} cachePolicy="memory" />;
+}
+
+/** big illustrated mascot: gentle float while idle, jumps on wins */
+export function Mascot({ theme, height, celebrate }: { theme: SlotTheme; height: number; celebrate: number }) {
+  const y = useSharedValue(0);
+  const s = useSharedValue(1);
+  useEffect(() => {
+    y.value = withRepeat(withSequence(withTiming(-6, { duration: 1400, easing: Easing.inOut(Easing.quad) }), withTiming(0, { duration: 1400, easing: Easing.inOut(Easing.quad) })), -1);
+  }, [y]);
+  useEffect(() => {
+    if (!celebrate) return;
+    s.value = withSequence(withSpring(1.14, { damping: 5, stiffness: 220 }), withTiming(1.0, { duration: 260 }),
+      withSpring(1.08, { damping: 6 }), withTiming(1, { duration: 300 }));
+  }, [celebrate, s]);
+  const st = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }, { scale: s.value }] }));
+  return (
+    <Animated.View style={st} testID="slot-mascot">
+      <Image source={theme.art.mascot} style={{ width: height, height }} contentFit="contain" />
+    </Animated.View>
+  );
 }
 
 /** value rolling up 0 -> value */
@@ -128,16 +173,20 @@ function Tile({ theme, id, cell, win, dim, blur, locked, testID }: {
   return (
     <View testID={testID} style={{ width: cell, height: cell, padding: 3, opacity: dim ? 0.32 : 1 }}>
       <LinearGradient colors={wild ? [colors.slotGoldLight, colors.gold, colors.slotGoldDark] : [colors.slotTileTop, theme.cell, colors.slotTileBottom]}
-        style={[styles.tile, win && { borderColor: colors.gold, shadowColor: colors.gold, shadowOpacity: 1, shadowRadius: 14, elevation: 10 }, locked && { borderColor: theme.accent }]}>
+        style={[styles.tile, win && { borderColor: colors.slotGoldLight, borderWidth: 3, shadowColor: colors.gold, shadowOpacity: 1, shadowRadius: 16, elevation: 10 }, locked && { borderColor: theme.accent }]}>
         <View style={styles.shine} />
-        <Animated.View style={[{ opacity: blur ? 0.75 : 1 }, st]}>
-          <SlotSymbol theme={theme} id={id} size={cell * 0.72} />
+        <Animated.View style={[{ opacity: blur ? 0.7 : 1, transform: [{ scaleY: blur ? 1.12 : 1 }] }]}>
+          <Animated.View style={st}>
+            <SlotSymbol theme={theme} id={id} size={cell * (wild ? 0.84 : 0.8)} />
+          </Animated.View>
         </Animated.View>
-        {wild && !blur ? <Text style={styles.wildTag}>WILD</Text> : null}
+        {wild && !blur ? <View style={styles.wildPlate}><Text style={styles.wildTag}>WILD</Text></View> : null}
       </LinearGradient>
     </View>
   );
 }
+
+const COIN = require("../../assets/slots/tiger_coin.png");
 
 function Coin({ i, h }: { i: number; h: number }) {
   const y = useSharedValue(-80);
@@ -148,7 +197,12 @@ function Coin({ i, h }: { i: number; h: number }) {
     r.value = withRepeat(withTiming(720, { duration: d, easing: Easing.linear }), -1);
   }, [y, r, i, h]);
   const st = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }, { rotateY: `${r.value}deg` }] }));
-  return <Animated.Text style={[styles.coin, { left: `${(i * 37) % 94}%`, fontSize: 20 + (i % 3) * 8 }, st]}>{i % 4 ? "🪙" : "✨"}</Animated.Text>;
+  const sz = 26 + (i % 3) * 10;
+  return (
+    <Animated.View style={[styles.coin, { left: `${(i * 37) % 94}%` }, st]}>
+      <Image source={COIN} style={{ width: sz, height: sz, opacity: i % 4 ? 1 : 0.75 }} contentFit="contain" />
+    </Animated.View>
+  );
 }
 
 export function CoinShower({ count = 26, h = 800 }: { count?: number; h?: number }) {
@@ -173,7 +227,7 @@ export function WinTitle({ text, testID }: { text: string; testID?: string }) {
     s.value = withSequence(withSpring(1.15, { damping: 6 }), withRepeat(withSequence(withTiming(1.05, { duration: 380 }), withTiming(0.95, { duration: 380 })), -1));
   }, [s]);
   const st = useAnimatedStyle(() => ({ transform: [{ scale: s.value }] }));
-  return <Animated.Text testID={testID} style={[styles.winTitle, st]}>{text}</Animated.Text>;
+  return <Animated.Text testID={testID} numberOfLines={1} adjustsFontSizeToFit style={[styles.winTitle, st]}>{text}</Animated.Text>;
 }
 
 /** spin button with idle glow pulse and spinning icon */
@@ -204,8 +258,9 @@ const styles = StyleSheet.create({
   reel: { overflow: "hidden", borderRadius: radius.md, paddingVertical: 4 },
   tile: { flex: 1, borderRadius: 14, alignItems: "center", justifyContent: "center", borderWidth: 1.5, borderColor: colors.slotShine, overflow: "hidden" },
   shine: { position: "absolute", top: 0, left: 0, right: 0, height: "42%", backgroundColor: colors.slotShine, opacity: 0.35, borderBottomLeftRadius: 30, borderBottomRightRadius: 30 },
-  wildTag: { position: "absolute", bottom: 2, fontSize: 9, fontWeight: "900", color: colors.arcadeRedDark, letterSpacing: 1 },
+  wildPlate: { position: "absolute", bottom: 3, backgroundColor: colors.arcadeRedDark, borderRadius: radius.pill, paddingHorizontal: 8, borderWidth: 1.5, borderColor: colors.slotGoldLight },
+  wildTag: { fontSize: 10, fontWeight: "900", color: colors.slotGoldLight, letterSpacing: 1.5 },
   coin: { position: "absolute", top: 0 },
-  winTitle: { color: colors.gold, fontSize: 34, fontWeight: "900", textAlign: "center", letterSpacing: 1, textShadowColor: colors.arcadeOrange, textShadowRadius: 16, textShadowOffset: { width: 0, height: 0 } },
+  winTitle: { color: colors.gold, fontSize: 30, marginVertical: 8, fontWeight: "900", textAlign: "center", letterSpacing: 1, textShadowColor: colors.arcadeOrange, textShadowRadius: 16, textShadowOffset: { width: 0, height: 0 } },
   spinSmall: { color: colors.onSurfaceInverse, fontWeight: "900", fontSize: 13 },
 });

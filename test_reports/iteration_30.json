@@ -1,0 +1,45 @@
+{
+  "summary": "Iteration 30 (frontend only): I tested the redesigned Tigre da Sorte and Dragão Dourado slots on web at 390x844 and 375x667, with test_token_1/2/3/4/9/10. Working: the illustrated background, a big mascot (slot-mascot) with the title plaque, the gold cabinet with corner gems and blinking bulbs, and 3x3 reels with PNG art (the grid's only text is 'WILD', so no emoji). The WILD plate shows on wild tiles. All 11 to 18 images loaded and no request failed. In the bottom bar, slot-spin, bet minus/plus (1->2->5->1), turbo and auto (cycles 10/25/50/off) are all tappable. elementFromPoint confirmed nothing covers them. Win strip states: 'Boa sorte!', 'Girando...', 'Sem prêmio...', and 'GANHO Nx' with a rollup value; I saw wins of 12 and 3 on Tigre and 1 on Dragão, with payline beams and highlighted tiles. The mega overlay showed 'GRANDE GANHO!' with the mascot and a coin shower and closed on tap. The info modal shows 7 paytable rows with images, the bonus text for each game, and 8 'Últimos giros' rows. Both lobby cards show mascot art and the 'GIRO GRÁTIS' badge, and both navigate correctly. Free spin worked with token_9 (+16 with a re-spin feature) and token_10 (+3): the 'Giro grátis usado' message appeared, the button disappeared, and the backend shows free_spin=false. No console errors. The only warning is that expo-router/unstable-native-tabs is deprecated. Issues found: (1) at 375x667 the 'Sem prêmio desta vez — tente de novo!' text wraps to 2 lines, is left-aligned and runs over the strip gems; (2) at 667 height the win strip and free-spin button start hidden under the control bar, so the user has to scroll after every spin, and at 844 the spin button still covers the bottom ~17px of the strip; (3) in auto mode a win shows for only 250-600ms before the next spin clears it; (4) the mega title 'GRANDE GANHO!' wraps to 2 lines and touches or overlaps the purple value box; (5) tapping anywhere inside the info modal card closes it, and there is no close button; (6) the 'GANHO 1x 1' label repeats the same number when the bet is 1. Deprecated packages detected: none of expo-av, expo-barcode-scanner or expo-background-fetch. One deprecated API is used: expo-router/unstable-native-tabs. SafeAreaView issues detected: none (slot.tsx uses useSafeAreaInsets).",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Win strip (no-win text)", "issue": "At 375x667 the cabinet/strip is only 287px wide (cabW = winH - 380). 'Sem prêmio desta vez — tente de novo!' wraps to 2 lines, is left-aligned, and covers the left and right stripGem dots (text spans x 46-329 inside a strip of 44-331). Fix: give the strip paddingHorizontal ~36 and stripMuted textAlign center, or use a shorter text. Reference: /app/frontend/app/slot.tsx:280,424,430", "testID": "slot-win", "priority": "MEDIUM"},
+      {"component": "Mega overlay title", "issue": "At 390 width, WinTitle 'GRANDE GANHO!' (fontSize 34) wraps to 2 lines, and with the scale-pulse animation the second line overlaps the top of the purple megaStrip value box. Fix: use numberOfLines={1} with adjustsFontSizeToFit or a smaller font, or add a margin. Reference: /app/frontend/src/components/slot-fx.tsx:264, /app/frontend/app/slot.tsx:392", "testID": "slot-mega-title", "priority": "LOW"},
+      {"component": "Info modal", "issue": "The whole modal is a Pressable backdrop (slot-info-modal) wrapping the ScrollView. Tapping any content, such as the 'Tabela de prêmios' title, closes the modal, which makes scrolling or reading 'Últimos giros' awkward. There is no close (X) button either. Fix: wrap the content in a Pressable/View that stops propagation and add a close button. Reference: /app/frontend/app/slot.tsx:353-383", "testID": "slot-info-modal", "priority": "LOW"}
+    ],
+    "integration_issues": [
+      {"flow": "Auto-spin win feedback", "issue": "In auto mode a win is shown in the strip for only 250ms (turbo) or 600ms before spinOnce() calls setRes(null) and the strip goes back to 'Girando...'. The rollup never finishes and wins are basically unreadable; I saw a ribbon once but it had already changed to 'Girando...' when I captured it. Suggest waiting longer after a win (e.g. 1.5-2s) in the auto loop. Reference: /app/frontend/app/slot.tsx:181-183", "affected_testIDs": ["slot-win", "slot-ribbon", "slot-auto"]}
+    ],
+    "design_issues": [
+      {"screen": "Slot 375x667", "issues": ["The win strip (y 525-589) starts behind the control bar and spin button (bar top ~545, spin top 517), and so does the free-spin button. The result of every spin is hidden unless the user scrolls. Suggest a smaller hero/cabinet on short screens, or auto-scrolling to the strip after a spin.", "The mascot is reduced to 100px and the cabinet to 287px, which leaves wide empty side margins (cells 79px)."]},
+      {"screen": "Slot 390x844", "issues": ["The spin button (top y 694) covers the bottom ~17px of the win strip (y 647-711).", "The free-spin button (y 719) starts fully under the control bar and only appears after scrolling. The GIRO GRÁTIS offer is easy to miss (the lobby badge is the only hint)."]},
+      {"screen": "Win strip label", "issue_note": "minor", "issues": ["'GANHO {mult}x' uses res.mult, the total pay multiple, so a bet of 1 shows 'GANHO 12x 12' / 'GANHO 1x 1'. This is redundant and could be confused with the Dragão multiplier feature."]}
+    ],
+    "react_native_issues": [
+      {"component": "expo-router/unstable-native-tabs", "issue": "Console warning: '`expo-router/unstable-native-tabs` is deprecated. Use `expo-router/native-tabs` instead.' Reference: /app/frontend/app/(tabs)/_layout.tsx:2"}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/ui_iter30_slot_check.py"],
+  "action_items": [
+    "Fix the win strip no-win text at 375 width: add horizontal padding so the text clears the gems (≥36px), center it, and keep it to 1 line (shorter copy or adjustsFontSizeToFit) (slot.tsx:280/424/430)",
+    "Make the win strip visible without scrolling on short screens (667h): shrink the hero/cabinet further, or scrollTo the strip after a spin. Also leave room so the spin button doesn't cover the strip at 844",
+    "In the auto-spin loop, pause longer (~1.5-2s) after a win so the strip and rollup can be read (slot.tsx:183)",
+    "Keep the mega title 'GRANDE GANHO!' on 1 line or add spacing so it doesn't overlap the value box (slot-fx.tsx:264)",
+    "Info modal: stop taps on the content from closing it and add a close button (slot.tsx:353)",
+    "Optional: drop the 'Nx' from the GANHO label, or show it only for the dragon feature multiplier",
+    "Migrate import to expo-router/native-tabs in app/(tabs)/_layout.tsx:2"
+  ],
+  "critical_code_review_comments": [
+    "cabW = Math.min(400, winH - 380) and mascotH depend only on height; on very short screens (568h) the cabinet would be ~188px wide. Consider a min clamp.",
+    "SLOT_THEMES still carries the emoji map, used only for symbol keys and order. CoinShower still renders a '✨' emoji text (slot-fx.tsx:203). These are leftovers from the 'no emoji' requirement; the reels themselves use PNG art.",
+    "Tile computes wild via Object.keys(theme.emoji)[0], which relies on object key order. It works, but a dedicated theme.wild field would be clearer.",
+    "slot.tsx is 469 lines and slot-fx.tsx is 266: OK in size."
+  ],
+  "updated_files": ["/app/backend/tests/ui_iter30_slot_check.py (new helper; no app code changed)"],
+  "success_rate": {"backend": "N/A (not requested)", "frontend": "90% - every requested element is present and works; the 6 issues above are layout/UX defects"},
+  "seed_data_creation": "None. Spins used chips from test_token_1/2/3/4 (about 70 bet-1 spins). The daily free spin was consumed for test_token_9 and test_token_10; test_token_7, 8, 11 and 12 still have it today (and test_token_1 does too).",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Use test_token_N via localStorage session_token. The free spin button sits under the control bar, so scroll the ScrollView (mouse.wheel) before clicking it. Turn on Turbo for faster spins and wait until the slot-win text no longer contains 'Girando'. Wins are rare (about 1 in 10-20). python /app/backend/tests/ui_iter30_slot_check.py lists balance and free_spin for every token.",
+  "rca_of_issue": "Strip text overlap: the strip width comes from cabW = winH - 380 (287 at 667h), but the stripGem dots are absolutely positioned at 10px with no padding reserved, and stripMuted has no textAlign, so the long copy wraps left-aligned underneath them. Strip hidden at 667: the ScrollView content (hero mascotH+28 plus cabinet ~330 plus strip) is taller than the space above the bar, and the spin button overhangs the bar by 40px (spinCol marginTop -40)."
+}

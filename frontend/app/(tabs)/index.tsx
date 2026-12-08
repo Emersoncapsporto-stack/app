@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
@@ -9,6 +10,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api, fmt } from "@/src/api";
 import { useAuth } from "@/src/auth";
 import { CreateRoomModal } from "@/src/components/create-room-modal";
+import { SLOT_THEMES } from "@/src/components/slot-fx";
 import { InstallAppButton } from "@/src/components/install-app";
 import { Avatar, Button, ChipBalance, ErrorText, Icon, tap } from "@/src/components/ui";
 import { usesNativeTabs } from "@/src/navigation";
@@ -259,7 +261,7 @@ export default function Lobby() {
               style={({ pressed }) => [{ flex: 1 }, pressed && { transform: [{ scale: 0.97 }] }]}>
               <LinearGradient colors={[a, b]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.slotCard}>
                 {freeSpin ? <View style={styles.freeBadge} testID={`slot-free-badge-${id}`}><Text style={styles.freeBadgeText}>GIRO GRÁTIS</Text></View> : null}
-                <Text style={styles.slotEmoji}>{emo}</Text>
+                <Image source={SLOT_THEMES[id].art.mascot} style={styles.slotArt} contentFit="contain" accessibilityLabel={emo} />
                 <Text style={styles.slotTitle} numberOfLines={2}>{name}</Text>
                 <Text style={styles.gameSub}>{sub}</Text>
                 <View style={styles.gameCta}>
@@ -353,7 +355,7 @@ const styles = StyleSheet.create({
   freeBadge: { position: "absolute", top: 8, right: 8, backgroundColor: colors.arcadeGreen, borderRadius: radius.pill, paddingHorizontal: 8, paddingVertical: 2, borderWidth: 1, borderColor: colors.gold, zIndex: 2 },
   freeBadgeText: { color: colors.onSurface, fontSize: 9, fontWeight: "900", letterSpacing: 0.5 },
   slotCard: { alignItems: "center", gap: 4, borderRadius: radius.lg, padding: spacing.md, borderWidth: 2, borderColor: colors.gold },
-  slotEmoji: { fontSize: 44 },
+  slotArt: { width: 96, height: 96 },
   slotTitle: { color: colors.gold, fontWeight: "900", fontSize: 14, textAlign: "center" },
   gameCard: {
     flex: 1,

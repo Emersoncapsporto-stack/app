@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useEffect, useRef, useState } from "react";
@@ -9,7 +10,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api, fmt } from "@/src/api";
 import { useAuth } from "@/src/auth";
 import {
-  Bulbs, CoinShower, GlowRing, Rays, Reel, RollUp, SLOT_THEMES, SlotSymbol, SpinGlyph, WinTitle, tierOf,
+  Bulbs, CoinShower, GlowRing, Mascot, Rays, Reel, RollUp, SLOT_THEMES, SlotSymbol, SpinGlyph, WinTitle, tierOf,
 } from "@/src/components/slot-fx";
 import { ErrorText, Icon, tap } from "@/src/components/ui";
 import { fx, initSound, soundSettings } from "@/src/sound";
@@ -46,7 +47,7 @@ export default function Slot() {
   const router = useRouter();
   const qc = useQueryClient();
   const { refresh } = useAuth();
-  const { height: winH } = useWindowDimensions();
+  const { height: winH, width: winW } = useWindowDimensions();
   const params = useLocalSearchParams<{ game?: string }>();
   const gid = params.game && SLOT_THEMES[params.game] ? params.game : "tiger";
   const T = SLOT_THEMES[gid];
@@ -179,7 +180,7 @@ export default function Slot() {
         setAutoLeft(n);
         const r = await spinOnce();
         if (!r || stopAuto.current || r.full || r.win >= bet * 10 || r.balance < bet || r.capped_daily || r.daily_left === 0) break;
-        await sleep(turbo ? 250 : 600);
+        await sleep(r.win > 0 ? (turbo ? 900 : 1600) : turbo ? 250 : 600);  // let wins be seen
       }
       setAutoLeft(0);
     }
@@ -190,7 +191,7 @@ export default function Slot() {
   if (c && !c.enabled) {
     return (
       <View style={[styles.root, { backgroundColor: T.bottom, paddingTop: insets.top + spacing.xl, alignItems: "center", padding: spacing.xl, gap: spacing.md }]}>
-        <Text style={styles.mascot}>{T.mascot}</Text>
+        <Mascot theme={T} height={160} celebrate={0} />
         <Text style={styles.title}>Slots desativados</Text>
         <Text style={styles.muted}>O jogo foi desligado temporariamente pela administração.</Text>
         <Pressable testID="slot-back" onPress={() => router.back()} style={styles.pill}><Text style={styles.pillText}>Voltar</Text></Pressable>
@@ -199,9 +200,15 @@ export default function Slot() {
   }
 
   const spinDisabled = (spinning && !autoLeft) || (limitHit && !autoLeft);
+  // size everything from the screen so the reels, the win strip and the spin bar all fit without scrolling
+  const mascotH = Math.max(70, Math.min(210, winH - 700));
+  const fixedH = insets.top + 56 + mascotH + 28 + 88 + 150 + insets.bottom;
+  const cabW = Math.max(240, Math.min(400, winW - 24, (winH - fixedH - 30) / 0.97));
 
   return (
-    <LinearGradient colors={[T.top, T.bottom]} style={styles.root}>
+    <View style={[styles.root, { backgroundColor: T.bottom }]}>
+      <Image source={T.art.bg} style={StyleSheet.absoluteFill} contentFit="cover" />
+      <LinearGradient colors={["transparent", colors.slotDim, T.bottom]} locations={[0, 0.55, 1]} style={StyleSheet.absoluteFill} />
       <View style={[styles.header, { paddingTop: insets.top + spacing.sm }]}>
         <Pressable testID="slot-back" hitSlop={10} style={styles.iconBtn} onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}>
           <Icon name="arrow-left" size={24} color={colors.onSurface} />
@@ -219,54 +226,63 @@ export default function Slot() {
           <Icon name={muted ? "volume-off" : "volume-high"} size={22} color={colors.onSurface} />
         </Pressable>
       </View>
-      <ScrollView contentContainerStyle={{ paddingHorizontal: spacing.lg, gap: spacing.md, paddingBottom: insets.bottom + spacing.xl, alignItems: "center" }}>
-        <View style={styles.hero}>
-          <Rays size={220} fast={spinning || hasWin} />
-          <Text style={styles.mascot} testID="slot-mascot">{T.mascot}</Text>
-          <Text style={[styles.logo, { textShadowColor: T.accent }]}>{T.title}</Text>
-        </View>
 
-        <View style={styles.cabinetWrap}>
-          <LinearGradient colors={[colors.slotGoldLight, colors.gold, colors.slotGoldDark, colors.gold]} style={styles.cabinet}>
-            <Bulbs count={11} active={spinning || hasWin} accent={T.accent} />
-            <View style={[styles.frame, { backgroundColor: T.bottom }]} testID="slot-grid" onLayout={(e) => setFrameW(e.nativeEvent.layout.width)}>
-              {hasWin ? (
-                <Animated.View entering={BounceIn} style={[styles.ribbon, { borderColor: T.accent }]} testID="slot-ribbon" pointerEvents="none">
-                  <Text style={styles.ribbonLabel}>GANHO</Text>
-                  <RollUp value={res.win} style={styles.ribbonValue} prefix="" />
-                </Animated.View>
-              ) : null}
-              {feature ? (
-                <Animated.View entering={ZoomIn} style={[styles.featureBanner, { borderColor: T.accent }]} testID="slot-feature" pointerEvents="none">
-                  {feature.type !== "multiplier" && feature.symbol ? <SlotSymbol theme={T} id={feature.symbol} size={24} /> : <Icon name="fire" size={20} color={colors.arcadeRedDark} />}
-                  <Text style={styles.featureText}>{T.featureText(feature)}</Text>
-                </Animated.View>
-              ) : null}
-              {cell > 0 ? (
-                <View style={styles.reels}>
-                  {[0, 1, 2].map((col) => (
-                    <Reel key={col} col={col} theme={T} cell={cell} syms={[grid[col], grid[3 + col], grid[6 + col]]}
-                      spinning={!stopped[col]} winSet={winCells} dimOthers={hasWin} locked={!!feature && feature.type !== "multiplier"} />
-                  ))}
-                  {hasWin && res?.wins?.length ? <Beams lines={res.wins.map((w: any) => w.line)} cell={cell} /> : null}
-                </View>
-              ) : <View style={{ height: 240 }} />}
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: spacing.md, gap: spacing.sm, paddingBottom: spacing.lg + 44, alignItems: "center" }}>
+        {/* big illustrated mascot over rotating rays + title plaque */}
+        <View style={[styles.hero, { height: mascotH + 28 }]}>
+          <Rays size={mascotH * 1.7} fast={spinning || hasWin} />
+          <Mascot theme={T} height={mascotH} celebrate={hasWin ? res.win : 0} />
+          <LinearGradient colors={[colors.slotGoldLight, colors.gold, colors.slotGoldDark]} style={styles.plaque}>
+            <View style={[styles.plaqueInner, { backgroundColor: T.bottom }]}>
+              <Text style={[styles.logo, { textShadowColor: T.accent }]} numberOfLines={1}>{T.title}</Text>
             </View>
-            <Bulbs count={11} active={spinning || hasWin} accent={T.accent} />
           </LinearGradient>
         </View>
 
-        <View style={[styles.winBox, hasWin && { borderColor: colors.gold }]} testID="slot-win">
+        {/* ornate gold cabinet */}
+        <View style={[styles.cabinetWrap, { maxWidth: cabW }]}>
+          <LinearGradient colors={[colors.slotGoldLight, colors.gold, colors.slotGoldDark, colors.gold, colors.slotGoldLight]} style={styles.cabinet}>
+            {[styles.cornerTL, styles.cornerTR, styles.cornerBL, styles.cornerBR].map((cs, i) => (
+              <LinearGradient key={i} colors={[colors.slotGoldLight, colors.arcadeOrange]} style={[styles.corner, cs]} />
+            ))}
+            <Bulbs count={13} active={spinning || hasWin} accent={T.accent} />
+            <LinearGradient colors={[T.top, T.bottom]} style={styles.frame}>
+              <View testID="slot-grid" onLayout={(e) => setFrameW(e.nativeEvent.layout.width + PAD * 2)}>
+                {feature ? (
+                  <Animated.View entering={ZoomIn} style={[styles.featureBanner, { borderColor: T.accent }]} testID="slot-feature" pointerEvents="none">
+                    {feature.type !== "multiplier" && feature.symbol ? <SlotSymbol theme={T} id={feature.symbol} size={26} /> : <Icon name="fire" size={20} color={colors.arcadeRedDark} />}
+                    <Text style={styles.featureText}>{T.featureText(feature)}</Text>
+                  </Animated.View>
+                ) : null}
+                {cell > 0 ? (
+                  <View style={styles.reels}>
+                    {[0, 1, 2].map((col) => (
+                      <Reel key={col} col={col} theme={T} cell={cell} syms={[grid[col], grid[3 + col], grid[6 + col]]}
+                        spinning={!stopped[col]} winSet={winCells} dimOthers={hasWin} locked={!!feature && feature.type !== "multiplier"} />
+                    ))}
+                    {hasWin && res?.wins?.length ? <Beams lines={res.wins.map((w: any) => w.line)} cell={cell} /> : null}
+                  </View>
+                ) : <View style={{ height: 260 }} />}
+              </View>
+            </LinearGradient>
+            <Bulbs count={13} active={spinning || hasWin} accent={T.accent} />
+          </LinearGradient>
+        </View>
+
+        {/* big win strip */}
+        <LinearGradient colors={hasWin ? [colors.arcadePurpleDark, colors.arcadePurple, colors.arcadePurpleDark] : [colors.slotDim, colors.glass, colors.slotDim]}
+          start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={[styles.winStrip, { maxWidth: cabW }, hasWin && styles.winStripOn]} testID="slot-win">
+          <View style={[styles.stripGem, { left: 10 }]} /><View style={[styles.stripGem, { right: 10 }]} />
           {res ? (
             res.win > 0 ? (
-              <Animated.View entering={BounceIn} style={{ alignItems: "center" }}>
-                <Text style={[styles.winLabel, { color: T.accent }]}>GANHOU{res.mult ? ` · ${res.mult}x` : ""}</Text>
-                <RollUp value={res.win} style={styles.winText} testID="slot-win-value" />
+              <Animated.View key={`w-${res.balance}`} entering={BounceIn} style={styles.winRow} testID="slot-ribbon">
+                <Text style={styles.winLabel}>GANHO{res.feature?.type === "multiplier" ? ` ${res.feature.mult}x` : ""}</Text>
+                <RollUp value={res.win} style={styles.winText} prefix="" testID="slot-win-value" />
               </Animated.View>
-            ) : <Text style={styles.muted}>Sem prêmio desta vez — tente de novo!</Text>
-          ) : <Text style={styles.muted}>{spinning ? "Girando..." : "Boa sorte!"}</Text>}
-          {res?.capped ? <Text style={styles.capText} testID="slot-capped">Prêmio limitado: {fmt(res.raw_win)} → {fmt(res.win)}</Text> : null}
-        </View>
+            ) : <Text style={[styles.stripMuted, cabW < 320 && { fontSize: 12 }]} numberOfLines={1} adjustsFontSizeToFit>Sem prêmio — tente de novo!</Text>
+          ) : <Text style={styles.stripMuted} numberOfLines={1}>{spinning ? "Girando..." : "Boa sorte!"}</Text>}
+        </LinearGradient>
+        {res?.capped ? <Text style={styles.capText} testID="slot-capped">Prêmio limitado: {fmt(res.raw_win)} → {fmt(res.win)}</Text> : null}
         {limitHit ? (
           <View style={styles.notice} testID="slot-daily-limit">
             <Icon name="information" size={18} color={colors.gold} />
@@ -291,35 +307,41 @@ export default function Slot() {
             </Pressable>
           </Animated.View>
         ) : res?.free ? <Text style={styles.muted} testID="slot-free-used">Giro grátis usado. Volte amanhã para outro!</Text> : null}
+        {autoLeft ? <Text style={styles.muted}>Toque no botão para parar o auto-giro</Text> : null}
+      </ScrollView>
 
-        <View style={styles.console}>
+      {/* themed control bar with the big spin button in the center */}
+      <LinearGradient colors={[T.top, T.bottom]} style={[styles.bar, { paddingBottom: insets.bottom + spacing.sm }]}>
+        <View style={styles.barRow}>
           <View style={styles.sideCol}>
             <Pressable testID="slot-turbo" onPress={() => { tap(); setTurbo(!turbo); }} style={[styles.roundBtn, turbo && styles.roundOn]}>
               <Icon name="lightning-bolt" size={22} color={turbo ? colors.onSurfaceInverse : colors.gold} />
             </Pressable>
             <Text style={styles.sideText}>Turbo</Text>
           </View>
-          <View style={styles.betBox}>
-            <Text style={styles.betLabel}>APOSTA</Text>
-            <View style={styles.stepper}>
-              <Pressable testID="slot-bet-minus" disabled={spinning || bet === bets[0]} onPress={() => stepBet(-1)} style={[styles.stepBtn, (spinning || bet === bets[0]) && { opacity: 0.4 }]}>
-                <Icon name="minus" size={20} color={colors.onSurfaceInverse} />
-              </Pressable>
-              <Text style={styles.betValue} testID="slot-bet-value">{fmt(bet)}</Text>
-              <Pressable testID="slot-bet-plus" disabled={spinning || bet === bets[bets.length - 1]} onPress={() => stepBet(1)} style={[styles.stepBtn, (spinning || bet === bets[bets.length - 1]) && { opacity: 0.4 }]}>
-                <Icon name="plus" size={20} color={colors.onSurfaceInverse} />
+          <Pressable testID="slot-bet-minus" disabled={spinning || bet === bets[0]} onPress={() => stepBet(-1)} style={[styles.stepBtn, (spinning || bet === bets[0]) && { opacity: 0.4 }]}>
+            <Icon name="minus" size={22} color={colors.onSurfaceInverse} />
+          </Pressable>
+          <View style={styles.spinCol}>
+            <View style={styles.spinWrap}>
+              <GlowRing size={124} on={!spinning && !limitHit} />
+              <Pressable testID="slot-spin" onPress={autoLeft ? () => { stopAuto.current = true; } : spin} disabled={spinDisabled}
+                style={({ pressed }) => [pressed && { transform: [{ scale: 0.92 }] }, spinDisabled && !spinning && { opacity: 0.5 }]}>
+                <LinearGradient colors={[colors.slotGoldLight, colors.gold, colors.slotGoldDark]} style={styles.spinOuter}>
+                  <LinearGradient colors={[T.accent, T.top]} style={styles.spin}>
+                    <SpinGlyph spinning={spinning} auto={autoLeft} />
+                  </LinearGradient>
+                </LinearGradient>
               </Pressable>
             </View>
+            <View style={styles.betPill}>
+              <Text style={styles.betLabel}>APOSTA</Text>
+              <Text style={styles.betValue} testID="slot-bet-value">{fmt(bet)}</Text>
+            </View>
           </View>
-          <View style={styles.spinWrap}>
-            <GlowRing size={104} on={!spinning && !limitHit} />
-            <Pressable testID="slot-spin" onPress={autoLeft ? () => { stopAuto.current = true; } : spin} disabled={spinDisabled}
-              style={({ pressed }) => [pressed && { transform: [{ scale: 0.92 }] }, spinDisabled && !spinning && { opacity: 0.5 }]}>
-              <LinearGradient colors={[colors.slotGoldLight, colors.gold, colors.arcadeOrange]} style={styles.spin}>
-                <SpinGlyph spinning={spinning} auto={autoLeft} />
-              </LinearGradient>
-            </Pressable>
-          </View>
+          <Pressable testID="slot-bet-plus" disabled={spinning || bet === bets[bets.length - 1]} onPress={() => stepBet(1)} style={[styles.stepBtn, (spinning || bet === bets[bets.length - 1]) && { opacity: 0.4 }]}>
+            <Icon name="plus" size={22} color={colors.onSurfaceInverse} />
+          </Pressable>
           <View style={styles.sideCol}>
             <Pressable testID="slot-auto" disabled={spinning} onPress={() => { tap(); setAuto(AUTO[(AUTO.indexOf(auto) + 1) % AUTO.length]); }} style={[styles.roundBtn, auto > 0 && styles.roundOn]}>
               <Icon name="autorenew" size={22} color={auto ? colors.onSurfaceInverse : colors.gold} />
@@ -327,55 +349,60 @@ export default function Slot() {
             <Text style={styles.sideText}>{auto ? `Auto ${auto}` : "Auto"}</Text>
           </View>
         </View>
-        <Text style={styles.muted}>{autoLeft ? "Toque no botão para parar o auto-giro" : "Auto-giro para em prêmios grandes, saldo baixo ou limite diário."}</Text>
-
-        {hist.data?.length ? (
-          <View style={styles.card}>
-            <Text style={styles.label}>Últimos giros</Text>
-            {hist.data.slice(0, 6).map((h: any, i: number) => (
-              <View key={i} style={styles.histRow} testID={`slot-history-${i}`}>
-                <Text style={styles.histText}>{h.game === "dragon" ? "🐉" : "🐯"} Aposta {fmt(h.bet)}</Text>
-                <Text style={[styles.histText, { color: h.paid ? colors.success : colors.muted, fontWeight: "800" }]}>
-                  {h.paid ? `+${fmt(h.paid)}` : "0"}{h.capped ? ` (limitado de ${fmt(h.raw_win)})` : ""}{h.full ? " · 10x!" : ""}{h.free ? " · grátis" : ""}
-                </Text>
-              </View>
-            ))}
-          </View>
-        ) : null}
-      </ScrollView>
+      </LinearGradient>
 
       <Modal visible={info} transparent animationType="fade" onRequestClose={() => setInfo(false)}>
         <Pressable style={styles.megaBackdrop} onPress={() => setInfo(false)} testID="slot-info-modal">
-          <View style={[styles.card, styles.infoCard]}>
-            <Text style={styles.infoTitle}>Tabela de prêmios</Text>
-            <Text style={styles.muted}>3 símbolos na linha × aposta</Text>
-            {(c?.symbols ?? []).map((s: any, i: number) => (
-              <View key={s.id} style={styles.payRow}>
-                <SlotSymbol theme={T} id={s.id} size={26} />
-                <Text style={styles.payName}>{s.name}{i === 0 ? " (coringa)" : ""}</Text>
-                <Text style={styles.payVal}>{s.pay}x</Text>
-              </View>
-            ))}
-            <Text style={styles.muted}>5 linhas: 3 horizontais + 2 diagonais · Tela cheia = {c?.full_mult ?? 10}x no prêmio total</Text>
-            <Text style={styles.muted}>{c?.feature === "multiplier" ? "Bônus: o Dragão pode multiplicar um prêmio por 2x, 3x, 5x ou 10x." : "Bônus: o Tigre solta a carta e gira de novo até formar uma linha."}</Text>
-            <Text style={styles.muted}>Fichas fictícias, sem valor real.</Text>
-          </View>
+          <ScrollView style={{ maxHeight: winH * 0.85, width: "100%", maxWidth: 420 }} contentContainerStyle={{ gap: spacing.md }}>
+            <Pressable onPress={() => {}} style={[styles.card, styles.infoCard]}>
+              <Pressable testID="slot-info-close" hitSlop={10} onPress={() => setInfo(false)} style={styles.closeBtn}>
+                <Icon name="close" size={22} color={colors.onSurface} />
+              </Pressable>
+              <Text style={styles.infoTitle}>Tabela de prêmios</Text>
+              <Text style={styles.muted}>3 símbolos na linha × aposta</Text>
+              {(c?.symbols ?? []).map((s: any, i: number) => (
+                <View key={s.id} style={styles.payRow}>
+                  <SlotSymbol theme={T} id={s.id} size={40} />
+                  <Text style={styles.payName}>{s.name}{i === 0 ? " (coringa)" : ""}</Text>
+                  <Text style={styles.payVal}>{s.pay}x</Text>
+                </View>
+              ))}
+              <Text style={styles.muted}>5 linhas: 3 horizontais + 2 diagonais · Tela cheia = {c?.full_mult ?? 10}x no prêmio total</Text>
+              <Text style={styles.muted}>{c?.feature === "multiplier" ? "Bônus: o Dragão pode multiplicar um prêmio por 2x, 3x, 5x ou 10x." : "Bônus: o Tigre solta a carta e gira de novo até formar uma linha."}</Text>
+              <Text style={styles.muted}>Auto-giro para em prêmios grandes, saldo baixo ou limite diário. Fichas fictícias, sem valor real.</Text>
+            </Pressable>
+            {hist.data?.length ? (
+              <Pressable onPress={() => {}} style={styles.card}>
+                <Text style={styles.label}>Últimos giros</Text>
+                {hist.data.slice(0, 8).map((h: any, i: number) => (
+                  <View key={i} style={styles.histRow} testID={`slot-history-${i}`}>
+                    <Text style={styles.histText}>{h.game === "dragon" ? "Dragão" : "Tigre"} · Aposta {fmt(h.bet)}</Text>
+                    <Text style={[styles.histText, { color: h.paid ? colors.success : colors.muted, fontWeight: "800" }]}>
+                      {h.paid ? `+${fmt(h.paid)}` : "0"}{h.capped ? ` (limitado de ${fmt(h.raw_win)})` : ""}{h.full ? " · 10x!" : ""}{h.free ? " · grátis" : ""}
+                    </Text>
+                  </View>
+                ))}
+              </Pressable>
+            ) : null}
+          </ScrollView>
         </Pressable>
       </Modal>
 
       <Modal visible={mega !== null} transparent animationType="fade" onRequestClose={() => setMega(null)}>
         <Pressable style={styles.megaBackdrop} onPress={() => setMega(null)} testID="slot-mega">
-          <Rays size={560} fast />
+          <Rays size={620} fast />
           <CoinShower count={14 + (mega?.level ?? 1) * 10} h={winH} />
           <Animated.View entering={ZoomIn.springify()} style={styles.megaBox}>
-            <Text style={styles.megaMascot}>{T.mascot}</Text>
+            <Mascot theme={T} height={180} celebrate={mega?.win ?? 0} />
             <WinTitle text={mega?.label ?? ""} testID="slot-mega-title" />
-            {mega ? <RollUp value={mega.win} style={styles.megaWin} /> : null}
+            <LinearGradient colors={[colors.arcadePurpleDark, colors.arcadePurple, colors.arcadePurpleDark]} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={styles.megaStrip}>
+              {mega ? <RollUp value={mega.win} style={styles.megaWin} prefix="" /> : null}
+            </LinearGradient>
             <Text style={styles.megaHint}>fichas · toque para continuar</Text>
           </Animated.View>
         </Pressable>
       </Modal>
-    </LinearGradient>
+    </View>
   );
 }
 
@@ -386,22 +413,27 @@ const styles = StyleSheet.create({
   title: { color: colors.gold, fontSize: 18, fontWeight: "900" },
   balance: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: colors.glass, borderRadius: radius.pill, paddingHorizontal: spacing.md, height: 36, borderWidth: 1.5, borderColor: colors.gold },
   balanceText: { color: colors.onSurface, fontWeight: "900", fontSize: 15, fontVariant: ["tabular-nums"] },
-  hero: { height: 130, width: "100%", alignItems: "center", justifyContent: "center", overflow: "hidden" },
-  mascot: { fontSize: 64, textAlign: "center" },
-  logo: { color: colors.gold, fontSize: 26, fontWeight: "900", letterSpacing: 2, textShadowRadius: 12, textShadowOffset: { width: 0, height: 2 }, marginTop: -6 },
-  cabinetWrap: { width: "100%", maxWidth: 380, borderRadius: 28, shadowColor: colors.gold, shadowOpacity: 0.45, shadowRadius: 22, shadowOffset: { width: 0, height: 0 }, elevation: 12 },
-  cabinet: { borderRadius: 28, padding: 6, gap: 6, paddingVertical: 8 },
-  frame: { borderRadius: 22, padding: PAD, overflow: "visible" },
+  hero: { width: "100%", alignItems: "center", justifyContent: "flex-end", overflow: "hidden" },
+  plaque: { marginTop: -26, borderRadius: radius.pill, padding: 3, minWidth: 230, shadowColor: colors.gold, shadowOpacity: 0.6, shadowRadius: 12, shadowOffset: { width: 0, height: 0 } },
+  plaqueInner: { borderRadius: radius.pill, paddingHorizontal: spacing.xl, paddingVertical: 4, alignItems: "center" },
+  logo: { color: colors.gold, fontSize: 24, fontWeight: "900", letterSpacing: 2, textShadowRadius: 10, textShadowOffset: { width: 0, height: 2 } },
+  cabinetWrap: { width: "100%", maxWidth: 400, borderRadius: 30, shadowColor: colors.gold, shadowOpacity: 0.5, shadowRadius: 24, shadowOffset: { width: 0, height: 0 }, elevation: 12 },
+  cabinet: { borderRadius: 30, padding: 7, gap: 5, paddingVertical: 9 },
+  corner: { position: "absolute", width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: colors.slotGoldLight, zIndex: 3 },
+  cornerTL: { top: -6, left: -6 }, cornerTR: { top: -6, right: -6 }, cornerBL: { bottom: -6, left: -6 }, cornerBR: { bottom: -6, right: -6 },
+  frame: { borderRadius: 22, padding: PAD, borderWidth: 2, borderColor: colors.slotGoldDark },
   reels: { flexDirection: "row", gap: GAP },
-  ribbon: { position: "absolute", top: -26, alignSelf: "center", zIndex: 5, flexDirection: "row", alignItems: "center", gap: spacing.sm, backgroundColor: colors.arcadePurpleDark, borderRadius: radius.pill, borderWidth: 3, paddingHorizontal: spacing.xl, paddingVertical: 4 },
-  ribbonLabel: { color: colors.gold, fontWeight: "900", fontSize: 13, letterSpacing: 2 },
-  ribbonValue: { color: colors.onSurface, fontWeight: "900", fontSize: 22, fontVariant: ["tabular-nums"] },
-  featureBanner: { position: "absolute", bottom: -20, alignSelf: "center", zIndex: 6, flexDirection: "row", alignItems: "center", gap: spacing.sm, backgroundColor: colors.gold, borderRadius: radius.pill, borderWidth: 3, paddingHorizontal: spacing.lg, paddingVertical: 4 },
+  featureBanner: { position: "absolute", bottom: -24, alignSelf: "center", zIndex: 6, flexDirection: "row", alignItems: "center", gap: spacing.sm, backgroundColor: colors.gold, borderRadius: radius.pill, borderWidth: 3, paddingHorizontal: spacing.lg, paddingVertical: 4 },
   featureText: { color: colors.arcadeRedDark, fontWeight: "900", fontSize: 14 },
   beam: { position: "absolute", height: 8, borderRadius: 4, backgroundColor: colors.gold, opacity: 0.7, shadowColor: colors.gold, shadowOpacity: 1, shadowRadius: 12, shadowOffset: { width: 0, height: 0 } },
-  winBox: { minHeight: 56, minWidth: 220, alignItems: "center", justifyContent: "center", borderRadius: radius.lg, borderWidth: 2, borderColor: "transparent", backgroundColor: colors.glass, paddingHorizontal: spacing.xl, paddingVertical: 6, marginTop: spacing.sm },
-  winLabel: { fontWeight: "900", fontSize: 12, letterSpacing: 2 },
-  winText: { color: colors.gold, fontSize: 30, fontWeight: "900", fontVariant: ["tabular-nums"], textShadowColor: colors.arcadeOrange, textShadowRadius: 10 },
+  closeBtn: { position: "absolute", top: 8, right: 8, width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: colors.glass, zIndex: 2 },
+  winStrip: { width: "100%", maxWidth: 400, minHeight: 64, paddingHorizontal: 40, alignItems: "center", justifyContent: "center", borderRadius: radius.md, borderWidth: 2, borderColor: colors.slotGoldDark, marginTop: spacing.xs },
+  winStripOn: { borderColor: colors.slotGoldLight, borderWidth: 3, shadowColor: colors.arcadePurple, shadowOpacity: 0.9, shadowRadius: 18, shadowOffset: { width: 0, height: 0 }, elevation: 10 },
+  stripGem: { position: "absolute", top: "50%", marginTop: -9, width: 18, height: 18, borderRadius: 9, backgroundColor: colors.gold, borderWidth: 2, borderColor: colors.slotGoldLight },
+  winRow: { flexDirection: "row", alignItems: "baseline", gap: spacing.md },
+  winLabel: { color: colors.slotGoldLight, fontWeight: "900", fontSize: 18, letterSpacing: 1 },
+  winText: { color: colors.gold, fontSize: 36, fontWeight: "900", fontVariant: ["tabular-nums"], textShadowColor: colors.arcadeOrange, textShadowRadius: 12, textShadowOffset: { width: 0, height: 2 } },
+  stripMuted: { color: colors.onSurfaceSecondary, fontSize: 15, fontWeight: "800", textAlign: "center" },
   capText: { color: colors.onSurfaceTertiary, fontSize: 12 },
   notice: { flexDirection: "row", alignItems: "center", gap: spacing.sm, backgroundColor: colors.glass, borderRadius: radius.md, padding: spacing.md, borderWidth: 1, borderColor: colors.gold, alignSelf: "center", width: "100%", maxWidth: 420 },
   noticeText: { flex: 1, color: colors.onSurface, fontWeight: "800", fontSize: 13 },
@@ -409,23 +441,25 @@ const styles = StyleSheet.create({
   label: { color: colors.onSurface, fontWeight: "900", fontSize: 14 },
   pill: { height: 44, borderRadius: radius.pill, borderWidth: 2, borderColor: colors.gold, alignItems: "center", justifyContent: "center", paddingHorizontal: spacing.xl },
   pillText: { color: colors.gold, fontWeight: "900", fontSize: 16 },
-  console: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", alignSelf: "center", paddingLeft: spacing.sm, maxWidth: 420, width: "100%", backgroundColor: colors.glass, borderRadius: 28, paddingHorizontal: spacing.md, paddingVertical: spacing.md, borderWidth: 1.5, borderColor: colors.slotGoldDark },
+  bar: { borderTopWidth: 3, borderTopColor: colors.gold, paddingTop: 4, paddingHorizontal: spacing.md },
+  barRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", alignSelf: "center", width: "100%", maxWidth: 420 },
   sideCol: { alignItems: "center", gap: 4, width: 52 },
-  roundBtn: { width: 48, height: 48, borderRadius: 24, borderWidth: 2, borderColor: colors.gold, alignItems: "center", justifyContent: "center" },
+  roundBtn: { width: 48, height: 48, borderRadius: 24, borderWidth: 2, borderColor: colors.gold, alignItems: "center", justifyContent: "center", backgroundColor: colors.glass },
   roundOn: { backgroundColor: colors.gold },
   sideText: { color: colors.gold, fontWeight: "800", fontSize: 11 },
-  betBox: { alignItems: "center", gap: 4 },
+  stepBtn: { width: 46, height: 46, borderRadius: 23, backgroundColor: colors.gold, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: colors.slotGoldLight },
+  spinCol: { alignItems: "center", marginTop: -40 },
+  spinWrap: { width: 124, height: 124, alignItems: "center", justifyContent: "center" },
+  spinOuter: { width: 112, height: 112, borderRadius: 56, padding: 6, shadowColor: colors.gold, shadowOpacity: 0.8, shadowRadius: 16, shadowOffset: { width: 0, height: 0 }, elevation: 12 },
+  spin: { flex: 1, borderRadius: 50, alignItems: "center", justifyContent: "center", borderWidth: 3, borderColor: colors.slotGoldLight },
+  betPill: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: colors.slotDim, borderRadius: radius.pill, paddingHorizontal: spacing.md, paddingVertical: 2, borderWidth: 1, borderColor: colors.slotGoldDark },
   betLabel: { color: colors.onSurfaceTertiary, fontWeight: "900", fontSize: 10, letterSpacing: 2 },
-  stepper: { flexDirection: "row", alignItems: "center", gap: 2 },
-  stepBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.gold, alignItems: "center", justifyContent: "center" },
-  betValue: { color: colors.onSurface, fontWeight: "900", fontSize: 18, minWidth: 36, textAlign: "center", fontVariant: ["tabular-nums"] },
-  spinWrap: { width: 104, height: 104, alignItems: "center", justifyContent: "center" },
-  spin: { width: 88, height: 88, borderRadius: 44, alignItems: "center", justifyContent: "center", borderWidth: 4, borderColor: colors.slotGoldLight },
-  freeWrap: { alignSelf: "center", width: "100%", maxWidth: 420 },
-  freeBtn: { flexDirection: "row", alignItems: "center", gap: spacing.md, minHeight: 56, borderRadius: radius.pill, paddingHorizontal: spacing.xl, borderWidth: 2, borderColor: colors.gold },
+  betValue: { color: colors.onSurface, fontWeight: "900", fontSize: 16, fontVariant: ["tabular-nums"] },
+  freeWrap: { alignSelf: "center", width: "100%", maxWidth: 400 },
+  freeBtn: { flexDirection: "row", alignItems: "center", gap: spacing.md, minHeight: 52, borderRadius: radius.pill, paddingHorizontal: spacing.xl, borderWidth: 2, borderColor: colors.gold },
   freeTitle: { color: colors.onSurface, fontWeight: "900", fontSize: 16, letterSpacing: 1 },
   freeSub: { color: colors.onSurfaceSecondary, fontSize: 11, fontWeight: "700" },
-  card: { alignSelf: "center", backgroundColor: colors.glass, borderRadius: radius.lg, padding: spacing.md, gap: 6, maxWidth: 420, width: "100%" },
+  card: { alignSelf: "center", backgroundColor: colors.surface, borderRadius: radius.lg, padding: spacing.md, gap: 6, width: "100%" },
   infoCard: { borderWidth: 2, borderColor: colors.gold, gap: spacing.sm },
   infoTitle: { color: colors.gold, fontWeight: "900", fontSize: 18, textAlign: "center" },
   payRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
@@ -435,7 +469,7 @@ const styles = StyleSheet.create({
   histText: { color: colors.onSurface, fontSize: 13 },
   megaBackdrop: { flex: 1, backgroundColor: colors.overlay, alignItems: "center", justifyContent: "center", padding: spacing.xl, overflow: "hidden" },
   megaBox: { alignItems: "center", gap: spacing.sm, padding: spacing.xl },
-  megaMascot: { fontSize: 90 },
-  megaWin: { color: colors.onSurface, fontSize: 44, fontWeight: "900", fontVariant: ["tabular-nums"], textShadowColor: colors.gold, textShadowRadius: 14 },
+  megaStrip: { borderRadius: radius.md, borderWidth: 3, borderColor: colors.slotGoldLight, paddingHorizontal: spacing.xxl, paddingVertical: spacing.sm, minWidth: 240, alignItems: "center" },
+  megaWin: { color: colors.gold, fontSize: 46, fontWeight: "900", fontVariant: ["tabular-nums"], textShadowColor: colors.arcadeOrange, textShadowRadius: 14 },
   megaHint: { color: colors.onSurfaceTertiary, fontSize: 13 },
 });
