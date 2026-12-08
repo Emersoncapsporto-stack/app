@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { StyleSheet, Text } from "react-native";
+import { StyleSheet, Text, useWindowDimensions } from "react-native";
 import Animated, { FadeOut, ZoomIn } from "react-native-reanimated";
 
 import { fx, soundSettings } from "@/src/sound";
@@ -9,6 +9,8 @@ type Msg = { id: number; text: string };
 
 /** Dealer announcement pill: pops in under the dealer at key moments of the hand. */
 export function DealerBanner({ room }: { room: any }) {
+  const { width, height } = useWindowDimensions();
+  const land = width > height;
   const st = room.state ?? {};
   const [msg, setMsg] = useState<Msg | null>(null);
   const prev = useRef<any>(null);
@@ -40,8 +42,8 @@ export function DealerBanner({ room }: { room: any }) {
   }, [room.version]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!msg) return null;
   return (
-    <Animated.View key={msg.id} entering={ZoomIn.springify().damping(12)} exiting={FadeOut.duration(250)} style={styles.banner} testID="dealer-banner" pointerEvents="none">
-      <Text style={styles.bannerText} numberOfLines={1}>{msg.text}</Text>
+    <Animated.View key={msg.id} entering={ZoomIn.springify().damping(12)} exiting={FadeOut.duration(250)} style={[styles.banner, land && styles.bannerLand]} testID="dealer-banner" pointerEvents="none">
+      <Text style={[styles.bannerText, land && styles.bannerTextLand]} numberOfLines={1}>{msg.text}</Text>
     </Animated.View>
   );
 }
@@ -90,9 +92,11 @@ export function useBanter(room: any): Record<number, string> {
 
 const styles = StyleSheet.create({
   banner: {
-    position: "absolute", top: "25%", alignSelf: "center", zIndex: 6, backgroundColor: "rgba(8,6,24,0.82)", borderRadius: radius.pill,
+    position: "absolute", top: "5%", alignSelf: "center", zIndex: 6, backgroundColor: "rgba(8,6,24,0.82)", borderRadius: radius.pill,
     paddingHorizontal: spacing.lg, paddingVertical: 6, borderWidth: 1, borderColor: colors.gold,
     shadowColor: colors.gold, shadowOpacity: 0.6, shadowRadius: 10, shadowOffset: { width: 0, height: 0 }, elevation: 8, maxWidth: "86%",
   },
+  bannerLand: { top: "1%", paddingHorizontal: spacing.md, paddingVertical: 2, maxWidth: "60%" },
+  bannerTextLand: { fontSize: 11 },
   bannerText: { color: colors.onSurface, fontWeight: "900", fontSize: 14, letterSpacing: 0.3 },
 });

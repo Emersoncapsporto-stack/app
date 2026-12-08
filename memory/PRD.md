@@ -93,3 +93,7 @@ Google login (Emergent) · only real-time multiplayer (private rooms by code) ·
 - Truco duplas: secret signals (POST /api/rooms/{code}/signal) that only the partner receives (state.partner_signal). When a player abandons, the result is kept and the other side sees VITÓRIA.
 - Tournaments: prize pool shown in the list and in the table top bar (tinfo.prize_pool).
 - Admin PIN reset: POST /api/admin/pin/reset {reset_code, pin}, owner only, checked against the env secret ADMIN_PIN_RESET_CODE (503 if unset), brute-force protected, PIN stored as a bcrypt hash. "Esqueci meu PIN" in the admin gate.
+
+## Iteration 34-35 (Dec 2026)
+- Poker landscape: hero avatar is centered on the bottom rail of the table, cards to its right, hand label to its left. The bottom bar has a fixed height (no jump on your turn). Street banner is smaller and higher in landscape.
+- Login: compact title, two columns in landscape, and the rotate screen is not shown on /login, so login works upright too.

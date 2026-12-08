@@ -177,8 +177,10 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
           <View style={styles.oppCards}>
             {(pl.hole ?? Array(pl.cards).fill(null)).map((c: string | null, k: number) => (
               <Animated.View key={`${st.hand_no}-${k}-${c ?? "x"}`} entering={c ? FlipInEasyY.duration(380) : ZoomIn.delay(k * 120)}
-                style={{ marginLeft: k ? (c ? -8 : -6) : 0, transform: [{ rotate: `${(k - 0.5) * 12}deg` }] }}>
-                <PlayingCard card={c} faceDown={!c} blueBack size={c ? "sm" : "opp"} highlight={winners.includes(s) && !!c} />
+                style={{ marginLeft: k ? (c ? -8 : -6) : 0 }}>
+                <View style={{ transform: [{ rotate: `${(k - 0.5) * 12}deg` }] }}>
+                  <PlayingCard card={c} faceDown={!c} blueBack size={c ? "sm" : "opp"} highlight={winners.includes(s) && !!c} />
+                </View>
               </Animated.View>
             ))}
           </View>
@@ -239,7 +241,7 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
         ) : null}
         <LinearGradient colors={[colors.gold, colors.brandPrimary, colors.tableRim]} style={styles.rail}>
           <View style={styles.bevel}>
-            <LinearGradient colors={[colors.tableFeltBright, colors.tableFelt]} style={styles.felt} onLayout={(e: LayoutChangeEvent) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
+            <LinearGradient colors={[colors.tableFeltBright, colors.tableFelt]} style={[styles.felt, { paddingBottom: 52 }]} onLayout={(e: LayoutChangeEvent) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
               <View style={styles.centerBox}>
                 {room.status !== "finished" ? (
                   <Animated.View key={`pot-${st.pot}`} entering={ZoomIn.duration(220)} style={styles.pot} testID="poker-pot">
@@ -279,7 +281,7 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
               // hero chips sit beside the avatar (cards are above it on big tables); others stop short of the board
               // side seats: chip goes straight inward next to the avatar, above the name plate
               const side = Math.abs(from.x - center.x) > box.w * 0.3;
-              const to = s === me ? (isLand ? { x: from.x, y: box.h * 0.82 } : { x: from.x + 66, y: from.y - 10 })
+              const to = s === me ? (isLand ? { x: center.x + 130, y: box.h * 0.84 } : { x: from.x + 66, y: from.y - 10 })
                 : from.y > box.h * 0.75 ? { x: from.x + (from.x < center.x ? 1 : -1) * 34, y: from.y - 52 }  // bottom corners: up, clear of the hero's cards
                 : side ? { x: from.x + (from.x < center.x ? 1 : -1) * 58, y: from.y + 22 } : lerp(from, center, big ? 0.27 : 0.33);
               return <ChipFly key={`b-${st.hand_no}-${st.street}-${s}-${bet}`} from={from} to={to} label={f(bet)} stay testID={`poker-bet-${s}`} />;
@@ -293,30 +295,32 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
               <ChipFly key={`w-${st.hand_no}-${s}`} from={center} to={xy(posOfSeat[s])} label={`+${f((st.results ?? []).find((r: any) => r.seat === s)?.amount ?? 0)}`} />
             ) : null) : null}
             {Object.keys(posOfSeat).filter((k) => Number(k) !== me).map((k) => seatView(Number(k)))}
-
-          </View>
-        ) : null}
-      </View>
-
-          <View style={styles.brLand} pointerEvents="box-none">
-            {/* hero: seat + cards + hand label live BELOW the felt, never over the board */}
-            <View style={styles.heroBox} testID="poker-hero-box">
+            {/* hero: seat + cards on the bottom-center rail of the table (below the board, never over it) */}
+            <View style={styles.heroBox} testID="poker-hero-box" pointerEvents="box-none">
               {me !== null && mySeat ? (
                 <RoundSeat testID="poker-seat-me" seat={{ ...mySeat, name: "Você" }} size={40} active={myTurn} timeLeft={myTurn ? left : 0} total={30} coins={f(mySeat.stack)}
                   dealer={st.dealer === me && st.phase !== "waiting"} blind={st.phase === "playing" ? (st.sb_seat === me ? "SB" : st.bb_seat === me ? "BB" : undefined) : undefined}
                   status={status(me)} winner={st.phase === "hand_over" && winners.includes(me)} bubble={bubbles[me]} compact />
               ) : null}
               {me !== null && myPl?.hole ? (
-                <View style={styles.hole} testID="poker-my-hole">
+                <View style={[styles.hole, styles.heroHole]} testID="poker-my-hole">
                   {myPl.hole.map((c: string, k: number) => (
-                    <Animated.View key={`${st.hand_no}-${c}`} entering={SlideInDown.duration(380).delay(k * 140)} style={{ marginLeft: k ? -10 : 0, transform: [{ rotate: `${(k - (myPl.hole.length - 1) / 2) * 6}deg` }] }}>
-                      <PlayingCard card={c} size={myPl.hole.length > 2 ? "xs" : "sm"} dim={myPl.folded} highlight={winners.includes(me)} />
+                    <Animated.View key={`${st.hand_no}-${c}`} entering={SlideInDown.duration(380).delay(k * 140)} style={{ marginLeft: k ? -10 : 0 }}>
+                      <View style={{ transform: [{ rotate: `${(k - (myPl.hole.length - 1) / 2) * 6}deg` }] }}>
+                        <PlayingCard card={c} size={myPl.hole.length > 2 ? "xs" : "sm"} dim={myPl.folded} highlight={winners.includes(me)} />
+                      </View>
                     </Animated.View>
                   ))}
                 </View>
               ) : null}
-              {handPills}
+              <View style={styles.heroPills} pointerEvents="none">{handPills}</View>
             </View>
+
+          </View>
+        ) : null}
+      </View>
+
+          <View style={styles.brLand} pointerEvents="box-none">
             <View style={styles.brLeft} pointerEvents="box-none">
         {st.phase === "hand_over" && st.results ? (
           <View style={styles.result} testID="poker-hand-result">
@@ -483,8 +487,10 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
           <View style={styles.hole} testID="poker-my-hole">
             {myPl.hole.map((c: string, k: number) => (
               <Animated.View key={`${st.hand_no}-${c}`} entering={SlideInDown.duration(380).delay(k * 140)}
-                style={{ marginLeft: k ? -12 : 0, marginTop: myPl.hole.length === 2 ? 0 : 4, transform: [{ rotate: `${myPl.hole.length === 2 ? (k ? 5 : -5) : (k - (myPl.hole.length - 1) / 2) * 7}deg` }] }}>
-                <PlayingCard card={c} size={myPl.hole.length > 2 ? "xs" : "hole"} dim={myPl.folded} highlight={winners.includes(me)} />
+                style={{ marginLeft: k ? -12 : 0, marginTop: myPl.hole.length === 2 ? 0 : 4 }}>
+                <View style={{ transform: [{ rotate: `${myPl.hole.length === 2 ? (k ? 5 : -5) : (k - (myPl.hole.length - 1) / 2) * 7}deg` }] }}>
+                  <PlayingCard card={c} size={myPl.hole.length > 2 ? "xs" : "hole"} dim={myPl.folded} highlight={winners.includes(me)} />
+                </View>
               </Animated.View>
             ))}
           </View>
@@ -590,10 +596,12 @@ const styles = StyleSheet.create({
   sideRail: { width: 56, alignItems: "center", gap: 6, paddingTop: 6, paddingLeft: 4, zIndex: 5 },
   railChat: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.hudNavy, borderWidth: 2, borderColor: colors.gold, alignItems: "center", justifyContent: "center" },
   topBarLand: { position: "absolute", top: 0, left: 0, right: 0, paddingHorizontal: spacing.sm, paddingTop: 2, zIndex: 6 },
-  tableWrapLand: { marginTop: 46, marginBottom: 4, marginLeft: 40, marginRight: 44 },
-  heroBox: { flexDirection: "row", alignItems: "center", gap: spacing.sm, marginRight: "auto", paddingLeft: spacing.xs },
-  brLand: { flexDirection: "row", alignItems: "flex-end", justifyContent: "flex-end", gap: spacing.sm, paddingHorizontal: spacing.sm, paddingBottom: 4, minHeight: 58 },
-  brLeft: { position: "absolute", alignSelf: "center", left: "30%", right: "30%", bottom: "100%", marginBottom: 0, alignItems: "center", justifyContent: "flex-end", gap: 4, zIndex: 8 },
+  tableWrapLand: { marginTop: 46, marginBottom: 18, marginLeft: 40, marginRight: 44 },
+  heroBox: { position: "absolute", left: 0, right: 0, bottom: -14, flexDirection: "row", alignItems: "flex-end", justifyContent: "center", zIndex: 6 },
+  heroHole: { position: "absolute", left: "50%", marginLeft: 30, bottom: 14 },
+  heroPills: { position: "absolute", right: "50%", marginRight: 32, bottom: 18, maxWidth: 170, alignItems: "flex-end" },
+  brLand: { flexDirection: "row", alignItems: "flex-end", justifyContent: "flex-end", gap: spacing.sm, paddingHorizontal: spacing.sm, paddingBottom: 4, height: 90 },
+  brLeft: { marginRight: "auto", maxWidth: "36%", alignItems: "flex-start", justifyContent: "flex-end", gap: 4, zIndex: 8 },
   brRight: { width: 400, maxWidth: "62%", gap: 4 },
   badge: { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: colors.glass, borderWidth: 1, borderColor: colors.gold, borderRadius: radius.pill, paddingHorizontal: spacing.sm, height: 26, maxWidth: 220 },
   badgeText: { color: colors.gold, fontWeight: "900", fontSize: 12 },

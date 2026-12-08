@@ -352,10 +352,12 @@ function ImpactBurst() {
 function PlayedCard({ p, pos, manilha }: { p: any; pos: Pos; manilha: boolean }) {
   const s = SLOT[pos];
   return (
-    <Animated.View entering={ENTER[pos].springify().damping(16).stiffness(140)} style={[styles.slot, { left: s.left, top: s.top, transform: [{ rotate: s.rot }] }]}
+    <Animated.View entering={ENTER[pos].springify().damping(16).stiffness(140)} style={[styles.slot, { left: s.left, top: s.top }]}
       testID={`truco-played-${pos}`}>
       <ImpactBurst />
-      <PlayingCard card={p.card} faceDown={!p.card} blueBack size="md" manilha={manilha} />
+      <View style={{ transform: [{ rotate: s.rot }] }}>
+        <PlayingCard card={p.card} faceDown={!p.card} blueBack size="md" manilha={manilha} />
+      </View>
     </Animated.View>
   );
 }

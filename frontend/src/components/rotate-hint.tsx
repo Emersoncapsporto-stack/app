@@ -1,4 +1,5 @@
 import React, { useEffect } from "react";
+import { usePathname } from "expo-router";
 import { StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from "react-native-reanimated";
 
@@ -9,7 +10,9 @@ import { colors, spacing } from "@/src/theme";
 export function RotateHint() {
   const { width, height } = useWindowDimensions();
   const r = useSharedValue(0);
-  const portrait = height > width && width < 900;
+  const path = usePathname();
+  // login stays usable upright so nobody gets stuck before signing in
+  const portrait = height > width && width < 900 && !path.startsWith("/login");
   useEffect(() => {
     if (portrait) r.value = withRepeat(withSequence(withTiming(-90, { duration: 900 }), withTiming(-90, { duration: 500 }), withTiming(0, { duration: 600 })), -1);
   }, [portrait, r]);
