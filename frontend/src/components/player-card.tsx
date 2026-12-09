@@ -28,6 +28,14 @@ export function PlayerCardHost() {
   const id = p?.user_id ? shortId(p.user_id) : "";
   const stats = useQuery({ queryKey: ["player-stats", p?.user_id], queryFn: () => api<any>(`/players/${p?.user_id}/stats`), enabled: !!p?.user_id, staleTime: 30_000 });
   const d = stats.data;
+  const [fBusy, setFBusy] = useState(false);
+  const [fErr, setFErr] = useState<string | null>(null);
+  const addFriend = async () => {
+    tap();
+    setFBusy(true);
+    setFErr(null);
+    try { await api("/friends/by-id", { body: { user_id: p?.user_id } }); await stats.refetch(); } catch (e: any) { setFErr(e.message); } finally { setFBusy(false); }
+  };
   return (
     <Modal visible={!!p} transparent animationType="fade" onRequestClose={() => setP(null)} supportedOrientations={["landscape", "portrait"]}>
       <Pressable style={styles.backdrop} onPress={() => setP(null)} testID="player-card-backdrop">
@@ -49,6 +57,16 @@ export function PlayerCardHost() {
               </View>
             ))}
           </View>
+          {d && !d.me ? (
+            d.is_friend ? (
+              <View style={styles.friendOn} testID="player-card-is-friend"><Icon name="account-check" size={18} color={colors.success} /><Text style={styles.friendOnText}>Vocês são amigos</Text></View>
+            ) : (
+              <Pressable testID="player-card-add-friend" disabled={fBusy} onPress={addFriend} style={({ pressed }) => [styles.friendBtn, (pressed || fBusy) && { opacity: 0.7 }]}>
+                <Icon name="account-plus" size={18} color={colors.onBrand} /><Text style={styles.friendText}>Adicionar amigo</Text>
+              </Pressable>
+            )
+          ) : null}
+          {fErr ? <Text style={styles.err} testID="player-card-friend-error">{fErr}</Text> : null}
           <Pressable testID="player-card-close" style={styles.close} onPress={() => setP(null)}><Text style={styles.closeText}>Fechar</Text></Pressable>
         </Pressable>
       </Pressable>
@@ -67,6 +85,11 @@ const styles = StyleSheet.create({
   statVal: { color: colors.gold, fontSize: 16, fontWeight: "900" },
   statLabel: { color: colors.onSurface, fontSize: 11, fontWeight: "800" },
   statSub: { color: colors.muted, fontSize: 10 },
+  friendBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, alignSelf: "stretch", minHeight: 44, borderRadius: radius.pill, backgroundColor: colors.gold },
+  friendText: { color: colors.onBrand, fontWeight: "900", fontSize: 14 },
+  friendOn: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44 },
+  friendOnText: { color: colors.success, fontWeight: "800" },
+  err: { color: colors.error, fontSize: 12, fontWeight: "700", textAlign: "center" },
   copied: { color: colors.success, fontWeight: "800", fontSize: 12 },
   close: { minHeight: 44, justifyContent: "center", paddingHorizontal: spacing.lg },
   closeText: { color: colors.muted, fontWeight: "800" },

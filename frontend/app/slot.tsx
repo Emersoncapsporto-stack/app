@@ -64,7 +64,7 @@ export default function Slot() {
   const [spinning, setSpinning] = useState(false);
   const [res, setRes] = useState<any>(null);
   const [feature, setFeature] = useState<any>(null);
-  const [mega, setMega] = useState<{ win: number; label: string; level: number } | null>(null);
+  const [mega, setMega] = useState<{ win: number; label: string; level: number; stack?: boolean } | null>(null);
   const [frameW, setFrameW] = useState(0);
   const [err, setErr] = useState<string | null>(null);
   const [balance, setBalance] = useState<number | null>(null);
@@ -146,7 +146,9 @@ export default function Slot() {
     setRes(r);
     setBalance(r.balance);
     setFreeAvail(!!r.free_spin);
-    const tier = r.win > 0 ? tierOf(r.win, free ? 1 : bet, r.full) : null;
+    let tier: { label: string; level: number; stack?: boolean } | null = r.win > 0 ? tierOf(r.win, free ? 1 : bet, r.full) : null;
+    // stacked WILD that lands a big prize (10x the bet or more): golden full-screen celebration
+    if (r.feature?.type === "stack" && r.win >= (free ? 1 : bet) * 10) tier = { label: "WILD EMPILHADO!", level: Math.max(2, tier?.level ?? 2), stack: true };
     if (tier) { setMega({ win: r.win, ...tier }); if (tier.level >= 3) fx("jackpot"); else fx("bigWin", tier.level); }
     else if (r.win > 0) fx("lineWin", Math.min(12, 3 + r.wins.length * 3));
     setSpinning(false);
@@ -276,7 +278,7 @@ export default function Slot() {
                 <Text style={styles.winLabel}>GANHO{res.feature?.type === "multiplier" ? ` ${res.feature.mult}x` : ""}</Text>
                 <RollUp value={res.win} style={styles.winText} prefix="" testID="slot-win-value" />
               </Animated.View>
-            ) : <Text style={[styles.stripMuted, cabW < 320 && { fontSize: 12 }]} numberOfLines={1} adjustsFontSizeToFit>Sem prêmio — tente de novo!</Text>
+            ) : <Text style={[styles.stripMuted, cabW < 320 && { fontSize: 12 }]} numberOfLines={2}>Sem prêmio. Tente de novo!</Text>
           ) : <Text style={styles.stripMuted} numberOfLines={1}>{spinning ? "Girando..." : "Boa sorte!"}</Text>}
         </LinearGradient>
         {res?.capped ? <Text style={styles.capText} testID="slot-capped">Prêmio limitado: {fmt(res.raw_win)} → {fmt(res.win)}</Text> : null}
@@ -438,10 +440,13 @@ export default function Slot() {
 
       <Modal visible={mega !== null} transparent animationType="fade" onRequestClose={() => setMega(null)}>
         <Pressable style={styles.megaBackdrop} onPress={() => setMega(null)} testID="slot-mega">
+          {mega?.stack ? (
+            <LinearGradient colors={[colors.slotGoldDark, colors.gold, colors.slotGoldLight, colors.gold, colors.slotGoldDark]} style={[StyleSheet.absoluteFill, { opacity: 0.85 }]} testID="slot-mega-gold" />
+          ) : null}
           <Rays size={620} fast />
           <CoinShower count={14 + (mega?.level ?? 1) * 10} h={winH} />
-          <Animated.View entering={ZoomIn.springify()} style={styles.megaBox}>
-            <Mascot theme={T} height={200} celebrate={mega?.win ?? 0} pose="win" />
+          <Animated.View entering={ZoomIn.springify()} style={[styles.megaBox, mega?.stack && styles.megaBoxGold]}>
+            <Mascot theme={T} height={mega?.stack ? Math.min(260, winH * 0.5) : 200} celebrate={mega?.win ?? 0} pose="win" />
             <WinTitle text={mega?.label ?? ""} testID="slot-mega-title" />
             <LinearGradient colors={[colors.arcadePurpleDark, colors.arcadePurple, colors.arcadePurpleDark]} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={styles.megaStrip}>
               {mega ? <RollUp value={mega.win} style={styles.megaWin} prefix="" /> : null}
@@ -456,6 +461,7 @@ export default function Slot() {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
+  megaBoxGold: { backgroundColor: colors.hudNavy, borderRadius: radius.lg, borderWidth: 3, borderColor: colors.slotGoldLight, padding: spacing.md },
   header: { flexDirection: "row", alignItems: "center", gap: spacing.sm, paddingHorizontal: spacing.md, paddingBottom: spacing.xs },
   iconBtn: { width: 44, height: 44, alignItems: "center", justifyContent: "center", borderRadius: 22, backgroundColor: colors.glass },
   title: { color: colors.gold, fontSize: 18, fontWeight: "900" },
@@ -485,7 +491,7 @@ const styles = StyleSheet.create({
   winRow: { flexDirection: "row", alignItems: "baseline", gap: spacing.md },
   winLabel: { color: colors.slotGoldLight, fontWeight: "900", fontSize: 18, letterSpacing: 1 },
   winText: { color: colors.gold, fontSize: 36, fontWeight: "900", fontVariant: ["tabular-nums"], textShadowColor: colors.arcadeOrange, textShadowRadius: 12, textShadowOffset: { width: 0, height: 2 } },
-  stripMuted: { color: colors.onSurfaceSecondary, fontSize: 15, fontWeight: "800", textAlign: "center" },
+  stripMuted: { color: colors.onSurfaceSecondary, fontSize: 13, fontWeight: "800", textAlign: "center", flexShrink: 1, paddingHorizontal: 22 },
   capText: { color: colors.onSurfaceTertiary, fontSize: 12 },
   notice: { flexDirection: "row", alignItems: "center", gap: spacing.sm, backgroundColor: colors.glass, borderRadius: radius.md, padding: spacing.md, borderWidth: 1, borderColor: colors.gold, alignSelf: "center", width: "100%", maxWidth: 420 },
   noticeText: { flex: 1, color: colors.onSurface, fontWeight: "800", fontSize: 13 },

@@ -218,7 +218,7 @@ export function TrucoTable({ room, act, busy, onRematch, bottomInset, onResume, 
           {st.phase === "playing" && (st.tricks ?? []).length === 0 && (st.played ?? []).length === 0 ? (
             <DealFlight key={`deal-${st.hand_no}`} targets={Array.from({ length: n }, (_, s) => posOf(s))} />
           ) : null}
-          <View style={styles.trickArea} pointerEvents="none" testID="truco-trick-area">
+          <View style={[styles.trickArea, land && { marginBottom: winH < 380 ? 56 : 36 }]} pointerEvents="none" testID="truco-trick-area">
             {shown.map((p) => <PlayedCard key={`${st.hand_no}-${tricksDone}-${p.seat}`} p={p} pos={posOf(p.seat)} manilha={!!p.card && isManilha(p.card)} />)}
             {!shown.length && lastTrick.length ? (
               <TrickSweep key={`${st.hand_no}-${tricksDone}`} cards={markBest(lastTrick, st)} posOf={posOf}
@@ -241,7 +241,7 @@ export function TrucoTable({ room, act, busy, onRematch, bottomInset, onResume, 
             <View style={styles.botBtn}><Text style={styles.botBtnText}>REASSUMIR</Text></View>
           </Pressable>
         ) : null}
-        {myOnze && st.phase === "playing" ? (
+        {myOnze && st.phase === "playing" && !land ? (
           <View style={styles.panel} testID="truco-onze-panel">
             <Text style={styles.panelTitle}>MÃO DE ONZE — veja suas cartas: jogar vale 3, correr dá 1 ao rival</Text>
             {st.partner_hand?.length ? (
@@ -310,6 +310,34 @@ export function TrucoTable({ room, act, busy, onRematch, bottomInset, onResume, 
         ) : null}
       </View>
 
+      {land && myOnze && st.phase === "playing" ? (
+        <View style={styles.onzeOverlay} testID="truco-onze-panel">
+          <Animated.View entering={ZoomIn.springify()} style={styles.onzeCard}>
+            <Text style={styles.onzeTitle}>MÃO DE ONZE</Text>
+            <Text style={styles.onzeSub}>Veja suas cartas e decida: jogar vale 3 pontos, correr dá 1 ponto ao rival · {left}s</Text>
+            <View style={styles.onzeHands}>
+              <View style={styles.onzeHand}>
+                <Text style={styles.partnerLabel}>Suas cartas</Text>
+                <View style={styles.partner} testID="truco-onze-my-hand">
+                  {st.my_hand.map((c: string) => <PlayingCard key={c} card={c} size="md" manilha={isManilha(c)} />)}
+                </View>
+              </View>
+              {st.partner_hand?.length ? (
+                <View style={styles.onzeHand} testID="truco-partner-hand">
+                  <Text style={styles.partnerLabel}>Parceiro (só vocês veem)</Text>
+                  <View style={styles.partner}>
+                    {st.partner_hand.map((c: string) => <PlayingCard key={c} card={c} size="md" manilha={isManilha(c)} />)}
+                  </View>
+                </View>
+              ) : null}
+            </View>
+            <View style={[styles.actions, styles.onzeActions]}>
+              <ArcadeButton testID="truco-onze-run" label="CORRER" sub="rival +1" tone="red" disabled={busy} onPress={() => act("onze_run")} />
+              <ArcadeButton testID="truco-onze-play" label="JOGAR" sub="vale 3" tone="green" disabled={busy} onPress={() => act("onze_play")} />
+            </View>
+          </Animated.View>
+        </View>
+      ) : null}
       {callout && st.phase !== "game_over" ? <TrucoCallout key={callout.id} c={callout} /> : null}
       <MatchEnd room={room} myTeam={myTeam} onRematch={onRematch} />
     </View>
@@ -537,7 +565,14 @@ const styles = StyleSheet.create({
   partner: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4 },
   partnerLabel: { color: colors.onSurfaceTertiary, fontSize: 11, fontWeight: "700", marginRight: 4 },
   actions: { flexDirection: "row", gap: spacing.sm },
+  onzeActions: { width: "100%", maxWidth: 440 },
   actionsLand: { flexDirection: "column", gap: 6 },
+  onzeOverlay: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.overlay, alignItems: "center", justifyContent: "center", zIndex: 40, padding: spacing.sm },
+  onzeCard: { width: "92%", maxWidth: 640, backgroundColor: colors.hudNavy, borderRadius: radius.lg, borderWidth: 3, borderColor: colors.gold, padding: spacing.md, gap: spacing.sm, alignItems: "center" },
+  onzeTitle: { color: colors.gold, fontSize: 26, fontWeight: "900", letterSpacing: 3 },
+  onzeSub: { color: colors.onSurface, fontSize: 13, fontWeight: "700", textAlign: "center" },
+  onzeHands: { flexDirection: "row", gap: spacing.lg, justifyContent: "center", flexWrap: "wrap" },
+  onzeHand: { alignItems: "center", gap: 4 },
   pendingText: { color: colors.gold, fontSize: 15, fontWeight: "900", textAlign: "center", marginBottom: spacing.xs },
   waitText: { color: colors.onSurfaceTertiary, textAlign: "center", fontSize: 13 },
   turnText: { color: colors.onSurfaceTertiary, textAlign: "center", fontWeight: "800", fontSize: 12 },

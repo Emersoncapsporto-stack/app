@@ -231,7 +231,7 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
           <View style={styles.badge} testID="poker-blind-badge"><Text style={styles.badgeText}>{room.cents ? "Micro · " : ""}Blind: {f(ti?.sb ?? st.sb)}/{f(ti?.bb ?? st.bb)}</Text></View>
           <View style={[styles.stats, width < 800 && { display: "none" }]} testID="poker-stats">
             {st.equity !== undefined && st.equity !== null ? <Stat id="equity" label="Vitória" value={`${st.equity}%`} color={colors.success} /> : null}
-            {potOdds !== null && myTurn ? <Stat id="potodds" label="Chance do pote" value={`${potOdds}%`} color={colors.neonCyan} /> : null}
+            
             {tableShare !== null ? <Stat id="share" label="% Mesa" value={`${tableShare}%`} color={colors.gold} /> : null}
           </View>
         </View>

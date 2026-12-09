@@ -1,0 +1,50 @@
+{
+  "summary": "Iter41: tested the mão de onze landscape overlay (2p and 4p, at 844x390 and 740x360, with my seat kept human), the poker landscape stats pill, the slot no-win message and the stacked-WILD gold mega win (forced with a route intercept), the Truco landscape hand vs played card, and add-friend from the player card (UI and API). Found 2 bugs and fixed both. (1) In the onze overlay the CORRER/JOGAR buttons were only 89px wide and the label was cut to 'CORR...'. The actions row shrank to its content inside the centred card. Now the buttons are 216px each and the full labels show. (2) The SVG turn-timer ring in round-seat sat on top of the avatar Pressable. You could not open the player card of the player whose turn it was, which is probably also the 'swallowed poker avatar tap' from iter40. It is now wrapped in a View with pointerEvents='none'. Everything else works. The onze overlay shows my 3 cards (md) and the partner's 3 cards only to the onze team; the rival sees 'Rivais decidindo...' and no panel. CORRER gives the rival +1 (4->5) and JOGAR plays the hand for 3. In poker the stats are hidden at 740 wide. The slot no-win text wraps to 2 lines with no clipping. On a forced stack win, slot-mega, slot-mega-gold and the 'WILD EMPILHADO!' title all render. In Truco my hand and my played card don't overlap (gap 10px at 740x360, 14px at 844x390), and the hand stays on screen. Friends: Adicionar amigo -> 'Vocês são amigos', the friendship is mutual in /api/friends, existing friends show the badge, and my own card shows no button. Backend friends/stats pytest: 8/8 pass. Web build re-exported. No deprecated Expo packages found.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/friends/by-id", "issue": "Creates a mutual friendship at once, with no consent from the other user and no check that the two users share a table. Any logged-in user can force-friend any known user_id. Consider a request/accept flow, or at least require a shared room."},
+      {"endpoint": "GET /api/players/{uid}/stats", "issue": "An unknown uid returns 200 with all-zero stats instead of 404."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Mão de onze landscape overlay", "issue": "FIXED: CORRER label cut to 'CORR...', buttons 89px wide (actions row shrank inside the centred card). Added styles.onzeActions {width:'100%', maxWidth:440}.", "testID": "truco-onze-run", "priority": "MEDIUM"},
+      {"component": "RoundSeat turn timer", "issue": "FIXED: the Svg timer ring (absoluteFill) took the taps on the active seat's avatar, so the player card couldn't open for the player whose turn it was (truco and poker). Wrapped it in View pointerEvents='none'.", "testID": "truco-seat-top-timer", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Slot mega (stack gold)", "issues": ["The golden 'WILD EMPILHADO!' title on the gold gradient has low contrast and is hard to read. Add a dark outline/shadow or a dark plate behind it. 'fichas · toque para continuar' is also faint on gold."]},
+      {"screen": "Poker landscape 844x390", "issues": ["The stats pill (Vitória + % Mesa) at x590-686, y32-62 still overlaps the top-right seat's status badge (poker-seat-4-status). It is hidden below 800px wide, so 740x360 is fine."]},
+      {"screen": "Truco landscape", "issues": ["The 'Bot jogando por …' banner text is cut off next to the REASSUMIR button (pre-existing, minor)."]},
+      {"screen": "Slot landscape 740x360", "issues": ["The 'GIRO GRÁTIS D...' button title and its subtitle are cut off (pre-existing, minor)."]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iter41_friends_by_id.py",
+    "/app/backend/tests/ui_iter41_onze_setup.py",
+    "/app/backend/tests/ui_iter41_plain_truco.py",
+    "/app/test_reports/pytest/iter41_friends.xml"
+  ],
+  "action_items": [
+    "Improve contrast of the 'WILD EMPILHADO!' title and the hint text on the gold mega background.",
+    "Poker 844x390: move or shrink the stats pill so it does not cover the top-right seat's status badge, or raise the hide threshold above 844.",
+    "Optional: add consent (request/accept) or a shared-room check to POST /api/friends/by-id; return 404 for an unknown uid in player_stats.",
+    "Optional: fix the cut-off text in the Truco 'Bot jogando por' banner and the slot 'GIRO GRÁTIS' button in landscape."
+  ],
+  "critical_code_review_comments": [
+    "server.py is 2490 lines; split it into routers (friends, players, rooms, slot).",
+    "add_friend_by_id duplicates the mutual-upsert loop from add_friend; extract a helper."
+  ],
+  "updated_files": [
+    "/app/frontend/src/components/truco-table.tsx",
+    "/app/frontend/src/components/round-seat.tsx",
+    "/app/backend/web_dist (re-exported)"
+  ],
+  "success_rate": {"backend": "100% (8/8)", "frontend": "100% after the 2 fixes"},
+  "seed_data_creation": "Test-only truco rooms (34N583, KYZJN5, FM2CNP) and poker room 2A65DS with test_token_1-11. Their scores were set to 11x4 in Mongo for the onze test; these rooms exist only for testing. The friendship user_test1<->user_test4 (UI) and user_test5<->user_test6 (pytest) was created and then deleted. The existing test1<->test2/test3 friendships are untouched.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Mão de onze: run 'python /app/backend/tests/ui_iter41_onze_setup.py 290 &'. It sets bots=[] and pings every seat every 2s so the seats stay human (is_offline uses mark_seen with an 8s threshold), and it writes /tmp/iter41_onze.json. The overlay covers the seat avatars, so use ui_iter41_plain_truco.py for player-card tests. Slot big win: page.route('**/api/slot/spin*') -> route.fetch, then set feature {type:'stack', col:1} and win = bet*20."
+}

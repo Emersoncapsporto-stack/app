@@ -439,7 +439,9 @@ async def player_stats(uid: str, user=Depends(get_user)):
         {"$group": {"_id": "$kind", "n": {"$sum": 1}, "rooms": {"$addToSet": "$room"}}}]).to_list(10)
     k = {r["_id"]: r for r in rows}
     n = lambda kind: k.get(kind, {}).get("n", 0)  # noqa: E731
-    return {"truco_games": n("truco_stake"), "truco_wins": n("truco_win"),
+    is_friend = bool(await db.friends.find_one({"user_id": user["user_id"], "friend_id": uid}))
+    return {"me": uid == user["user_id"], "is_friend": is_friend,
+            "truco_games": n("truco_stake"), "truco_wins": n("truco_win"),
             "poker_tables": len([x for x in k.get("poker_buyin", {}).get("rooms", []) if x]),
             "tournaments": n("tournament_entry"), "tournament_prizes": n("tournament_prize")}
 
@@ -1485,6 +1487,24 @@ async def add_friend(body: FriendIn, user=Depends(get_user)):
                 break
     if not other:
         raise HTTPException(404, "Nenhum jogador com esse código")
+    for a, b in ((user["user_id"], other["user_id"]), (other["user_id"], user["user_id"])):
+        await db.friends.update_one({"user_id": a, "friend_id": b},
+                                    {"$setOnInsert": {"user_id": a, "friend_id": b, "created_at": now_utc()}}, upsert=True)
+    return _pub(other)
+
+
+class FriendIdIn(BaseModel):
+    user_id: str
+
+
+@api.post("/friends/by-id")
+async def add_friend_by_id(body: FriendIdIn, user=Depends(get_user)):
+    """Add a friend straight from the player card at a table (mutual, like adding by code)."""
+    if body.user_id == user["user_id"]:
+        raise HTTPException(400, "Você não pode adicionar a si mesmo")
+    other = await db.users.find_one({"user_id": body.user_id}, {"_id": 0})
+    if not other:
+        raise HTTPException(404, "Jogador não encontrado")
     for a, b in ((user["user_id"], other["user_id"]), (other["user_id"], user["user_id"])):
         await db.friends.update_one({"user_id": a, "friend_id": b},
                                     {"$setOnInsert": {"user_id": a, "friend_id": b, "created_at": now_utc()}}, upsert=True)

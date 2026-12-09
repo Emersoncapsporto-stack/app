@@ -119,3 +119,8 @@ Google login (Emergent) · only real-time multiplayer (private rooms by code) ·
 - Slots: symbols fill the cells, "WILD empilhado" (5% chance a full reel turns wild, overlay slot-stacked-wild).
 - Truco landscape like Truco Vamos: hand at the bottom-center of the table, opponent top-right, vira top-left, actions stacked on the right.
 - Player card stats (GET /api/players/{uid}/stats). Removed promoter's code is freed for reuse.
+
+## Iteration 41 (Dec 2026)
+- Truco landscape mão de onze: big centered overlay with your cards (and partner's in 2v2) and big JOGAR/CORRER.
+- Golden full-screen celebration for stacked-WILD wins >= 10x bet. Add friend from the player card (POST /api/friends/by-id).
+- Layout fixes: poker stats hidden <800px, slot no-win text wraps, truco trick area moved up.

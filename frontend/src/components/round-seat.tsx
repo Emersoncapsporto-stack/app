@@ -83,12 +83,14 @@ export function RoundSeat({ seat, testID, size = 50, active, timeLeft = 0, total
           <Avatar name={seat?.name ?? "?"} picture={seat?.picture} size={size - 2} />
         </Pressable>
         {active ? (
-          <Svg width={ring} height={ring} style={StyleSheet.absoluteFill} testID={`${testID}-timer`}>
-            <Circle cx={ring / 2} cy={ring / 2} r={r} stroke={colors.glass} strokeWidth={5} fill="none" />
-            <Circle cx={ring / 2} cy={ring / 2} r={r} stroke={low ? colors.error : colors.success} strokeWidth={5} fill="none"
-              strokeDasharray={`${circ} ${circ}`} strokeDashoffset={circ * (1 - frac)} strokeLinecap="round"
-              transform={`rotate(-90 ${ring / 2} ${ring / 2})`} />
-          </Svg>
+          <View style={StyleSheet.absoluteFill} pointerEvents="none">
+            <Svg width={ring} height={ring} style={StyleSheet.absoluteFill} testID={`${testID}-timer`}>
+              <Circle cx={ring / 2} cy={ring / 2} r={r} stroke={colors.glass} strokeWidth={5} fill="none" />
+              <Circle cx={ring / 2} cy={ring / 2} r={r} stroke={low ? colors.error : colors.success} strokeWidth={5} fill="none"
+                strokeDasharray={`${circ} ${circ}`} strokeDashoffset={circ * (1 - frac)} strokeLinecap="round"
+                transform={`rotate(-90 ${ring / 2} ${ring / 2})`} />
+            </Svg>
+          </View>
         ) : null}
         {dealer ? <View style={[styles.chip, styles.dealer]} testID={`${testID}-dealer`}><Text style={styles.dealerText}>D</Text></View> : null}
         {blind ? (
