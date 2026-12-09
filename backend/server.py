@@ -192,7 +192,16 @@ async def get_user(request: Request):
     if not user.get("player_number"):
         user = await ensure_player_number(user)
     VOICE_OF[user["user_id"]] = user.get("gender") or "m"
+    LAST_SEEN[user["user_id"]] = time.time()
     return user
+
+
+LAST_SEEN: dict = {}  # user_id -> last request time (online = active in the last 45s)
+ONLINE_SECS = 45
+
+
+def is_online(uid):
+    return time.time() - LAST_SEEN.get(uid, 0) < ONLINE_SECS
 
 
 VOICE_OF: dict = {}  # user_id -> "m"/"f": only used to pick the truco voice; never shown to other players
@@ -917,9 +926,42 @@ async def _join(code, user, buy_in):
         return room
 
 
+GHOST_SECS = 45
+_last_sweep = 0.0
+
+
+async def sweep_ghost_rooms():
+    """Tables that have not started yet: players who went offline (~45s) leave by themselves; an empty table closes.
+    Games in progress keep the normal abandon rules."""
+    global _last_sweep
+    now = time.time()
+    if now - _last_sweep < 15:  # throttled: lobby clients poll every few seconds
+        return
+    _last_sweep = now
+    rows = await db.rooms.find({"status": "waiting", "tournament": {"$exists": False}}, {"_id": 0, "code": 1, "seats": 1, "created_at": 1}).to_list(200)
+    for r in rows:
+        created = r.get("created_at")
+        age = (now_utc() - created).total_seconds() if created else 9999
+        for s in r["seats"]:
+            if not s:
+                continue
+            t = _seen.get((r["code"], s["user_id"]))
+            # only players who are really offline (not just waiting in the lobby) leave by themselves
+            gone = not is_online(s["user_id"]) and ((now - t > GHOST_SECS) if t is not None else age > 120)
+            if gone:
+                try:
+                    await leave_room(r["code"], {"user_id": s["user_id"], "name": s.get("name")})
+                except Exception as e:  # never break the lobby list
+                    logging.getLogger(__name__).warning("ghost sweep %s: %s", r["code"], e)
+        room = await db.rooms.find_one({"code": r["code"]}, {"_id": 0, "seats": 1, "status": 1})
+        if room and room["status"] == "waiting" and not any(room["seats"]):
+            await db.rooms.update_one({"code": r["code"], "status": "waiting"}, {"$set": {"status": "finished"}})
+
+
 @api.get("/rooms/open")
 async def open_rooms(user=Depends(get_user)):
     """Open (public) tables with a free seat — the 'Mesas livres' list."""
+    await sweep_ghost_rooms()
     rooms = await db.rooms.find({"public": True, "seats": None, "status": {"$in": ["waiting", "playing"]},
                                  "tournament": {"$exists": False}}, {"_id": 0}).sort("created_at", -1).to_list(30)
     return [{"code": r["code"], "game": r["game"], "variant": r["variant"], "stake": r["stake"], "status": r["status"], "micro": r.get("micro"),
@@ -1503,7 +1545,8 @@ async def list_friends(user=Depends(get_user)):
     inc = await db.friend_requests.find({"to_id": user["user_id"]}, {"_id": 0}).to_list(100)
     out = await db.friend_requests.find({"from_id": user["user_id"]}, {"_id": 0}).to_list(100)
     us = {u["user_id"]: u async for u in db.users.find({"user_id": {"$in": [r["from_id"] for r in inc] + [r["to_id"] for r in out]}}, {"_id": 0})}
-    return {"my_code": friend_code(user["user_id"]), "friends": sorted((_pub(u) for u in users), key=lambda x: x["name"]),
+    return {"my_code": friend_code(user["user_id"]), "friends": sorted(({**_pub(u), "online": is_online(u["user_id"])} for u in users),
+                                                                       key=lambda x: (not x["online"], x["name"])),
             "incoming": [{"rid": r["rid"], **_pub(us[r["from_id"]])} for r in inc if r["from_id"] in us],
             "outgoing": [{"rid": r["rid"], **_pub(us[r["to_id"]])} for r in out if r["to_id"] in us]}
 
@@ -1574,6 +1617,8 @@ async def send_invite(body: InviteIn, user=Depends(get_user)):
         raise HTTPException(429, "Aguarde um minuto para convidar de novo")
     if body.friend_id and not await db.friends.find_one({"user_id": user["user_id"], "friend_id": body.friend_id}):
         raise HTTPException(400, "Só dá para convidar amigos")
+    if body.friend_id and not is_online(body.friend_id):
+        raise HTTPException(400, "Esse amigo está offline agora")
     _last_invite[k] = recent + [now]
     inv = {"iid": f"inv_{uuid.uuid4().hex[:12]}", "from_id": user["user_id"], "from_name": user.get("name"), "to_id": body.friend_id,
            "room_code": room["code"], "game": room["game"], "stake": room["stake"], "at": now}

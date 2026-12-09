@@ -1,0 +1,54 @@
+{
+  "summary": "Iter47: tested the backend and the frontend (Expo dev preview 844x390, plus web_dist assets). BACKEND 8/8 pytest pass (tests/test_iter47_online_ghost.py). GET /api/friends returns online true for a friend who polled in the last 45s and false for an idle one, with online friends sorted first. POST /api/invites to an offline friend returns 400 'Esse amigo está offline agora', and to an online friend returns 200. GHOST ROOMS (after a real 50s wait, then GET /rooms/open by another user): a lone waiting truco table became status finished and dropped out of Mesas livres. A 4p table with host A and seated B lost A, host_id became B, and it stayed listed. A playing truco room kept status playing with both seats. A waiting public poker table was closed and its buy-in refunded exactly (balance back to the original). Edge case: a seat never seen, on a table backdated over 120s, with the user offline, was swept. VOICES: BUG found and fixed. A truco seco in the first trick followed by a run played tv_vounada_m/_f instead of tv_xo_*. Cause: the server sends last_trick=[] on a fresh hand, and in JS ![] is false, so `seco` was never true. Fixed in use-game-sounds.ts (checks played, last_trick and tricks lengths) and re-exported web_dist (the bundle contains the fix). Retest with the HTMLMediaElement.play hook: hand 1 (seco, runner m) played tv_xo_m; hand 2 (a card played, then truco and a run) played tv_tofora_m; hand 3 (seco) played tv_xo_m. Clips returned 206. All 22 tv_* clips return 200 on the dev server and from web_dist (the bundle's hashed names match the files exactly). INVITE MODAL 844x390: the online friend shows a green dot rgb(34,197,94), 'Online' and Convidar. The offline friend shows a grey dot, 'Offline' and no button. /friends refetches every 8.1s. Tapping Convidar shows 'Enviado' and 'Convite enviado!'. With a fake clock it is still Enviado at 60s and back to Convidar at 125s. Live flip: the friend stopped polling and about 50s later the row turned grey and Convidar disappeared. REGRESSION: in landscape the Mesas livres row shows ('Truco Paulista · Tester 11 · 1/2 jogadores'), the lobby invite banner shows full text, and tapping it opens /room/CODE. No deprecated Expo packages were in the files reviewed.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "sweep_ghost_rooms (server.py ~932-952)", "issue": "Presence is per table (_seen[(code, uid)]), not global. A host who polled the room once and then stays ONLINE in the lobby (e.g. browsing while waiting) is still removed after 45s and the table closes. Verified: room 4SGGBV, host kept polling /auth/me for 50s, room finished. The spec says 'offline >45s', so consider `gone = stale_table_presence and not is_online(uid)`, or confirm this is intended."},
+      {"endpoint": "GET /api/rooms/open", "issue": "The sweep runs inline on every call (each lobby client refetches every 5s): up to 200 rooms x find_one per call, repeated per concurrent lobby user. Consider moving it into the existing 3s sweeper() loop, or throttling it (e.g. once per 5s)."},
+      {"endpoint": "sweep after backend restart", "issue": "_seen and LAST_SEEN are in memory. After a restart, every waiting table older than 120s is swept on the first /rooms/open call, before its seated players have polled again. Low risk, because clients poll every ~1-3s."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "use-game-sounds.ts 'Xô' detection", "issue": "seco used !ps.last_trick, but the server sends [] (truthy), so tv_xo never played and tv_tofora/vounada played instead. FIXED by T1: it now checks the lengths of played, last_trick and tricks.", "testID": "n/a", "priority": "HIGH (fixed)"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Invite modal", "issues": ["The Convidar pill is 78x36, below the 44px minimum touch target (minHeight 36 in styles.inv)."]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iter47_online_ghost.py",
+    "/app/backend/tests/ui_iter47_xo.py",
+    "/app/backend/tests/ui_iter47_invite_modal.py",
+    "/app/backend/tests/ui_iter47_ghost_edges.py",
+    "/app/backend/tests/ui_iter47_lobby_setup.py",
+    "/app/test_reports/pytest/pytest_iter47.xml"
+  ],
+  "action_items": [
+    "Review T1's fix in use-game-sounds.ts (Xô detection checks array lengths). web_dist was already re-exported.",
+    "Decide whether a host who is online elsewhere in the app (lobby) should keep the waiting table. If yes, also require !is_online(uid) in sweep_ghost_rooms.",
+    "LOW: move sweep_ghost_rooms out of GET /rooms/open into the background sweeper loop, or throttle it.",
+    "LOW: raise invite-modal Convidar minHeight to 44.",
+    "Do not publish (as requested)."
+  ],
+  "critical_code_review_comments": [
+    "server.py is 2600+ lines. Split it into routers.",
+    "sweep_ghost_rooms calls leave_room() with a minimal user dict ({user_id, name}). That works today, but any future leave_room logic that reads other user fields will break the sweep, and only HTTPException is caught, so other errors would return 500 on /rooms/open. Catch Exception and log it."
+  ],
+  "updated_files": [
+    "/app/frontend/src/hooks/use-game-sounds.ts",
+    "/app/backend/web_dist (re-exported)",
+    "/app/backend/tests/test_iter47_online_ghost.py",
+    "/app/backend/tests/ui_iter47_xo.py",
+    "/app/backend/tests/ui_iter47_invite_modal.py",
+    "/app/backend/tests/ui_iter47_ghost_edges.py",
+    "/app/backend/tests/ui_iter47_lobby_setup.py"
+  ],
+  "success_rate": {"backend": "100% (8/8)", "frontend": "100% after the T1 fix (the Xô voice failed before it)"},
+  "seed_data_creation": "Only test rooms (tokens 1,2,3,5,7,8,9,10,11), and all are left or finished. /rooms/mine is empty for tokens 1-12. Temporary friendships tagged test_iter47 (5<->6, 5<->4) were removed. Invites were deleted by room_code and from_id, and the lobby invites expire after 90s. Genders of user_test7/8 were restored to 'm'. user_test1's balance is unchanged after the poker refund (26856). The truco rooms abandoned mid-game moved 1 coin between test users. NOTE: a real user (user_fe51b84f1269 '♠️T&P♥️ Adm') joined one of T1's public test tables (D4E3XQ) during the run. That table is now finished with no money involved (a waiting truco table, no stake charged).",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Xô voice: rm -f /tmp/iter47_go; python tests/ui_iter47_xo.py 120 & then the browser (token 7, landscape) opens /room/$(cat /tmp/iter47_code), clicks once and writes /tmp/iter47_go. Hook HTMLMediaElement.play and decode unstable_path. Invite modal: python tests/ui_iter47_invite_modal.py ROOM_SECS ONLINE_SECS (viewer token 5). Ghost sweep needs a real 50s wait because _seen is in memory. The app forces landscape (portrait shows 'Gire o celular'), so test at 844x390."
+}

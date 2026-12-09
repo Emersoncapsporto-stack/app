@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { api } from "@/src/api";
@@ -10,13 +10,16 @@ import { Avatar, Icon } from "./ui";
 export function InviteButton({ code, style, label }: { code: string; style?: any; label?: string }) {
   const [open, setOpen] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
-  const [sent, setSent] = useState<Record<string, boolean>>({});
-  const q = useQuery({ queryKey: ["friends"], queryFn: () => api<any>("/friends"), enabled: open });
+  const [sent, setSent] = useState<Record<string, number>>({});  // friend -> time sent; "Convidar" again after 2 min
+  const [, setTick] = useState(0);
+  useEffect(() => { if (!open) return; const t = setInterval(() => setTick((x) => x + 1), 5000); return () => clearInterval(t); }, [open]);
+  const q = useQuery({ queryKey: ["friends"], queryFn: () => api<any>("/friends"), enabled: open, refetchInterval: open ? 8000 : false });
+  const isSent = (id: string) => !!sent[id] && Date.now() - sent[id] < 120_000;
   const send = async (friend_id?: string) => {
     setMsg(null);
     try {
       await api("/invites", { body: { room_code: code, friend_id } });
-      if (friend_id) setSent((s) => ({ ...s, [friend_id]: true }));
+      if (friend_id) setSent((s) => ({ ...s, [friend_id]: Date.now() }));
       setMsg(friend_id ? "Convite enviado!" : "Convite enviado para quem está no salão!");
     } catch (e: any) {
       setMsg(e.message);
@@ -39,13 +42,21 @@ export function InviteButton({ code, style, label }: { code: string; style?: any
             {msg ? <Text style={styles.msg} testID="invite-msg">{msg}</Text> : null}
             <ScrollView style={{ maxHeight: 180, alignSelf: "stretch" }} contentContainerStyle={{ gap: 6 }}>
               {(q.data?.friends ?? []).map((f: any) => (
-                <View key={f.user_id} style={styles.row}>
-                  <Avatar name={f.name} picture={f.picture} size={32} />
-                  <Text style={styles.name} numberOfLines={1}>{f.name}</Text>
-                  <Pressable testID={`invite-friend-${f.user_id}`} disabled={sent[f.user_id]} onPress={() => send(f.user_id)}
-                    style={[styles.inv, sent[f.user_id] && { opacity: 0.5 }]}>
-                    <Text style={styles.invText}>{sent[f.user_id] ? "Enviado" : "Convidar"}</Text>
-                  </Pressable>
+                <View key={f.user_id} style={styles.row} testID={`invite-row-${f.user_id}`}>
+                  <View>
+                    <Avatar name={f.name} picture={f.picture} size={32} />
+                    <View style={[styles.dot, { backgroundColor: f.online ? colors.success : colors.muted }]} testID={f.online ? `online-${f.user_id}` : `offline-${f.user_id}`} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.name} numberOfLines={1}>{f.name}</Text>
+                    <Text style={[styles.status, { color: f.online ? colors.success : colors.muted }]}>{f.online ? "Online" : "Offline"}</Text>
+                  </View>
+                  {f.online ? (
+                    <Pressable testID={`invite-friend-${f.user_id}`} disabled={isSent(f.user_id)} onPress={() => send(f.user_id)}
+                      style={[styles.inv, isSent(f.user_id) && { opacity: 0.5 }]}>
+                      <Text style={styles.invText}>{isSent(f.user_id) ? "Enviado" : "Convidar"}</Text>
+                    </Pressable>
+                  ) : null}
                 </View>
               ))}
               {q.data && !q.data.friends?.length ? <Text style={styles.msg}>Você ainda não tem amigos. Adicione pelo perfil dos jogadores.</Text> : null}
@@ -62,14 +73,16 @@ const styles = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: colors.overlay, alignItems: "center", justifyContent: "center", padding: spacing.md },
   card: { width: "100%", maxWidth: 420, backgroundColor: colors.hudNavy, borderRadius: radius.lg, borderWidth: 2, borderColor: colors.gold, padding: spacing.md, gap: spacing.sm, alignItems: "center" },
   title: { color: colors.gold, fontSize: 17, fontWeight: "900" },
+  dot: { position: "absolute", right: -1, bottom: -1, width: 12, height: 12, borderRadius: 6, borderWidth: 2, borderColor: colors.hudNavy },
+  status: { fontSize: 11, fontWeight: "700" },
   btnLabel: { color: colors.gold, fontWeight: "800", fontSize: 14 },
   labelBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, minHeight: 44, paddingHorizontal: spacing.lg, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.gold },
   lobbyBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, alignSelf: "stretch", minHeight: 44, borderRadius: radius.pill, backgroundColor: colors.gold },
   lobbyText: { color: colors.onBrand, fontWeight: "900" },
   msg: { color: colors.onSurfaceSecondary, fontSize: 12, textAlign: "center" },
   row: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
-  name: { flex: 1, color: colors.onSurface, fontWeight: "700" },
-  inv: { minHeight: 36, paddingHorizontal: spacing.md, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.gold, justifyContent: "center" },
+  name: { color: colors.onSurface, fontWeight: "700" },
+  inv: { minHeight: 44, paddingHorizontal: spacing.md, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.gold, justifyContent: "center" },
   invText: { color: colors.gold, fontWeight: "800", fontSize: 12 },
   close: { minHeight: 40, justifyContent: "center", paddingHorizontal: spacing.lg },
   closeText: { color: colors.muted, fontWeight: "800" },

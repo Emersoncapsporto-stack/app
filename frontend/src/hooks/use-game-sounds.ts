@@ -48,7 +48,10 @@ export function useGameSounds(room: any) {
       const answerer = st.answer && st.answer.hand_no === ps.hand_no ? st.answer.seat : ps.pending ? (ps.pending.by_seat + 1) % n : undefined;
       if (ranAway) {
         trucoSfx("correu");
-        trucoVoice(alt ? "tofora" : "vounada", voiceOf(answerer ?? (st.last_result?.winner_team === 0 ? 1 : 0)));
+        // truco seco na primeira mão (no card played yet) -> "Xô"; otherwise "Tô fora" / "Vou nada"
+        // note: the server sends last_trick = [] on a fresh hand (an empty array is truthy), so check length
+        const seco = ps.pending?.value === 3 && !(ps.played?.length) && !(ps.last_trick?.length) && !(ps.tricks?.length);
+        trucoVoice(seco ? "xo" : alt ? "tofora" : "vounada", voiceOf(answerer ?? (st.last_result?.winner_team === 0 ? 1 : 0)));
       }
       // call accepted: the pending call is gone and the hand goes on
       if (!ranAway && ps.pending && !st.pending && st.phase === "playing" && st.hand_no === ps.hand_no) {

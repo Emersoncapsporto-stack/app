@@ -134,3 +134,8 @@ Google login (Emergent) · only real-time multiplayer (private rooms by code) ·
 - Truco voices: nove/doze in male/female (tv_nove_*, tv_doze_*); "Truco fecha"/"Pode fechar" for truco/seis calls that close the game; the answering voice comes from the seat that really answered (truco state.answer).
 - Invite banner: game + variant, stake (blinds for poker, cents aware), free seats, 2 lines; feed hides full/finished tables.
 - Truco landscape: menu at top of right panel, compact action buttons, short bot/pending labels.
+
+## Iteration 47 (Dec 2026)
+- Final truco voice list v4 (scripts/gen_truco_voices_v4.py, speed 1.2, aggressive, no commas): Truco mêmo ladrão, Só com seis ladrão, Pode jogar com nove, É doze pra fechar, Tô fora, Vou nada, Xô (run on truco seco in the first trick), Desce aí parceiro, Pode jogar ladrão, Truco fecha, Pode fechar; male/female.
+- Online presence (LAST_SEEN, 45s): friends list has online flag, invite modal shows green dot, offline friends cannot be invited; "Enviado" returns to "Convidar" after 2 min.
+- Ghost rooms: waiting tables drop players offline >45s (sweep on /rooms/open), empty tables close, host passes on.

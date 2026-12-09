@@ -25,6 +25,8 @@ const SOURCES = {
   p_allin: require("../assets/sounds/p_allin.mp3"),
   // Truco voice pack: recorded pt-BR bar-table lines
   // Truco voice pack v2: synthetic pt-BR voices (male/female, picked by the player's profile)
+  tv_xo_m: require("../assets/sounds/tv_xo_m.mp3"),
+  tv_xo_f: require("../assets/sounds/tv_xo_f.mp3"),
   tv_nove_m: require("../assets/sounds/tv_nove_m.mp3"),
   tv_doze_m: require("../assets/sounds/tv_doze_m.mp3"),
   tv_nove_f: require("../assets/sounds/tv_nove_f.mp3"),
@@ -198,7 +200,7 @@ export function trucoSfx(kind: TrucoSfx, value?: number) {
   play(files[kind]);
 }
 
-export type TrucoLine = "tofora" | "vounada" | "desce" | "podejogar" | "truco" | "seis" | "nove" | "doze" | "fecha" | "podefechar";
+export type TrucoLine = "xo" | "tofora" | "vounada" | "desce" | "podejogar" | "truco" | "seis" | "nove" | "doze" | "fecha" | "podefechar";
 
 /** a truco shout in the speaker's voice (m = homem, f = mulher) */
 export function trucoVoice(line: TrucoLine, gender?: string) {
