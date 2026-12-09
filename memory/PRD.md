@@ -104,3 +104,13 @@ Google login (Emergent) · only real-time multiplayer (private rooms by code) ·
 - Install reminder (web only) on entry and every 5 minutes after dismissal.
 - Tournament times always in Brasília time (fmtBR/brToMs in src/api.ts), shown with "horário de Brasília"; start time entered in Brasília time.
 - Truco stakes from 1 ficha: 1, 2, 5, 10, 20, 50, 100, 500, 1000.
+
+## Iteration 38 (Dec 2026)
+- Landscape poker: tall table (left rail 56, right column 150 with Fold/Call/Raise stacked, quick phrases/emojis strip at the bottom).
+- Aposta bônus (cash Hold'em, max stake×5, Par 10x, A-K naipado 25x, AA 30x; settled at the next deal in start_poker_hand; refund on leave).
+- Mini-slots shortcut (/slot), Mostrar cartas (POST /rooms/{code}/show after fold or hand over).
+
+## Iteration 39 (Dec 2026)
+- Fixed: admin PIN window never opened for promote/moderator/promoter actions (critical flag passed to api() instead of run()); admin gate scrolls in landscape.
+- Bigger poker cards, Portuguese poker terms, tap avatar -> player card (name + short ID), live chat only (no canned phrases), truco mão de onze shows your own hand + partner's hand to the onze team, detailed slot control per slot (paytable, profiles, caps, estimate, log), wallpaper + loading screen.
+- Not done yet: premium slot art refinement to the reference level, full Truco Vamos-style truco table mirror.

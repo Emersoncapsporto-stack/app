@@ -1,15 +1,12 @@
-import { Image } from "expo-image";
-import { LinearGradient } from "expo-linear-gradient";
 import React, { useState } from "react";
 import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useAuth } from "@/src/auth";
+import { Wallpaper } from "@/src/components/loading-screen";
 import { Button, ErrorText, Icon } from "@/src/components/ui";
 import { colors, radius, spacing } from "@/src/theme";
 
-const HERO =
-  "https://images.unsplash.com/photo-1617783919078-b4d1cffde0b5?crop=entropy&cs=srgb&fm=jpg&q=85&w=1200";
 
 export default function Login() {
   const insets = useSafeAreaInsets();
@@ -24,7 +21,7 @@ export default function Login() {
         <Icon name="cards-playing-spade" size={land ? 20 : 26} color={colors.onBrand} />
       </View>
       <Text style={[styles.title, land && styles.titleL]} testID="login-title">TRUCO {"&"} POKER VIP</Text>
-      <Text style={[styles.subtitle, land && styles.subtitleL]}>Mesas privadas para jogar com amigos e família. Fichas fictícias, dealer automático.</Text>
+      <Text style={[styles.subtitle, land && styles.subtitleL]}>Entre para jogar. Mesas privadas para jogar com amigos e família. Fichas fictícias, dealer automático.</Text>
     </View>
   );
   const actions = (
@@ -58,8 +55,7 @@ export default function Login() {
 
   return (
     <View style={styles.root} testID="login-screen">
-      <Image source={{ uri: HERO }} style={StyleSheet.absoluteFill} contentFit="cover" />
-      <LinearGradient colors={["rgba(18,18,18,0.35)", colors.surface]} locations={[0, land ? 0.9 : 0.65]} style={StyleSheet.absoluteFill} />
+      <Wallpaper dim={0.45} />
       <ScrollView
         contentContainerStyle={[
           styles.content,

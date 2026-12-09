@@ -6,16 +6,16 @@ import { Icon } from "@/src/components/ui";
 import { colors, radius, spacing } from "@/src/theme";
 
 const RANKS: [string, string, string[]][] = [
-  ["Royal Flush", "A K Q J 10 do mesmo naipe", ["AS", "KS", "QS", "JS", "TS"]],
-  ["Straight Flush", "5 em sequência, mesmo naipe", ["9H", "8H", "7H", "6H", "5H"]],
-  ["Four of a Kind", "Quadra: 4 cartas iguais", ["QC", "QD", "QH", "QS", "4D"]],
-  ["Full House", "Trinca + par", ["KH", "KD", "KC", "7S", "7H"]],
-  ["Flush", "5 do mesmo naipe", ["AD", "JD", "8D", "5D", "2D"]],
-  ["Straight", "5 em sequência", ["TC", "9D", "8S", "7H", "6C"]],
-  ["Three of a Kind", "Trinca", ["7C", "7D", "7S", "KH", "2C"]],
-  ["Two Pair", "Dois pares", ["JH", "JS", "4C", "4D", "AH"]],
-  ["One Pair", "Um par", ["TH", "TD", "KS", "6C", "3D"]],
-  ["High Card", "Carta mais alta", ["AH", "JC", "8D", "5S", "2H"]],
+  ["Royal flush", "A K Q J 10 do mesmo naipe", ["AS", "KS", "QS", "JS", "TS"]],
+  ["Straight flush", "5 em sequência, mesmo naipe", ["9H", "8H", "7H", "6H", "5H"]],
+  ["Quadra", "4 cartas iguais", ["QC", "QD", "QH", "QS", "4D"]],
+  ["Full house", "Trinca + par", ["KH", "KD", "KC", "7S", "7H"]],
+  ["Flush (cor)", "5 do mesmo naipe", ["AD", "JD", "8D", "5D", "2D"]],
+  ["Sequência", "5 em sequência", ["TC", "9D", "8S", "7H", "6C"]],
+  ["Trinca", "3 cartas iguais", ["7C", "7D", "7S", "KH", "2C"]],
+  ["Dois pares", "Dois pares", ["JH", "JS", "4C", "4D", "AH"]],
+  ["Um par", "Um par", ["TH", "TD", "KS", "6C", "3D"]],
+  ["Carta alta", "Carta mais alta", ["AH", "JC", "8D", "5S", "2H"]],
 ];
 
 /** One-tap guide: the 10 Poker hand rankings + quick pot odds / outs reminders. */
@@ -44,8 +44,8 @@ export function HandGuide({ open, onClose }: { open: boolean; onClose: () => voi
               </View>
             ))}
             <View style={styles.tip}>
-              <Text style={styles.tipTitle}>Pot Odds</Text>
-              <Text style={styles.desc}>Quanto você paga ÷ (pote + sua aposta). Se sua chance de vitória for maior que o Pot Odds, pagar tende a valer a pena.</Text>
+              <Text style={styles.tipTitle}>Chance do pote</Text>
+              <Text style={styles.desc}>Quanto você paga ÷ (pote + sua aposta). Se sua chance de vitória for maior que a chance do pote, pagar tende a valer a pena.</Text>
               <Text style={styles.tipTitle}>Outs (cartas que te ajudam)</Text>
               <Text style={styles.desc}>Regra do 4 e 2: no flop, outs × 4 ≈ % até o river; no turn, outs × 2 ≈ % no river. Flush draw = 9 outs · Sequência aberta = 8 outs · Gutshot = 4 outs.</Text>
             </View>
@@ -86,7 +86,7 @@ export function drawHint(hole: string[] | undefined, board: string[] | undefined
     }
   }
   const hints: string[] = [];
-  if (flush && madeRank < 5) hints.push("Flush draw");
+  if (flush && madeRank < 5) hints.push("Projeto de flush");
   if (madeRank < 4) { if (open) hints.push("Sequência aberta"); else if (gut) hints.push("Gutshot"); }
   return hints.length ? hints.join(" · ") : null;
 }

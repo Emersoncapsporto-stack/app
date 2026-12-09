@@ -65,11 +65,43 @@ def cfg():
     return {**gov.DEFAULTS["slot"], **(gov.SETTINGS.get("slot") or {})}
 
 
+PROFILES = {  # quick presets for the owner (fictitious chips): rtp %, win frequency %, prize size %
+    "solto": {"rtp": 97, "win_freq": 100, "prize_size": 100},
+    "normal": {"rtp": 95, "win_freq": 100, "prize_size": 100},
+    "apertado": {"rtp": 88, "win_freq": 75, "prize_size": 75},
+}
+
+
+def game_over(gid):
+    return (gov.SETTINGS.get("slot_games") or {}).get(gid) or {}
+
+
 def game(gid):
+    """Game definition with the owner's per-slot paytable applied."""
     g = GAMES.get(gid)
     if not g:
         raise HTTPException(404, "Slot não encontrado")
-    return g
+    pays = game_over(gid).get("pays") or {}
+    if not pays:
+        return g
+    return {**g, "symbols": {k: (v[0], v[1], pays.get(k, v[2])) for k, v in g["symbols"].items()}}
+
+
+def game_cfg(gid):
+    """Global slot settings + this slot's own rtp / win frequency / prize size."""
+    o = game_over(gid)
+    return {**cfg(), **{k: o[k] for k in ("rtp", "win_freq", "prize_size") if k in o}}
+
+
+def pay_key(g):
+    return tuple(g["symbols"][s][2] for s in g["ids"])
+
+
+def estimate(gid):
+    """Expected long-run return (%) with the current settings: min(RTP target, raw reels) x frequency x size."""
+    g, c = game(gid), game_cfg(gid)
+    base = base_rtp(float(c["respin_chance"]), gid, pay_key(g))
+    return round(min(c["rtp"] / 100, base) * c["win_freq"] / 100 * c["prize_size"] / 100 * 100, 1)
 
 
 def draw(g, rng, n=9):
@@ -143,10 +175,12 @@ def feature_roll(g, rng, pct):
     return grid, 1, None
 
 
-@lru_cache(maxsize=32)
-def base_rtp(respin_pct: float, gid: str = "tiger", samples: int = 150_000) -> float:
-    """Monte-Carlo return of the raw reels (before the RTP gate), cached per game and feature chance."""
+@lru_cache(maxsize=64)
+def base_rtp(respin_pct: float, gid: str = "tiger", pays: tuple = (), samples: int = 120_000) -> float:
+    """Monte-Carlo return of the raw reels (before the RTP gate), cached per game, feature chance and paytable."""
     g = GAMES[gid]
+    if pays:
+        g = {**g, "symbols": {k: (v[0], v[1], pays[i]) for i, (k, v) in enumerate(g["symbols"].items())}}
     rng = random.Random(20261201)
     total = 0.0
     for _ in range(samples):
@@ -158,7 +192,7 @@ def base_rtp(respin_pct: float, gid: str = "tiger", samples: int = 150_000) -> f
 def spin_outcome(c, g, gid="tiger"):
     """Raw reels are generous; a secure 'lose gate' brings the long-run return to the configured RTP."""
     rtp = c["rtp"] / 100
-    keep = min(1.0, rtp / base_rtp(float(c["respin_chance"]), gid))
+    keep = min(1.0, rtp / base_rtp(float(c["respin_chance"]), gid, pay_key(g)))
     grid, boost, feature = feature_roll(g, _rng, c["respin_chance"])
     wins, mult, full = evaluate(g, grid, boost)
     if mult and _rng.random() > keep:  # gate: replace with a losing board
@@ -233,7 +267,7 @@ async def slot_spin(body: SpinIn, request: Request, user=Depends(gov._user)):
     gov.feature("slot")
     CTX["need_cpf"](user)
     g = game(body.game)
-    c = cfg()
+    c = game_cfg(body.game)
     uid = user["user_id"]
     if body.free:
         body.bet = FREE_BET
@@ -269,7 +303,14 @@ async def slot_spin(body: SpinIn, request: Request, user=Depends(gov._user)):
                     paid, capped_daily = 0, True
         elif paid:
             await CTX["db"].slot_daily.update_one({"user_id": uid, "day": sp_day()}, {"$inc": {"won": paid}}, upsert=True)
+        tcap = (gov.SETTINGS.get("slot_limits") or {}).get("daily_total_cap", 0)
+        if tcap and paid:  # all players together, per day (Brasília)
+            tdoc = await CTX["db"].slot_daily.find_one({"user_id": "__total__", "day": sp_day()}) or {}
+            left_t = max(0, tcap - tdoc.get("won", 0))
+            if paid > left_t:
+                paid, capped_daily = left_t, True
         if paid:
+            await CTX["db"].slot_daily.update_one({"user_id": "__total__", "day": sp_day()}, {"$inc": {"won": paid}}, upsert=True)
             await CTX["credit"](uid, paid, "slot_win", note=g["name"] + (" · giro grátis" if body.free else ""))
         rec = {"user_id": uid, "game": body.game, "free": body.free, "player_number": user.get("player_number"), "bet": body.bet, "mult": mult, "raw_win": raw,
                "paid": paid, "capped": raw != paid, "capped_daily": capped_daily, "full": full, "feature": bool(feature),
@@ -315,3 +356,78 @@ async def slot_stats(user=Depends(gov.need("monitor"))):
     h = max(0, total["house"])
     return {"total": total, "today": await agg({"at": {"$gte": day_start}}), "config": cfg(),
             "split": {"owner": h * s["split_owner"] // 100, "agents": h * s["split_agents"] // 100, "promo": h * s["split_promo"] // 100}}
+
+
+# ---------------------------------------------------------------- owner: detailed slot payment control
+class SlotGameIn(BaseModel):
+    rtp: float = Field(ge=50, le=99)
+    win_freq: float = Field(ge=10, le=100)
+    prize_size: float = Field(ge=30, le=100)
+    pays: dict[str, int]
+
+
+class SlotLimitsIn(BaseModel):
+    daily_win_cap: int = Field(ge=0, le=1_000_000_000)    # per player per day
+    daily_total_cap: int = Field(ge=0, le=1_000_000_000)  # all players together per day
+
+
+def _admin_view(gid):
+    g, c = game(gid), game_cfg(gid)
+    return {"game": gid, "name": g["name"], "rtp": c["rtp"], "win_freq": c["win_freq"], "prize_size": c["prize_size"],
+            "symbols": [{"id": s, "name": g["symbols"][s][0], "pay": g["symbols"][s][2], "default": GAMES[gid]["symbols"][s][2]} for s in g["ids"]],
+            "estimate": estimate(gid), "profiles": PROFILES}
+
+
+async def _save_game(user, gid, new, action):
+    old = game_over(gid)
+    allg = dict(gov.SETTINGS.get("slot_games") or {})
+    if new is None:
+        allg.pop(gid, None)
+    else:
+        allg[gid] = new
+    await CTX["db"].settings.update_one({"_id": "platform"}, {"$set": {"slot_games": allg}}, upsert=True)
+    gov.SETTINGS["slot_games"] = allg
+    await gov.audit(user, action, f"slot:{gid}", {"de": old, "para": new or "padrão", "retorno_estimado": estimate(gid)})
+    return _admin_view(gid)
+
+
+@router.get("/admin/slot/games")
+async def admin_slot_games(user=Depends(gov.need("settings"))):
+    lim = gov.SETTINGS.get("slot_limits") or {}
+    log = await CTX["db"].audit.find({"target": {"$regex": "^slot:"}}, {"_id": 0}).sort("at", -1).to_list(15)
+    return {"games": [_admin_view(k) for k in GAMES], "limits": {"daily_win_cap": cfg()["daily_win_cap"], "daily_total_cap": lim.get("daily_total_cap", 0)},
+            "log": [{"at": x.get("at"), "by": x.get("actor") or x.get("actor_id"), "action": x.get("action"), "target": x.get("target")} for x in log]}
+
+
+@router.put("/admin/slot/games/{gid}")
+async def admin_slot_game_put(gid: str, body: SlotGameIn, user=Depends(gov.need("settings", critical=True))):
+    g = GAMES.get(gid) or game(gid)
+    pays = {k: int(v) for k, v in body.pays.items() if k in g["symbols"]}
+    if any(v < 0 or v > 1000 for v in pays.values()):
+        raise HTTPException(400, "Valor do símbolo deve ficar entre 0 e 1000x")
+    return await _save_game(user, gid, {"rtp": body.rtp, "win_freq": body.win_freq, "prize_size": body.prize_size, "pays": pays}, "slot.game.update")
+
+
+@router.post("/admin/slot/games/{gid}/profile/{name}")
+async def admin_slot_profile(gid: str, name: str, user=Depends(gov.need("settings", critical=True))):
+    game(gid)
+    if name not in PROFILES:
+        raise HTTPException(400, "Perfil inválido")
+    return await _save_game(user, gid, {**PROFILES[name], "pays": game_over(gid).get("pays") or {}, "profile": name}, f"slot.game.profile.{name}")
+
+
+@router.post("/admin/slot/games/{gid}/reset")
+async def admin_slot_reset(gid: str, user=Depends(gov.need("settings", critical=True))):
+    game(gid)
+    return await _save_game(user, gid, None, "slot.game.reset")
+
+
+@router.put("/admin/slot/limits")
+async def admin_slot_limits(body: SlotLimitsIn, user=Depends(gov.need("settings", critical=True))):
+    old = {"daily_win_cap": cfg()["daily_win_cap"], **(gov.SETTINGS.get("slot_limits") or {})}
+    slot_s = {**gov.SETTINGS.get("slot", {}), "daily_win_cap": body.daily_win_cap}
+    lim = {"daily_total_cap": body.daily_total_cap}
+    await CTX["db"].settings.update_one({"_id": "platform"}, {"$set": {"slot": slot_s, "slot_limits": lim}}, upsert=True)
+    gov.SETTINGS["slot"], gov.SETTINGS["slot_limits"] = slot_s, lim
+    await gov.audit(user, "slot.limits.update", "slot:limites", {"de": old, "para": body.model_dump()})
+    return {"ok": True}

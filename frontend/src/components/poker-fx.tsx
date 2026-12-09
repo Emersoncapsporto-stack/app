@@ -25,9 +25,9 @@ export function DealerBanner({ room }: { room: any }) {
       text = ({ flop: "Flop na mesa!", turn: "Turn virou!", river: "River decisivo!" } as Record<string, string>)[st.street] ?? null;
     } else if (st.phase === "hand_over" && p.phase === "playing") {
       const shown = Object.values(st.players ?? {}).filter((x: any) => x.hole && !x.folded).length;
-      text = shown > 1 ? "Showdown! Quem leva o pote?" : null;
+      text = shown > 1 ? "Revelação! Quem leva o pote?" : null;
     } else if (st.last_action?.action === "allin" && JSON.stringify(st.last_action) !== JSON.stringify(p.last_action)) {
-      text = "All In! Clima tenso na mesa!";
+      text = "Tudo! Clima tenso na mesa!";
     }
     if (!text && st.phase === "playing" && st.bb && (st.pot ?? 0) >= st.bb * 30 && bigShown.current !== st.hand_no) {
       bigShown.current = st.hand_no;
@@ -50,7 +50,7 @@ export function DealerBanner({ room }: { room: any }) {
 
 const BANTER = {
   win: ["Você é tão sortudo!", "Trapacear bem! 😏", "Boa mão!", "Que sorte! 🍀"],
-  allin: ["Vem pro All In! 🔥", "Coragem! 😱", "Agora é tudo ou nada!"],
+  allin: ["Vem pro tudo! 🔥", "Coragem! 😱", "Agora é tudo ou nada!"],
   fold: ["Essa foi por pouco!", "Medo? 😂", "Corre, corre!"],
   raise: ["Opa! 😎", "Tá blefando...", "Aumentou o clima!"],
 };

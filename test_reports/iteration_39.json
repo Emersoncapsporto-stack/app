@@ -1,0 +1,41 @@
+{
+  "summary": "Tested the iter39 batch on the public URL (Metro dev bundle) and the backend API. ROOT CAUSE of the user's bug 'nem carrega o PIN' (owner could not promote to moderator/promoter): in app/painel-gestao-7x.tsx the `true` (critical) flag was passed as a 3rd argument to api() instead of to run(), so withPin() was never called and the PIN modal never opened. The backend then rejected the request because the PIN was missing. This affected 6 buttons: Tornar/Tirar moderador, Reativar/Congelar/Suspender/Banir, Salvar promotor, Acertar, Suspender/Ativar promotor, Remover promotor. I FIXED it: the flag is now passed to run(..., true). Re-tested at 844x390 landscape: the PIN modal (232,74 380x241) fits, the Confirmar button is reachable, promote and revert work, and promoter add and remove work. Enter on the PIN field unlocks the console. Also fixed a minor HUD bug: after the mão de onze decision, and at game over, the truco banner said 'MÃO DE FERRO' (for example at 11x7 or 12x4). Slot admin UI and API work: edits, profiles, reset, both caps, change log with the owner's name, and PIN enforcement. Poker landscape at 844x390 and 740x360: board cards are 56x80 and nothing overlaps the board; labels are Portuguese (Desistir/Pagar/Aumentar/Passar/Apostar, hand names Carta alta and Um par); the bottom strip has emojis only. The avatar opens player-card with name, ID, Copiar ('ID copiado!') and Fechar, and shows no email, CPF or balance. This works on both poker and truco. Chat: no phrase chips; Enter and Send work; the message is visible to another seat in the same room and not in other rooms; a repeated message shows 'Não repita a mesma mensagem'; emojis work. Truco mão de onze in 2p and 4p: everyone sees their own hand; in 4p the onze team sees truco-partner-hand and rivals get partner_hand=null; rivals see 'Rivais decidindo'; JOGAR closes the panel. Login and lobby show the wallpaper; auth-loading with loading-bar appears for about 0.5s; login texts are in Portuguese. Backend: 32/32 passed (new iter39 file plus iter36 and iter32 regressions). Web build re-exported to /app/backend/web_dist. No deprecated Expo packages found.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "DELETE /api/admin/agents/{uid}", "issue": "Only staff_role is cleared. agent_code, commission_pct, credit_limit, can_adjust and staff_active stay on the user, so the code stays reserved ('Código já usado por outro promotor') after removal. user_test3 still holds TESTAG3 from an earlier run. governance.py:691-695"},
+      {"endpoint": "POST /api/rooms/{code}/chat", "issue": "_last_text[user] is recorded before the seat check. A rejected (non-seated) message still counts for the 15s repeat filter. The filter is per user across all rooms, so the same text in another room within 15s is also blocked. server.py:1086-1094"}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Governance console critical actions", "issue": "FIXED by T1: run(async()=>{ await api(path, opts, true) }) passed the critical flag to api(), which ignores it, instead of to run(). The PIN modal never opened and the backend refused the action (missing X-Admin-Pin). app/painel-gestao-7x.tsx:316,326,328,330,368,374", "testID": "admin-mod-<uid>, agent-save, agent-remove-<code>, agent-toggle-<code>, agent-settle-<code>, admin-status-<s>-<uid>", "priority": "CRITICAL"},
+      {"component": "truco-hud goal banner", "issue": "FIXED by T1: it showed 'MÃO DE FERRO' whenever locked && !onze, i.e. after the onze decision and at game over (11x7, 12x4). Now: FERRO only if both teams are at the lock score, 'MÃO DE DEZ' for mineiro, otherwise 'MÃO DE ONZE', and nothing locked at game_over. src/components/truco-hud.tsx:40", "testID": "truco-goal", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Poker 740x360", "issues": ["The top opponent's bet pill (♦2) is partly hidden behind that seat's name/stack label", "All opponent name tags read just 'Tester' (first word only), so players are hard to tell apart (cosmetic)"]},
+      {"screen": "Lobby (web)", "issues": ["The 'Instale o app' PWA prompt covers the whole lobby on first open, so the wallpaper is only visible after closing it"]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_iter39_admin_slot_chat.py", "/app/backend/tests/ui_iter39_onze_setup.py", "/app/test_reports/pytest/iter39_all.xml"],
+  "action_items": [
+    "Review T1's fix in app/painel-gestao-7x.tsx (critical flag moved to run(..., true) for 6 buttons). Apply the same pattern to any new critical admin buttons.",
+    "Optional: clear agent_code and the related fields in DELETE /admin/agents/{uid}, or allow reusing the code.",
+    "Optional: move the chat _last_text recording after the seat check, and consider keying it per room.",
+    "Optional: fix the overlap between the bet pill and the name label at the top seat in 740x360 poker."
+  ],
+  "critical_code_review_comments": [
+    "api() accepts 2 params. Extra args are silently ignored because Metro does not type-check; running tsc --noEmit would have caught the misplaced `true`.",
+    "Slot estimate() multiplies min(rtp, raw reel RTP) x freq x size. This is a heuristic, not a simulation of the edited paytable at the configured rtp. Label it as approximate.",
+    "server.py is 2455 lines and should be split into modules."
+  ],
+  "updated_files": ["/app/frontend/app/painel-gestao-7x.tsx", "/app/frontend/src/components/truco-hud.tsx", "/app/backend/web_dist (re-exported)", "/app/backend/tests/test_iter39_admin_slot_chat.py", "/app/backend/tests/ui_iter39_onze_setup.py"],
+  "success_rate": {"backend": "100% (32/32)", "frontend": "100% after T1 fixes (moderator/promoter promotion was 0% before the fix)"},
+  "seed_data_creation": "Created test truco/poker rooms (all ended or left). user_test3 was promoted to moderator and reverted (role=player). user_test4 got agent TESTAG39, which was removed and its fields unset. Slot overrides were reset for all 3 games and both caps are back at 0 (the previous values). Chat messages prefixed TEST_.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Admin Mini buttons use testID admin-<id> (e.g. admin-mod-user_test3); admin users rows expose `role`. Run pytest with -n0 (xdist is enabled by default; slot tests are order-dependent). For mão de onze use python /app/backend/tests/ui_iter39_onze_setup.py (it edits only the new test rooms' state to scores [11,4] and extends the deadline). Keep the onze-team tokens polling, or they are marked offline and a bot decides instantly. Poker helper: ui_iter31_landscape_setup.py 6 4 260, and keep test_token_7 polling until the page loads, or the host is removed as offline. The chat sheet slides in; wait about 2s before clicking room-chat-send.",
+  "rca_of_issue": "Repro: owner unlocks /painel-gestao-7x, opens Moderação and taps 'Tornar moderador'. No pin-confirm-modal appears and nothing changes. Cause: in painel-gestao-7x.tsx the `true` was passed to api(path, opts, true); api() takes only 2 params, so run() executed as non-critical, withPin() never ran and X-Admin-Pin was not sent. The backend need(..., critical=True) rejects the call. Fix: run(async()=>{ await api(path, opts); q.refetch(); }, true). Verified at 844x390: the modal opens, the PIN confirms, and the role toggles both ways."
+}

@@ -37,7 +37,9 @@ export function TrucoHud({ st, myTeam, four }: Props) {
         </View>
         <View style={[styles.banner, st.locked && { borderColor: colors.gold }]}>
           <Text style={[styles.bannerText, st.locked && { color: colors.gold }]} numberOfLines={1} adjustsFontSizeToFit testID="truco-goal">
-            {st.locked ? (st.onze ? "MÃO DE ONZE" : "MÃO DE FERRO") : "CONSIGA 12 PONTOS PARA GANHAR"}
+            {st.locked && st.phase !== "game_over"
+              ? (st.scores?.[0] === st.scores?.[1] ? "MÃO DE FERRO" : st.variant === "mineiro" ? "MÃO DE DEZ" : "MÃO DE ONZE")
+              : "CONSIGA 12 PONTOS PARA GANHAR"}
           </Text>
         </View>
         <View style={styles.pips} testID="truco-hand-value">

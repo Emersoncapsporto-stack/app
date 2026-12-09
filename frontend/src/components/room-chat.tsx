@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { FlatList, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { FlatList, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -8,16 +8,13 @@ import { Icon, tap } from "@/src/components/ui";
 import { colors, radius, spacing } from "@/src/theme";
 
 const EMOJIS = ["😂", "😎", "😡", "😱", "👏", "🔥", "🙏", "😭", "🤔", "💪", "🃏", "🍀", "😏", "🤡"];
-const PHRASES: Record<string, string[]> = {
-  truco: ["Truco, seu malandro!", "Vai tu!", "Não tenho nada", "Beleza", "Melhor jogo", "Pato!", "Bom!", "Ufa", "Tô com zap!", "Corre!"],
-  poker: ["Boa mão!", "Você é tão sortudo!", "Trapacear bem!", "Essa foi por pouco!", "Vem pro All In!", "Blefe!", "GG", "Tô de olho..."],
-};
 
 type Msg = { id: string; seat: number; user_id: string; name: string; kind: "text" | "emoji"; text: string; ts: number };
 
 /** Header button + chat sheet. `onRoom` receives the updated room after sending. */
 export function RoomChatButton({ room, code, onRoom }: { room: any; code: string; onRoom: (r: any) => void }) {
   const insets = useSafeAreaInsets();
+  const { height: winH } = useWindowDimensions();
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [err, setErr] = useState<string | null>(null);
@@ -58,13 +55,13 @@ export function RoomChatButton({ room, code, onRoom }: { room: any; code: string
           <View style={styles.badge} testID="room-chat-unread"><Text style={styles.badgeText}>{unread > 9 ? "9+" : unread}</Text></View>
         ) : null}
       </Pressable>
-      <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
+      <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)} supportedOrientations={["landscape", "portrait"]}>
         <View style={styles.backdrop}>
           <Pressable style={{ flex: 1 }} onPress={() => setOpen(false)} testID="room-chat-backdrop" />
           <KeyboardAvoidingView behavior="padding" style={styles.sheetWrap}>
             <View style={[styles.sheet, { paddingBottom: insets.bottom + spacing.md }]} testID="room-chat-sheet">
               <View style={styles.sheetHead}>
-                <Text style={styles.title}>Chat da mesa</Text>
+                <Text style={styles.title}>Chat ao vivo da mesa</Text>
                 <Pressable testID="room-chat-close" hitSlop={10} onPress={() => setOpen(false)} style={styles.iconBtn}>
                   <Icon name="close" size={22} color={colors.onSurface} />
                 </Pressable>
@@ -74,9 +71,9 @@ export function RoomChatButton({ room, code, onRoom }: { room: any; code: string
                 data={[...chat].reverse()}
                 inverted
                 keyExtractor={(m) => m.id}
-                style={styles.list}
+                style={[styles.list, { height: Math.max(90, Math.min(260, winH - 230)) }]}
                 contentContainerStyle={{ gap: spacing.sm, paddingVertical: spacing.sm }}
-                ListEmptyComponent={<Text style={styles.empty}>Nenhuma mensagem ainda. Mande um emoji!</Text>}
+                ListEmptyComponent={<Text style={styles.empty}>Nenhuma mensagem ainda. Escreva a primeira!</Text>}
                 renderItem={({ item }) => {
                   const mine = item.user_id === room.my_user_id;
                   return (
@@ -93,13 +90,6 @@ export function RoomChatButton({ room, code, onRoom }: { room: any; code: string
                     {EMOJIS.map((e, i) => (
                       <Pressable key={e} testID={`chat-emoji-${i}`} style={styles.emojiBtn} onPress={() => send("emoji", e)}>
                         <Text style={styles.emoji}>{e}</Text>
-                      </Pressable>
-                    ))}
-                  </ScrollView>
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row} keyboardShouldPersistTaps="handled">
-                    {(PHRASES[room.game] ?? []).map((p, i) => (
-                      <Pressable key={p} testID={`chat-phrase-${i}`} style={styles.chip} onPress={() => send("text", p)}>
-                        <Text style={styles.chipText}>{p}</Text>
                       </Pressable>
                     ))}
                   </ScrollView>
@@ -164,7 +154,7 @@ const styles = StyleSheet.create({
   badge: { position: "absolute", top: 6, right: 4, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: colors.error, alignItems: "center", justifyContent: "center", paddingHorizontal: 4 },
   badgeText: { color: colors.onError, fontSize: 10, fontWeight: "900" },
   backdrop: { flex: 1, backgroundColor: colors.overlay },
-  sheetWrap: { maxHeight: "80%" },
+  sheetWrap: { maxHeight: "96%", width: "100%", maxWidth: 640, alignSelf: "center" },
   sheet: { backgroundColor: colors.surfaceSecondary, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, paddingHorizontal: spacing.lg, paddingTop: spacing.sm, gap: spacing.sm },
   sheetHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   title: { color: colors.onSurface, fontSize: 18, fontWeight: "900" },
@@ -176,7 +166,7 @@ const styles = StyleSheet.create({
   msgName: { color: colors.brand, fontSize: 11, fontWeight: "800", marginBottom: 2 },
   msgText: { color: colors.onSurface, fontSize: 15 },
   msgEmoji: { fontSize: 30 },
-  row: { gap: spacing.sm, alignItems: "center", height: 52 },
+  row: { gap: spacing.sm, alignItems: "center", height: 48 },
   emojiBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.surfaceTertiary, alignItems: "center", justifyContent: "center", flexShrink: 0 },
   emoji: { fontSize: 24 },
   chip: { height: 36, paddingHorizontal: spacing.md, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.brand, justifyContent: "center", flexShrink: 0 },

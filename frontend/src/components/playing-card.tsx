@@ -9,8 +9,8 @@ const COURT: Record<string, string> = { J: "♞", Q: "♛", K: "♚" };
 const SIZES = {
   xs: { w: 24, h: 34, f: 10, s: 10 },
   opp: { w: 20, h: 28, f: 9, s: 9 },
-  board: { w: 46, h: 66, f: 16, s: 18 },
-  hole: { w: 44, h: 62, f: 16, s: 18 },
+  board: { w: 56, h: 80, f: 24, s: 34 },
+  hole: { w: 52, h: 74, f: 22, s: 30 },
   sm: { w: 34, h: 48, f: 13, s: 14 },
   md: { w: 50, h: 72, f: 18, s: 20 },
   lg: { w: 68, h: 98, f: 24, s: 28 },
@@ -63,7 +63,10 @@ export function PlayingCard({ card, size = "md", faceDown, highlight, dim, blueB
         </View>
       ) : null}
       {manilha ? <Text style={[styles.spark, { fontSize: d.s * 0.7 }]} testID={testID ? `${testID}-manilha` : undefined}>✦</Text> : null}
-      <Text style={[styles.suit, { color: fg, fontSize: d.s }]}>{SUIT[suit]}</Text>
+      {d.w >= 50 && !COURT[rank] ? (
+        <Text style={[styles.bigSuit, { color: fg, fontSize: d.s * 1.25, lineHeight: d.s * 1.4 }]} pointerEvents="none">{SUIT[suit]}</Text>
+      ) : null}
+      <Text style={[styles.suit, { color: fg, fontSize: d.w >= 50 ? d.s * 0.55 : d.s }]}>{SUIT[suit]}</Text>
     </View>
   );
   if (!onPress) return <View testID={testID}>{body}</View>;
@@ -86,11 +89,12 @@ const styles = StyleSheet.create({
   },
   back: { backgroundColor: colors.cardBack, padding: 3, borderWidth: 1, borderColor: colors.cardFront },
   backInner: { flex: 1, borderRadius: 3, borderWidth: 1, borderColor: "rgba(255,255,255,0.35)" },
-  rank: { fontWeight: "900" },
+  rank: { fontWeight: "900", letterSpacing: -1 },
   corner: { alignItems: "center", alignSelf: "flex-start" },
   cornerSuit: { fontWeight: "900" },
   court: { position: "absolute", top: "26%", left: "22%", right: "22%", bottom: "26%", borderWidth: 1, borderRadius: 3, alignItems: "center", justifyContent: "center", opacity: 0.85 },
   suit: { alignSelf: "flex-end" },
+  bigSuit: { position: "absolute", left: 0, right: 0, top: "34%", textAlign: "center" },
   highlight: { borderColor: colors.brand, borderWidth: 2 },
   dim: { opacity: 0.45 },
   blueBack: { backgroundColor: colors.cardBackBlue, borderColor: colors.cardFront, borderWidth: 2 },

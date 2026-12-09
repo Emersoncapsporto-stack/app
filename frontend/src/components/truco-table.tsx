@@ -232,10 +232,10 @@ export function TrucoTable({ room, act, busy, onRematch, bottomInset, onResume, 
         ) : null}
         {myOnze && st.phase === "playing" ? (
           <View style={styles.panel} testID="truco-onze-panel">
-            <Text style={styles.panelTitle}>MÃO DE ONZE — jogar vale 3, correr dá 1 ao rival</Text>
+            <Text style={styles.panelTitle}>MÃO DE ONZE — veja suas cartas: jogar vale 3, correr dá 1 ao rival</Text>
             {st.partner_hand?.length ? (
               <View style={styles.partner} testID="truco-partner-hand">
-                <Text style={styles.partnerLabel}>Cartas do parceiro</Text>
+                <Text style={styles.partnerLabel}>Cartas do parceiro (só vocês veem)</Text>
                 {st.partner_hand.map((c: string) => <PlayingCard key={c} card={c} size="sm" manilha={isManilha(c)} />)}
               </View>
             ) : null}
@@ -278,9 +278,9 @@ export function TrucoTable({ room, act, busy, onRematch, bottomInset, onResume, 
           </View>
         ) : null}
 
-        {st.phase === "playing" && !onze ? (
+        {st.phase === "playing" ? (
           <>
-            {myTurn ? (
+            {onze ? null : myTurn ? (
               <View style={styles.actions}>
                 <ArcadeButton testID="truco-call-button" label={canCall ? CALL_NAME[st.next_value] ?? "TRUCO" : st.locked ? "SEM TRUCO" : "TRUCO"}
                   tone="gold" disabled={!canCall || busy} onPress={() => act("truco")} />

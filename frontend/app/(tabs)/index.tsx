@@ -13,6 +13,7 @@ import { CreateRoomModal } from "@/src/components/create-room-modal";
 import { SLOT_THEMES } from "@/src/components/slot-fx";
 import { InstallAppButton } from "@/src/components/install-app";
 import { InstallNag } from "@/src/components/install-nag";
+import { Wallpaper } from "@/src/components/loading-screen";
 import { Avatar, Button, ChipBalance, ErrorText, Icon, tap } from "@/src/components/ui";
 import { usesNativeTabs } from "@/src/navigation";
 import { setInviteCode, shareApp } from "@/src/share";
@@ -113,7 +114,7 @@ export default function Lobby() {
 
   return (
     <View style={styles.root}>
-      <LinearGradient colors={[colors.lobbyTop, colors.lobbyBottom]} style={StyleSheet.absoluteFill} />
+      <Wallpaper dim={0.62} />
       <View style={[styles.header, { paddingTop: insets.top + (land ? spacing.xs : spacing.md) }, land && L.header]}>
         <View style={[styles.row, { flexShrink: 1, minWidth: 0 }]}>
           <Avatar name={user?.name} picture={user?.picture} />

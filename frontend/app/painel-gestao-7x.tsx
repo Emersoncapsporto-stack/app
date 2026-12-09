@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api, fmt } from "@/src/api";
 import { useAuth } from "@/src/auth";
 import { Button, ErrorText, Icon } from "@/src/components/ui";
+import { SlotGamesAdmin } from "@/src/components/admin-slot-games";
 import { AdminGate, MoveSummary, withPin } from "@/src/components/admin-gate";
 import { colors, radius, spacing } from "@/src/theme";
 
@@ -52,6 +53,7 @@ export default function Admin() {
         contentContainerStyle={{ padding: spacing.lg, gap: spacing.md, paddingBottom: insets.bottom + spacing.xxl }}>
         {tab === "monitor" ? <Monitor owner={owner} /> : null}
         {tab === "gain" || tab === "limits" || tab === "slot" ? <SettingsForm part={tab} /> : null}
+        {tab === "slot" && owner ? <SlotGamesAdmin /> : null}
         {tab === "slot" ? <SlotStats /> : null}
         {tab === "agents" ? <Agents /> : null}
         {tab === "users" ? <Users owner={owner} /> : null}
@@ -311,7 +313,7 @@ function Agents() {
         </View>
         <ErrorText message={err} testID="agent-error" />
         <Button testID="agent-save" label="Salvar promotor" icon="account-plus" loading={busy}
-          onPress={() => run(async () => { await api("/admin/agents", { body: { ...f, commission_pct: Number(f.commission_pct), credit_limit: Number(f.credit_limit) } }, true); q.refetch(); })} />
+          onPress={() => run(async () => { await api("/admin/agents", { body: { ...f, commission_pct: Number(f.commission_pct), credit_limit: Number(f.credit_limit) } }); q.refetch(); }, true)} />
       </Card>
       {(q.data ?? []).map((a: any) => (
         <Card key={a.user_id} testID={`agent-${a.code}`}>
@@ -321,11 +323,11 @@ function Agents() {
           <Text style={styles.muted}>Comissão {fmt(a.metrics.commission)} · paga {fmt(a.metrics.settled)} · pendente {fmt(a.metrics.pending)}</Text>
           <View style={styles.row}>
             <Button testID={`agent-settle-${a.code}`} label="Acertar" variant="secondary" style={{ flex: 1 }} disabled={!a.metrics.pending}
-              onPress={() => run(async () => { await api(`/admin/agents/${a.user_id}/settle`, { body: {} }, true); q.refetch(); })} />
+              onPress={() => run(async () => { await api(`/admin/agents/${a.user_id}/settle`, { body: {} }); q.refetch(); }, true)} />
             <Button testID={`agent-toggle-${a.code}`} label={a.active ? "Suspender" : "Ativar"} variant="ghost" style={{ flex: 1 }}
-              onPress={() => run(async () => { await api(`/admin/agents/${a.user_id}/active`, { body: { active: !a.active } }, true); q.refetch(); })} />
+              onPress={() => run(async () => { await api(`/admin/agents/${a.user_id}/active`, { body: { active: !a.active } }); q.refetch(); }, true)} />
             <Button testID={`agent-remove-${a.code}`} label="Remover" variant="danger" style={{ flex: 1 }}
-              onPress={() => run(async () => { await api(`/admin/agents/${a.user_id}`, { method: "DELETE" }, true); q.refetch(); })} />
+              onPress={() => run(async () => { await api(`/admin/agents/${a.user_id}`, { method: "DELETE" }); q.refetch(); }, true)} />
           </View>
         </Card>
       ))}
@@ -363,13 +365,13 @@ function Users({ owner }: { owner: boolean }) {
               <Mini id={`mute-${u.user_id}`} label={u.muted ? "Dessilenciar" : "Silenciar"} onPress={() => run(async () => { await api(`/admin/users/${u.user_id}/mute`, { body: { muted: !u.muted, reason: why } }); q.refetch(); })} />
               {(["active", "frozen", "suspended", ...(owner ? ["banned"] : [])] as const).filter((s) => s !== u.status).map((s) => (
                 <Mini key={s} id={`status-${s}-${u.user_id}`} label={{ active: "Reativar", frozen: "Congelar", suspended: "Suspender", banned: "Banir" }[s]} danger={s !== "active"}
-                  onPress={() => run(async () => { await api(`/admin/users/${u.user_id}/status`, { body: { status: s, reason: why } }, true); q.refetch(); })} />
+                  onPress={() => run(async () => { await api(`/admin/users/${u.user_id}/status`, { body: { status: s, reason: why } }); q.refetch(); }, true)} />
               ))}
               {owner ? (
                 <>
                   <Mini id={`credit-${u.user_id}`} label="+ Fichas" onPress={() => run(async () => { await api(`/admin/users/${u.user_id}/adjust`, { body: { amount: Number(amount), type: "credit", reason: why } }); q.refetch(); }, true, sum(u, "credit"))} />
                   <Mini id={`debit-${u.user_id}`} label="− Fichas" danger onPress={() => run(async () => { await api(`/admin/users/${u.user_id}/adjust`, { body: { amount: Number(amount), type: "debit", reason: why } }); q.refetch(); }, true, sum(u, "debit"))} />
-                  <Mini id={`mod-${u.user_id}`} label={u.role === "moderator" ? "Tirar moderador" : "Tornar moderador"} onPress={() => run(async () => { await api(`/admin/moderators/${u.user_id}`, { body: { enable: u.role !== "moderator" } }, true); q.refetch(); })} />
+                  <Mini id={`mod-${u.user_id}`} label={u.role === "moderator" ? "Tirar moderador" : "Tornar moderador"} onPress={() => run(async () => { await api(`/admin/moderators/${u.user_id}`, { body: { enable: u.role !== "moderator" } }); q.refetch(); }, true)} />
                 </>
               ) : null}
             </View>

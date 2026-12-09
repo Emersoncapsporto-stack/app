@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { LayoutChangeEvent, Pressable, StyleSheet, Text, View } from "react-native";
+import { LayoutChangeEvent, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { FadeInDown } from "react-native-reanimated";
 
@@ -12,11 +12,13 @@ import { tap } from "./ui";
 type Info = { to_call: number; min_raise_to: number; max_raise_to: number };
 
 /** Bottom-right poker controls: Fold / Check-Call / Raise with a sizing drawer (presets + slider + confirm). */
-export function PokerControls({ st, info, busy, act, variant, myBet, cents, hole, onOpenChange }: {
+export function PokerControls({ st, info, busy, act, variant, myBet, cents, hole, onOpenChange, vertical }: {
   st: any; info: Info; busy: boolean; act: (a: string, extra?: any) => void; variant: string; myBet: number; cents?: boolean;
   /** hero's cards, mirrored small inside the bet panel (the panel overlays the table) */
   hole?: string[];
   onOpenChange?: (open: boolean) => void;
+  /** landscape side column: buttons stacked, sizing drawer opens to the left */
+  vertical?: boolean;
 }) {
   const f = (v: number) => fmtUnit(v, cents);
   const [open, setOpen] = useState(false);
@@ -31,12 +33,12 @@ export function PokerControls({ st, info, busy, act, variant, myBet, cents, hole
   const canRaise = info.max_raise_to > cur;
   const pre = st.street === "preflop";
   const presets: [string, number][] = pre
-    ? [["2x BB", bb * 2], ["3x BB", bb * 3], ["1/2 Pote", cur + 0.5 * (pot + info.to_call)], ["All-in", info.max_raise_to]]
-    : [["1/2 Pote", cur + 0.5 * (pot + info.to_call)], ["2/3 Pote", cur + (2 / 3) * (pot + info.to_call)], ["3/4 Pote", cur + 0.75 * (pot + info.to_call)], ["All-in", info.max_raise_to]];
+    ? [["2x BB", bb * 2], ["3x BB", bb * 3], ["1/2 Pote", cur + 0.5 * (pot + info.to_call)], ["Tudo", info.max_raise_to]]
+    : [["1/2 Pote", cur + 0.5 * (pot + info.to_call)], ["2/3 Pote", cur + (2 / 3) * (pot + info.to_call)], ["3/4 Pote", cur + 0.75 * (pot + info.to_call)], ["Tudo", info.max_raise_to]];
   const allIn = to >= info.max_raise_to;
   const add = to - myBet;
   const potPct = pot ? Math.round((add / pot) * 100) : 0;
-  const word = info.to_call > 0 || cur > 0 ? "Raise" : "Bet";
+  const word = info.to_call > 0 || cur > 0 ? "Aumentar" : "Apostar";
   const send = (amount: number) => {
     setOpen(false);
     act(amount >= info.max_raise_to && variant !== "omaha" ? "allin" : "raise", { amount });
@@ -48,7 +50,7 @@ export function PokerControls({ st, info, busy, act, variant, myBet, cents, hole
   return (
     <View style={styles.wrap}>
       {open && canRaise ? (
-        <Animated.View entering={FadeInDown.duration(180)} style={styles.drawer} testID="poker-bet-drawer">
+        <Animated.View entering={FadeInDown.duration(180)} style={[styles.drawer, vertical ? styles.drawerSide : styles.drawerTop]} testID="poker-bet-drawer">
           <View style={styles.presets}>
             <Pressable testID="raise-minus" style={styles.step} onPress={() => setTo(clamp(to - bb))}><Text style={styles.stepText}>−</Text></Pressable>
             {presets.map(([l, v]) => (
@@ -70,20 +72,20 @@ export function PokerControls({ st, info, busy, act, variant, myBet, cents, hole
           </View>
         </Animated.View>
       ) : null}
-      <View style={styles.row}>
-        <ArcadeButton testID="poker-fold-button" label="Fold" sub="correr" tone="red" disabled={busy} onPress={() => act("fold")} />
+      <View style={[styles.row, vertical && styles.col]}>
+        <ArcadeButton testID="poker-fold-button" label="Desistir" sub="largar" tone="red" disabled={busy} onPress={() => act("fold")} />
         {info.to_call > 0 ? (
-          <ArcadeButton testID="poker-call-button" label="Call" sub={f(Math.min(info.to_call, info.max_raise_to - myBet))} tone="blue" disabled={busy} onPress={() => act("call")} />
+          <ArcadeButton testID="poker-call-button" label="Pagar" sub={f(Math.min(info.to_call, info.max_raise_to - myBet))} tone="blue" disabled={busy} onPress={() => act("call")} />
         ) : (
-          <ArcadeButton testID="poker-check-button" label="Check" sub="mesa" tone="blue" disabled={busy} onPress={() => act("check")} />
+          <ArcadeButton testID="poker-check-button" label="Passar" sub="mesa" tone="blue" disabled={busy} onPress={() => act("check")} />
         )}
         {canRaise ? (
-          <ArcadeButton testID="poker-raise-button" label={allIn ? "All-in" : word} sub={f(to)}
+          <ArcadeButton testID="poker-raise-button" label={allIn ? "Tudo" : word} sub={f(to)}
             tone={allIn ? "red" : "purple"} disabled={busy} onPress={confirm} />
         ) : null}
         {canRaise ? (
           <Pressable testID="poker-size-toggle" accessibilityLabel="Ajustar valor da aposta" onPress={() => { tap(); setOpen((o) => !o); }}
-            style={({ pressed }) => [styles.sizeBtn, open && styles.sizeBtnOn, pressed && { transform: [{ scale: 0.92 }] }]}>
+            style={({ pressed }) => [styles.sizeBtn, vertical && styles.sizeBtnV, open && styles.sizeBtnOn, pressed && { transform: [{ scale: 0.92 }] }]}>
             <Text style={[styles.sizeBtnText, open && { color: colors.onSurfaceInverse }]}>{open ? "▼" : "±"}</Text>
           </Pressable>
         ) : null}
@@ -111,10 +113,10 @@ function BetSlider({ min, max, value, step, onChange }: { min: number; max: numb
   );
 }
 
-const QUICK = ["👏", "😂", "😱", "🔥", "😎", "🍀", "Você é tão sortudo!", "Trapacear bem!", "Boa mão!", "Essa foi por pouco!", "Vem pro All In!"];
+const QUICK = ["👏", "😂", "😱", "🔥", "😎", "🍀", "😡", "🙏", "💪", "🤔"];
 
 /** Bottom-left quick reactions (emoji + short phrases) sent to the table chat. */
-export function QuickReactions({ code }: { code: string }) {
+export function QuickReactions({ code, inline }: { code: string; inline?: boolean }) {
   const [open, setOpen] = useState(false);
   const [sending, setSending] = useState(false);
   const send = async (v: string) => {
@@ -129,6 +131,18 @@ export function QuickReactions({ code }: { code: string }) {
       setOpen(false);
     }
   };
+  if (inline) {
+    return (
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.qStrip} testID="poker-quick-strip" keyboardShouldPersistTaps="handled">
+        {QUICK.map((q) => (
+          <Pressable key={q} testID={`quick-reaction-${q.length <= 2 ? q : q.slice(0, 6)}`} disabled={sending} onPress={() => send(q)}
+            style={q.length <= 2 ? styles.qEmoji : styles.qPhrase}>
+            <Text style={q.length <= 2 ? styles.qEmojiText : styles.qPhraseText}>{q}</Text>
+          </Pressable>
+        ))}
+      </ScrollView>
+    );
+  }
   return (
     <View style={styles.qWrap}>
       {open ? (
@@ -156,7 +170,12 @@ const styles = StyleSheet.create({
   sizeBtnText: { color: colors.gold, fontSize: 20, fontWeight: "900" },
   wrap: { gap: spacing.sm, alignSelf: "stretch", position: "relative" },
   row: { flexDirection: "row", gap: spacing.sm },
-  drawer: { position: "absolute", bottom: "100%", left: 0, right: 0, marginBottom: 4, zIndex: 20, backgroundColor: colors.glass, borderRadius: radius.md, borderWidth: 1, borderColor: colors.gold, padding: 6, gap: 4 },
+  col: { flexDirection: "column", gap: 6 },
+  sizeBtnV: { width: "100%", minHeight: 36 },
+  drawerSide: { bottom: 0, right: "100%", width: 360, marginRight: 6 },
+  drawerTop: { bottom: "100%", left: 0, right: 0, marginBottom: 4 },
+  qStrip: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: spacing.sm },
+  drawer: { position: "absolute", zIndex: 20, backgroundColor: colors.glass, borderRadius: radius.md, borderWidth: 1, borderColor: colors.gold, padding: 6, gap: 4 },
   sliderRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm, minHeight: 28 },
   presets: { flexDirection: "row", gap: 4 },
   preset: { flex: 1, height: 44, borderRadius: radius.sm, backgroundColor: colors.arcadePurpleDark, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.arcadePurple },

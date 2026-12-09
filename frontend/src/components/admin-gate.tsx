@@ -105,8 +105,8 @@ export function AdminGate({ children }: { children: React.ReactNode }) {
   };
 
   const modal = (
-    <Modal visible={ask} transparent animationType="fade" onRequestClose={() => finishAsk(false)}>
-      <View style={styles.backdrop}>
+    <Modal visible={ask} transparent animationType="fade" onRequestClose={() => finishAsk(false)} supportedOrientations={["landscape", "portrait"]}>
+      <ScrollView style={{ flex: 1, backgroundColor: colors.overlay }} contentContainerStyle={styles.backdrop} keyboardShouldPersistTaps="handled">
         {summary && step === 1 ? (
           <View style={styles.box} testID="move-summary-modal">
             <Icon name="cash-check" size={32} color={colors.gold} />
@@ -130,26 +130,28 @@ export function AdminGate({ children }: { children: React.ReactNode }) {
           <Text style={styles.title}>{summary ? "Passo 2 de 2 · PIN mestre" : "Confirme seu PIN mestre"}</Text>
           <Text style={styles.sub}>{summary ? `${summary.action} ${summary.amount.toLocaleString("pt-BR")} fichas · ${summary.target}` : "Ação crítica: o PIN é verificado no servidor e registrado na auditoria."}</Text>
           <TextInput testID="pin-confirm-input" value={critPin} onChangeText={(v) => setCritPin(v.replace(/\D/g, ""))} maxLength={6}
-            secureTextEntry keyboardType="number-pad" style={styles.input} placeholder="••••••" placeholderTextColor={colors.muted} autoFocus />
+            secureTextEntry keyboardType="number-pad" style={styles.input} placeholder="••••••" placeholderTextColor={colors.muted} autoFocus
+            onSubmitEditing={() => { if (critPin.length === 6) finishAsk(true); }} />
           <View style={styles.row}>
             <Button testID="pin-confirm-cancel" label="Cancelar" variant="ghost" style={{ flex: 1 }} onPress={() => finishAsk(false)} />
             <Button testID="pin-confirm-ok" label={summary ? "Confirmar Movimentação" : "Confirmar"} style={{ flex: summary ? 2 : 1 }} disabled={critPin.length !== 6} onPress={() => finishAsk(true)} />
           </View>
         </View>
         )}
-      </View>
+      </ScrollView>
     </Modal>
   );
 
   if (unlocked) return <>{children}{modal}</>;
   return (
-    <ScrollView contentContainerStyle={styles.gate} testID="admin-gate" keyboardShouldPersistTaps="handled">
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.gate} testID="admin-gate" keyboardShouldPersistTaps="handled">
       <View style={styles.box}>
         <Icon name="shield-lock" size={40} color={colors.gold} />
         <Text style={styles.title}>{status && !status.pin_set ? "Crie seu PIN mestre" : "Console protegido"}</Text>
         <Text style={styles.sub}>{status && !status.pin_set ? "6 números. Ele será pedido para abrir o console e confirmar ações críticas." : "Digite seu PIN mestre para desbloquear por 15 minutos."}</Text>
         <TextInput testID="admin-pin-input" value={pin} onChangeText={(v) => setPin(v.replace(/\D/g, ""))} maxLength={6} secureTextEntry
-          keyboardType="number-pad" style={styles.input} placeholder="PIN (6 números)" placeholderTextColor={colors.muted} />
+          keyboardType="number-pad" style={styles.input} placeholder="PIN (6 números)" placeholderTextColor={colors.muted}
+          onSubmitEditing={() => { if (status?.pin_set && pin.length === 6 && !resetOpen) unlock(); }} />
         {(status && !status.pin_set) || resetOpen ? (
           <TextInput testID="admin-pin-confirm" value={pin2} onChangeText={(v) => setPin2(v.replace(/\D/g, ""))} maxLength={6} secureTextEntry
             keyboardType="number-pad" style={styles.input} placeholder="Repita o PIN" placeholderTextColor={colors.muted} />
@@ -183,12 +185,12 @@ export function AdminGate({ children }: { children: React.ReactNode }) {
 
 const styles = StyleSheet.create({
   link: { color: colors.gold, textDecorationLine: "underline", paddingVertical: 14, paddingHorizontal: spacing.md },
-  gate: { flexGrow: 1, alignItems: "center", justifyContent: "center", padding: spacing.xl },
-  backdrop: { flex: 1, backgroundColor: colors.overlay, alignItems: "center", justifyContent: "center", padding: spacing.xl },
-  box: { width: "100%", maxWidth: 380, backgroundColor: colors.hudNavy, borderRadius: radius.lg, borderWidth: 2, borderColor: colors.gold, padding: spacing.xl, gap: spacing.md, alignItems: "center" },
+  gate: { flexGrow: 1, alignItems: "center", justifyContent: "center", padding: spacing.md },
+  backdrop: { flexGrow: 1, alignItems: "center", justifyContent: "center", padding: spacing.md },
+  box: { width: "100%", maxWidth: 380, backgroundColor: colors.hudNavy, borderRadius: radius.lg, borderWidth: 2, borderColor: colors.gold, padding: spacing.md, gap: spacing.sm, alignItems: "center" },
   title: { color: colors.onSurface, fontSize: 20, fontWeight: "900", textAlign: "center" },
   sub: { color: colors.onSurfaceTertiary, fontSize: 13, textAlign: "center" },
-  input: { alignSelf: "stretch", height: 52, backgroundColor: colors.surfaceSecondary, borderRadius: radius.md, paddingHorizontal: spacing.md, color: colors.onSurface, fontSize: 20, fontWeight: "900", letterSpacing: 4, textAlign: "center", borderWidth: 1, borderColor: colors.border },
+  input: { alignSelf: "stretch", height: 48, backgroundColor: colors.surfaceSecondary, borderRadius: radius.md, paddingHorizontal: spacing.md, color: colors.onSurface, fontSize: 20, fontWeight: "900", letterSpacing: 4, textAlign: "center", borderWidth: 1, borderColor: colors.border },
   row: { flexDirection: "row", gap: spacing.sm, alignSelf: "stretch" },
   sumRow: { flexDirection: "row", justifyContent: "space-between", alignSelf: "stretch", paddingVertical: 4, borderBottomWidth: 1, borderBottomColor: colors.border },
   sumKey: { color: colors.onSurfaceTertiary, fontSize: 14 },

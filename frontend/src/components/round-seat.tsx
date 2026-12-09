@@ -1,15 +1,16 @@
 import React, { useEffect, useRef } from "react";
-import { Animated, StyleSheet, Text, View } from "react-native";
+import { Animated, Pressable, StyleSheet, Text, View } from "react-native";
 import Reanimated, { BounceIn, ZoomIn } from "react-native-reanimated";
 import Svg, { Circle } from "react-native-svg";
 
 import { colors, radius, spacing } from "@/src/theme";
+import { openPlayerCard } from "./player-card";
 import { Avatar, Icon } from "./ui";
 
 export type SeatStatus = { text: string; tone: "call" | "fold" | "allin" | "win" | "info" };
 
 type Props = {
-  seat: { name: string; picture?: string | null } | null;
+  seat: { name: string; picture?: string | null; user_id?: string } | null;
   testID: string;
   size?: number;
   active?: boolean;
@@ -58,7 +59,7 @@ export function RoundSeat({ seat, testID, size = 50, active, timeLeft = 0, total
   const frac = active && total ? Math.max(0, Math.min(1, timeLeft / total)) : 0;
   const low = active && timeLeft <= 10;
   const frameColor = winner ? colors.gold : frame === "gold" ? colors.gold : colors.neonCyan;
-  const st = winner ? { text: "WIN", tone: "win" as const } : status;
+  const st = winner ? { text: "GANHOU", tone: "win" as const } : status;
 
   return (
     <View style={styles.wrap} testID={testID}>
@@ -76,9 +77,11 @@ export function RoundSeat({ seat, testID, size = 50, active, timeLeft = 0, total
       ) : null}
       {bot ? <View style={styles.bot} testID={`${testID}-bot`}><Text style={styles.botText}>BOT</Text></View> : null}
       <Animated.View style={{ width: ring, height: ring, transform: [{ scale: winner ? pulse : 1 }] }}>
-        <View style={[styles.frame, { width: size + 4, height: size + 4, borderRadius: (size + 4) / 2, borderColor: frameColor, top: 3, left: 3 }]}>
+        <Pressable testID={`${testID}-avatar`} accessibilityLabel={`Ver jogador ${seat?.name ?? ""}`} disabled={!seat?.user_id}
+          onPress={() => seat?.user_id && openPlayerCard({ user_id: seat.user_id, name: seat.name, picture: seat.picture })}
+          style={[styles.frame, { width: size + 4, height: size + 4, borderRadius: (size + 4) / 2, borderColor: frameColor, top: 3, left: 3 }]}>
           <Avatar name={seat?.name ?? "?"} picture={seat?.picture} size={size - 2} />
-        </View>
+        </Pressable>
         {active ? (
           <Svg width={ring} height={ring} style={StyleSheet.absoluteFill} testID={`${testID}-timer`}>
             <Circle cx={ring / 2} cy={ring / 2} r={r} stroke={colors.glass} strokeWidth={5} fill="none" />

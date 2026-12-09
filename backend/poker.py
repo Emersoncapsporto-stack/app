@@ -366,9 +366,9 @@ def view(room, seat):
     reveal = g.get("street") == "showdown" or bool(g.get("runout"))
     players = {}
     for s, p in g["players"].items():
-        show = int(s) == seat or (reveal and not p["folded"])
+        show = int(s) == seat or (reveal and not p["folded"]) or p.get("shown", False)
         players[s] = {"bet": p["bet"], "total": p["total"], "folded": p["folded"], "allin": p["allin"],
-                      "hole": p["hole"] if show else None, "cards": len(p["hole"])}
+                      "hole": p["hole"] if show else None, "cards": len(p["hole"]), "shown": p.get("shown", False)}
     out = {k: g.get(k) for k in ("phase", "sb", "bb", "dealer", "board", "street", "current_bet", "min_raise",
                                  "turn", "results", "hand_no", "deadline", "last_action", "sb_seat", "bb_seat", "rake",
                                  "runout", "runout_at")}

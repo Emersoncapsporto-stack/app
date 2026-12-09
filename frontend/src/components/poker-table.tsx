@@ -1,12 +1,14 @@
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
+import { useRouter } from "expo-router";
 import React, { useEffect, useRef, useState } from "react";
 import { LayoutChangeEvent, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import Animated, { FlipInEasyY, SlideInDown, useAnimatedStyle, useSharedValue, withDelay, withTiming, ZoomIn } from "react-native-reanimated";
 
-import { fmtUnit } from "@/src/api";
+import { api, fmtUnit } from "@/src/api";
 import { ArcadeButton } from "@/src/components/arcade-button";
 import { PlayingCard } from "@/src/components/playing-card";
+import { BonusButton } from "@/src/components/poker-bonus";
 import { PokerControls, QuickReactions } from "@/src/components/poker-controls";
 import { DealerBanner, useBanter } from "@/src/components/poker-fx";
 import { drawHint, HandGuide } from "@/src/components/poker-guide";
@@ -41,11 +43,11 @@ const ringPos = (k: number, land: boolean): Record<string, P> => {
   return out;
 };
 const SLOTS: Record<number, string[]> = { 1: ["upRight"], 2: ["upLeft", "upRight"], 3: ["midLeft", "upLeft", "upRight"], 4: ["midLeft", "upLeft", "upRight", "midRight"] };
-const STREET: Record<string, string> = { preflop: "Pré-Flop", flop: "Flop", turn: "Turn", river: "River", showdown: "Showdown" };
-const HAND_EN = ["High Card", "One Pair", "Two Pair", "Three of a Kind", "Straight", "Flush", "Full House", "Four of a Kind", "Straight Flush"];
+const STREET: Record<string, string> = { preflop: "Pré-flop", flop: "Flop", turn: "Turn", river: "River", showdown: "Revelação" };
+const HAND_EN = ["Carta alta", "Um par", "Dois pares", "Trinca", "Sequência", "Flush (cor)", "Full house", "Quadra", "Straight flush"];
 const ACTION: Record<string, SeatStatus> = {
-  fold: { text: "Fold", tone: "fold" }, check: { text: "Check", tone: "info" }, call: { text: "Call", tone: "call" },
-  raise: { text: "Raise", tone: "call" }, bet: { text: "Bet", tone: "call" }, allin: { text: "All-in", tone: "allin" },
+  fold: { text: "Desistiu", tone: "fold" }, check: { text: "Passou", tone: "info" }, call: { text: "Pagou", tone: "call" },
+  raise: { text: "Aumentou", tone: "call" }, bet: { text: "Apostou", tone: "call" }, allin: { text: "Tudo!", tone: "allin" },
 };
 const SEAT_W = 100;
 const SEAT_H = 104;
@@ -68,6 +70,7 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
   const info = st.me;
   const [box, setBox] = useState({ w: 0, h: 0 });
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const router = useRouter();
   const [sfx, setSfx] = useState(soundSettings.get().sfxOn);
   const [guide, setGuide] = useState(false);
   // remember the bets of the street that just closed so they can fly into the pot
@@ -112,6 +115,11 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
   const myPl = me !== null ? p(me) : null;
   const canRebuy = ti?.rebuy_open && st.phase !== "playing" && mySeat && !mySeat.out && mySeat.stack + mySeat.pending_add === 0 && mySeat.rebuys < ti.max_rebuys;
   const addonLeft = ti?.addon_until ? Math.max(0, Math.ceil(ti.addon_until - Date.now() / 1000)) : 0;
+  const canShow = me !== null && !!myPl?.hole && !myPl?.shown && (myPl.folded || st.phase === "hand_over");
+  const showCards = async () => {
+    tap();
+    try { await api(`/rooms/${room.code}/show`, { method: "POST" }); } catch { /* hand moved on */ }
+  };
   const canAddon = ti?.addon_open && addonLeft > 0 && mySeat && !mySeat.out && !mySeat.addon_used;
   const inLiveHand = st.phase === "playing" && myPl && !myPl.folded;
   const cashBust = !ti && mySeat && mySeat.stack === 0 && !inLiveHand;
@@ -201,12 +209,10 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
 
         <View style={styles.sideRail} testID="poker-side-rail">
           {menu}
-          <QuickReactions code={room.code} />
-          <Pressable testID="poker-hand-guide-btn" accessibilityLabel="Guia de mãos" style={styles.iconBtn} onPress={() => setGuide(true)}>
-            <Icon name="help-circle-outline" size={20} color={colors.gold} />
-          </Pressable>
-          <Pressable testID="poker-sound-toggle" accessibilityLabel="Som" style={styles.iconBtn} onPress={() => { soundSettings.setSfx(!sfx); setSfx(!sfx); }}>
-            <Icon name={sfx ? "volume-high" : "volume-off"} size={20} color={sfx ? colors.neonCyan : colors.muted} />
+          {room.variant === "holdem" && !ti && !room.cents ? <BonusButton code={room.code} stake={room.stake} bonus={room.bonus} onDone={() => undefined} /> : null}
+          <Pressable testID="poker-minislots-btn" accessibilityLabel="Mini-slots" style={styles.railBtn} onPress={() => { tap(); router.push("/slot"); }}>
+            <Icon name="slot-machine" size={18} color={colors.gold} />
+            <Text style={styles.railBtnText}>Slots</Text>
           </Pressable>
           {chat && !drawerOpen ? <View style={styles.railChat} testID="poker-chat-fab">{chat}</View> : null}
         </View>
@@ -225,7 +231,7 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
           <View style={styles.badge} testID="poker-blind-badge"><Text style={styles.badgeText}>{room.cents ? "Micro · " : ""}Blind: {f(ti?.sb ?? st.sb)}/{f(ti?.bb ?? st.bb)}</Text></View>
           <View style={[styles.stats, width < 800 && { display: "none" }]} testID="poker-stats">
             {st.equity !== undefined && st.equity !== null ? <Stat id="equity" label="Vitória" value={`${st.equity}%`} color={colors.success} /> : null}
-            {potOdds !== null && myTurn ? <Stat id="potodds" label="Pot Odds" value={`${potOdds}%`} color={colors.neonCyan} /> : null}
+            {potOdds !== null && myTurn ? <Stat id="potodds" label="Chance do pote" value={`${potOdds}%`} color={colors.neonCyan} /> : null}
             {tableShare !== null ? <Stat id="share" label="% Mesa" value={`${tableShare}%`} color={colors.gold} /> : null}
           </View>
         </View>
@@ -253,7 +259,7 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
                 {st.runout && st.phase === "playing" ? (
                   <Animated.View key={`ro-${st.board?.length}`} entering={ZoomIn.springify().damping(10)} style={styles.runoutBanner} testID="poker-runout-banner">
                     <Icon name="fire" size={16} color={colors.gold} />
-                    <Text style={styles.runoutText}>{(st.board?.length ?? 0) >= 5 ? "E O RIVER É..." : (st.board?.length ?? 0) >= 4 ? "VEM O RIVER!" : "ALL-IN! VEM O TURN"}</Text>
+                    <Text style={styles.runoutText}>{(st.board?.length ?? 0) >= 5 ? "E O RIVER É..." : (st.board?.length ?? 0) >= 4 ? "VEM O RIVER!" : "TUDO! VEM O TURN"}</Text>
                   </Animated.View>
                 ) : null}
                 <View style={styles.board} testID="poker-board">
@@ -308,7 +314,7 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
                   {myPl.hole.map((c: string, k: number) => (
                     <Animated.View key={`${st.hand_no}-${c}`} entering={SlideInDown.duration(380).delay(k * 140)} style={{ marginLeft: k ? -10 : 0 }}>
                       <View style={{ transform: [{ rotate: `${(k - (myPl.hole.length - 1) / 2) * 6}deg` }] }}>
-                        <PlayingCard card={c} size={myPl.hole.length > 2 ? "xs" : "sm"} dim={myPl.folded} highlight={winners.includes(me)} />
+                        <PlayingCard card={c} size={myPl.hole.length > 2 ? "sm" : "hole"} dim={myPl.folded} highlight={winners.includes(me)} />
                       </View>
                     </Animated.View>
                   ))}
@@ -321,7 +327,24 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
         ) : null}
       </View>
 
-          <View style={styles.brLand} pointerEvents="box-none">
+          <View style={styles.qStripWrap} testID="poker-quick-row"><QuickReactions code={room.code} inline /></View>
+        </View>
+        <View style={styles.sideRight} pointerEvents="box-none" testID="poker-side-right">
+          <View style={styles.rightTools}>
+            <Pressable testID="poker-hand-guide-btn" accessibilityLabel="Guia de mãos" style={styles.iconBtn} onPress={() => setGuide(true)}>
+              <Icon name="help-circle-outline" size={20} color={colors.gold} />
+            </Pressable>
+            <Pressable testID="poker-sound-toggle" accessibilityLabel="Som" style={styles.iconBtn} onPress={() => { soundSettings.setSfx(!sfx); setSfx(!sfx); }}>
+              <Icon name={sfx ? "volume-high" : "volume-off"} size={20} color={sfx ? colors.neonCyan : colors.muted} />
+            </Pressable>
+          </View>
+          <View style={{ flex: 1 }} />
+          {canShow ? (
+            <Pressable testID="poker-show-cards" onPress={showCards} style={({ pressed }) => [styles.showBtn, pressed && { opacity: 0.7 }]}>
+              <Icon name="cards-outline" size={18} color={colors.onBrand} />
+              <Text style={styles.showText}>Mostrar cartas</Text>
+            </Pressable>
+          ) : myPl?.shown ? <Text style={styles.small} testID="poker-cards-shown">Cartas mostradas</Text> : null}
             <View style={styles.brLeft} pointerEvents="box-none">
         {st.phase === "hand_over" && st.results ? (
           <View style={styles.result} testID="poker-hand-result">
@@ -361,7 +384,7 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
             </View>
             <View style={styles.brRight} pointerEvents="box-none">
         {myTurn && info ? (
-          <PokerControls st={st} info={info} busy={busy} act={act} variant={room.variant} myBet={myPl?.bet ?? 0} cents={room.cents} hole={myPl?.hole} onOpenChange={setDrawerOpen} />
+          <PokerControls vertical st={st} info={info} busy={busy} act={act} variant={room.variant} myBet={myPl?.bet ?? 0} cents={room.cents} hole={myPl?.hole} onOpenChange={setDrawerOpen} />
         ) : st.phase === "playing" ? (
           <Text style={styles.turnText} testID="poker-turn-indicator">{st.turn !== null ? `Vez de ${room.seats[st.turn]?.name?.split(" ")[0] ?? ""} · ${left}s` : ""}</Text>
         ) : null}
@@ -374,7 +397,6 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
           </View>
         ) : null}
             </View>
-          </View>
         </View>
         <HandGuide open={guide} onClose={() => setGuide(false)} />
       </View>
@@ -410,7 +432,7 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
           <View style={styles.badge} testID="poker-blind-badge"><Text style={styles.badgeText}>{room.cents ? "Micro · " : ""}Blind: {f(ti?.sb ?? st.sb)}/{f(ti?.bb ?? st.bb)}</Text></View>
           <View style={styles.stats} testID="poker-stats">
             {st.equity !== undefined && st.equity !== null ? <Stat id="equity" label="Vitória" value={`${st.equity}%`} color={colors.success} /> : null}
-            {potOdds !== null && myTurn ? <Stat id="potodds" label="Pot Odds" value={`${potOdds}%`} color={colors.neonCyan} /> : null}
+            {potOdds !== null && myTurn ? <Stat id="potodds" label="Chance do pote" value={`${potOdds}%`} color={colors.neonCyan} /> : null}
             {tableShare !== null ? <Stat id="share" label="% Mesa" value={`${tableShare}%`} color={colors.gold} /> : null}
           </View>
         </View>
@@ -438,7 +460,7 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
                 {st.runout && st.phase === "playing" ? (
                   <Animated.View key={`ro-${st.board?.length}`} entering={ZoomIn.springify().damping(10)} style={styles.runoutBanner} testID="poker-runout-banner">
                     <Icon name="fire" size={16} color={colors.gold} />
-                    <Text style={styles.runoutText}>{(st.board?.length ?? 0) >= 5 ? "E O RIVER É..." : (st.board?.length ?? 0) >= 4 ? "VEM O RIVER!" : "ALL-IN! VEM O TURN"}</Text>
+                    <Text style={styles.runoutText}>{(st.board?.length ?? 0) >= 5 ? "E O RIVER É..." : (st.board?.length ?? 0) >= 4 ? "VEM O RIVER!" : "TUDO! VEM O TURN"}</Text>
                   </Animated.View>
                 ) : null}
                 <View style={styles.board} testID="poker-board">
@@ -594,16 +616,23 @@ const styles = StyleSheet.create({
   topBar: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: spacing.md, paddingTop: 4, zIndex: 3 },
   topLeft: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: spacing.xs, flexShrink: 1 },
   rootLand: { flexDirection: "row" },
-  sideRail: { width: 56, alignItems: "center", gap: 6, paddingTop: 6, paddingLeft: 4, zIndex: 5 },
+  sideRail: { width: 56, alignItems: "center", gap: 4, paddingTop: 4, paddingLeft: 4, zIndex: 5 },
   railChat: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.hudNavy, borderWidth: 2, borderColor: colors.gold, alignItems: "center", justifyContent: "center" },
   topBarLand: { position: "absolute", top: 0, left: 0, right: 0, paddingHorizontal: spacing.sm, paddingTop: 2, zIndex: 6 },
-  tableWrapLand: { marginTop: 46, marginBottom: 18, marginLeft: 40, marginRight: 44 },
-  heroBox: { position: "absolute", left: 0, right: 0, bottom: -14, flexDirection: "row", alignItems: "flex-end", justifyContent: "center", zIndex: 6 },
+  tableWrapLand: { marginTop: 42, marginBottom: 6, marginLeft: 30, marginRight: 30 },
+  heroBox: { position: "absolute", left: 0, right: 0, bottom: -8, flexDirection: "row", alignItems: "flex-end", justifyContent: "center", zIndex: 6 },
   heroHole: { position: "absolute", left: "50%", marginLeft: 30, bottom: 14 },
   heroPills: { position: "absolute", right: "50%", marginRight: 32, bottom: 18, maxWidth: 170, alignItems: "flex-end" },
   brLand: { flexDirection: "row", alignItems: "flex-end", justifyContent: "flex-end", gap: spacing.sm, paddingHorizontal: spacing.sm, paddingBottom: 4, height: 90 },
-  brLeft: { marginRight: "auto", maxWidth: "36%", alignItems: "flex-start", justifyContent: "flex-end", gap: 4, zIndex: 8 },
-  brRight: { width: 400, maxWidth: "62%", gap: 4 },
+  brLeft: { alignSelf: "stretch", alignItems: "stretch", justifyContent: "flex-end", gap: 4, zIndex: 8 },
+  brRight: { alignSelf: "stretch", gap: 4 },
+  sideRight: { width: 150, justifyContent: "flex-end", gap: 6, paddingRight: 6, paddingBottom: 6, paddingTop: 34, zIndex: 9 },
+  rightTools: { flexDirection: "row", justifyContent: "flex-end", gap: 6 },
+  qStripWrap: { height: 46, justifyContent: "center" },
+  railBtn: { width: 48, minHeight: 48, borderRadius: radius.md, backgroundColor: colors.glass, borderWidth: 1, borderColor: colors.gold, alignItems: "center", justifyContent: "center" },
+  railBtnText: { color: colors.gold, fontSize: 9, fontWeight: "900" },
+  showBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4, minHeight: 44, borderRadius: radius.pill, backgroundColor: colors.gold, paddingHorizontal: spacing.sm },
+  showText: { color: colors.onBrand, fontWeight: "900", fontSize: 12 },
   badge: { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: colors.glass, borderWidth: 1, borderColor: colors.gold, borderRadius: radius.pill, paddingHorizontal: spacing.sm, height: 26, maxWidth: 220 },
   badgeText: { color: colors.gold, fontWeight: "900", fontSize: 12 },
   street: { color: colors.onSurfaceTertiary, fontWeight: "900", fontSize: 11, letterSpacing: 1.5, textTransform: "uppercase" },
@@ -618,7 +647,7 @@ const styles = StyleSheet.create({
   pot: { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: colors.glass, paddingHorizontal: spacing.md, paddingVertical: 3, borderRadius: radius.pill },
   potText: { color: colors.gold, fontWeight: "900", fontSize: 15, fontVariant: ["tabular-nums"] },
   board: { flexDirection: "row", gap: 3 },
-  emptyCard: { width: 46, height: 64, borderRadius: radius.sm, borderWidth: 1, borderColor: "rgba(255,255,255,0.07)", borderStyle: "dashed" },
+  emptyCard: { width: 56, height: 80, borderRadius: radius.sm, borderWidth: 1, borderColor: "rgba(255,255,255,0.07)", borderStyle: "dashed" },
   notice: { position: "absolute", top: "33%", alignSelf: "center", zIndex: 6, flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: colors.glass, borderRadius: radius.pill, paddingHorizontal: spacing.md, paddingVertical: 4, borderWidth: 1, borderColor: colors.neonCyan, maxWidth: "86%" },
   noticeText: { color: colors.onSurface, fontWeight: "800", fontSize: 12 },
   seat: { position: "absolute", width: SEAT_W, height: SEAT_H, alignItems: "center", justifyContent: "center" },

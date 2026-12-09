@@ -1,0 +1,46 @@
+{
+  "summary": "Tested the tall landscape poker table (844x390 and 740x360, 5 players seated at a 6-seat cash Hold'em table), Aposta bônus, Mostrar cartas, Mini-slots, the quick strip, and regressions (portrait rotate hint, tournament table, truco). Found 3 bugs and fixed them: (1) CRITICAL, backend: bonus bets never settled in a running cash game, because the next hand was started by poker.tick() -> poker.start_hand(), which skips the start_poker_hand wrapper. (2) Frontend: in landscape the bet drawer opened to the RIGHT, off-screen (x=694, w=360 in an 844 viewport; 1/2 Pote and All-in could not be reached). (3) Frontend: the bonus toast never showed for the first settlement, and its 4s hide timer was cleared on every poll. After the fixes all 5 new backend tests pass, plus 24 regression tests (1 skipped). In the UI the board had 0 overlaps at both sizes, all flows work, and the bonus panel is opaque.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "tick_room / start_poker_hand (server.py)", "issue": "FIXED. In cash games the next hand after hand_over was started by poker.tick -> poker.start_hand directly, so a pending bonus was never settled. The bet stayed in 'pending' forever (seen: {'pending': 1, 'last': None} after hand 2). tick_room now calls start_poker_hand once hand_over has lasted more than 5s.", "priority": "CRITICAL"}
+    ],
+    "minor": [
+      {"endpoint": "cash_out_leavers (server.py)", "issue": "FIXED. An all-in player who leaves mid-hand (the 'leaving' flag) has the seat cleared in cash_out_leavers, which did not refund a pending bonus. The bonus entry also stayed in room.bonus[seat], so the next player in that seat would get 'Você já tem uma aposta bônus'. It is now refunded and removed."},
+      {"endpoint": "POST /api/rooms/{code}/bonus", "issue": "Not tested: the 400 for an insufficient wallet (the debit() path). The code path looks correct. Bonus winning payouts (10x/25x/30x) were not tested end-to-end because the deal is random; bonus_result() was checked by code review."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "PokerControls drawer (vertical)", "issue": "FIXED. drawerSide used left: undefined, which does not override the base left: 0 on web, so the drawer was pushed off-screen to the right. The base style now has no position; it is split into drawerSide (right: 100%) and drawerTop (bottom: 100%). After the fix at 844: x=328, w=360, inside the viewport. At 740: x=224, inside the viewport. No overlap with the board at either size.", "testID": "poker-bet-drawer", "priority": "HIGH"},
+      {"component": "BonusButton toast", "issue": "FIXED. The seen ref started as null and was set on the first 'last' result, so the first settlement in a room never showed a toast. The cleanup clearTimeout also ran on every poll because 'last' is a new object each time, so the toast would never hide. Now the ref starts as undefined and the hide timer has its own effect keyed on the toast. Verified: 'Bônus: sem prêmio' appears and is hidden after 5s.", "testID": "poker-bonus-toast", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Poker landscape", "issues": [
+        "The bonus toast sits inside the 56px side rail with no width set, so 'Bônus: sem prêmio' wraps onto 3 lines in a cramped bubble. It also covers the upper-left seat (avatar and name plate). Give it a minWidth (around 180) or render it at table level.",
+        "The bet pill of the top seat (poker-bet-3) overlaps that seat's name plate by about 16px at 844x390 (pill y=71-93, plate up to y≈87). In tournaments, the bet pill of the side seat overlaps its 'Ausente' tag.",
+        "As designed, the open bet drawer covers the hero avatar, the hand pill and the hero hole cards (the cards are mirrored inside the drawer). At 740 it also covers the first emojis in the quick strip.",
+        "While a street closes, the chips fly into the pot and pass over the board cards for a moment (this is the animation)."
+      ]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_iter38_poker_bonus_show.py", "/app/test_reports/pytest/iter38.xml"],
+  "action_items": [
+    "Review and keep the backend fixes: tick_room now starts the next cash hand through start_poker_hand, and cash_out_leavers refunds a pending bonus.",
+    "Widen the bonus toast (minWidth around 180, or render it at table level) so it does not wrap into 3 lines or cover the upper-left seat.",
+    "Optional: move the top-seat bet pills a few px lower or sideways so they clear the name plates."
+  ],
+  "critical_code_review_comments": [
+    "server.py is 2440+ lines and should be split (poker/bonus routes into their own module).",
+    "Pending bonuses for seated players who are never dealt in (busted with stack 0, or sitting out) wait without limit and are only refunded on /leave. If the room ends some other way (for example the host closes it), the money is lost. Consider refunding when the room finishes.",
+    "Measurements at 844x390: left rail 56px, right column 150px, quick strip 46px (y=344-390). The felt runs from about y=45 to y=335. Board at (254,149, 242x64), pot above it at y=116. 0 overlaps with seats, pills, hero, bubbles or the drawer. Measurements at 740x360: board at (202,134), drawer at (224,230, 360x96), 0 overlaps."
+  ],
+  "updated_files": ["/app/backend/server.py", "/app/frontend/src/components/poker-controls.tsx", "/app/frontend/src/components/poker-bonus.tsx", "/app/backend/web_dist (re-exported)", "/app/backend/tests/test_iter38_poker_bonus_show.py"],
+  "success_rate": {"backend": "100% after fix (5/5 new tests; 24 regression passed, 1 skipped). 4/5 before the fix.", "frontend": "100% of the tested flows after the fixes (2 UI bugs fixed)"},
+  "seed_data_creation": "Temporary rooms only (closed by leave), using test_token_7..11 and test_token_1..6. One TEST_i32_prize tournament was created with the existing helper, which took 5 chips of promoter funds for the prize pool.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "The public URL serves the Expo dev bundle (Metro), not web_dist. Helper: python /app/backend/tests/ui_iter31_landscape_setup.py 6 5 280 (5 players: test_token_7 plus 4 bots that check/call). On web, the tooltip text is 'Cartas mostradas' (poker-cards-shown) after Mostrar cartas. The bonus toast appears at the start of the next hand.",
+  "rca_of_issue": "Bonus not settling: poker.tick() handles hand_over (more than 5s) -> start_hand() inside the engine, so the async server wrapper start_poker_hand (which settles room['bonus']) only ran on room start, join and rebuy. Reproduced with pytest (pending stayed 1 after hand 2). Fixed by handling hand_over in tick_room before poker.tick."
+}

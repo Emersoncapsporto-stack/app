@@ -577,6 +577,9 @@ def room_view(room, user_id):
         out["state"] = poker.view({"game": room.get("state") or {}, "seats": room["seats"],
                                    "variant": room["variant"], "code": room["code"]}, seat)
         out["min_buy_in"], out["max_buy_in"] = buyin_range(room)
+        if seat is not None:
+            out["bonus"] = {"pending": ((room.get("bonus") or {}).get(str(seat)) or {}).get("amt"),
+                            "last": (room.get("bonus_last") or {}).get(str(seat)), "max": max(1, room["stake"] * 5)}
     return out
 
 
@@ -653,6 +656,9 @@ async def cash_out_leavers(room):
         if s and s.get("leaving"):
             room["seats"][i] = None
             await room_credit(room, s["user_id"], s["stack"], "poker_cashout")
+            pb = (room.get("bonus") or {}).pop(str(i), None)
+            if pb:  # all-in leaver: a bonus not dealt yet goes back to the wallet
+                await credit(pb["uid"], pb["amt"], "poker_bonus_refund", room["code"], "Aposta bônus devolvida")
             changed = True
     if changed:
         if len([s for s in room["seats"] if s]) < 2:
@@ -663,6 +669,83 @@ async def cash_out_leavers(room):
             if nxt:
                 room["host_id"] = nxt["user_id"]
     return changed
+
+
+# Aposta bônus (side bet on your next hole cards, cash Hold'em only, fictitious chips): total return x stake
+BONUS_PAYS = [("Par de Ases", 30), ("A-K do mesmo naipe", 25), ("Par na mão", 10)]
+
+
+def bonus_result(hole):
+    r = sorted(c[0] for c in hole)
+    suited = hole[0][1] == hole[1][1]
+    if r == ["A", "A"]:
+        return BONUS_PAYS[0]
+    if set(r) == {"A", "K"} and suited:
+        return BONUS_PAYS[1]
+    if r[0] == r[1]:
+        return BONUS_PAYS[2]
+    return None
+
+
+async def start_poker_hand(room):
+    """Deal a new hand, then settle any pending bonus bets on the freshly dealt hole cards."""
+    poker.start_hand(await poker_engine_room(room))
+    pend = room.get("bonus") or {}
+    if not pend:
+        return
+    players = (room["state"] or {}).get("players") or {}
+    last = room.setdefault("bonus_last", {})
+    for s, b in list(pend.items()):
+        seat = room["seats"][int(s)] if int(s) < len(room["seats"]) else None
+        pl = players.get(s)
+        if not pl or not seat or seat["user_id"] != b["uid"]:
+            continue  # not dealt in this hand: the bet waits for the next one
+        res = bonus_result(pl["hole"])
+        win = b["amt"] * res[1] if res else 0
+        if win:
+            await credit(b["uid"], win, "poker_bonus_win", room["code"], f"Aposta bônus: {res[0]}")
+        last[s] = {"amt": b["amt"], "win": win, "label": res[0] if res else "Sem prêmio", "hand_no": room["state"].get("hand_no")}
+        del pend[s]
+
+
+class BonusIn(BaseModel):
+    amount: int = Field(ge=1, le=1_000_000)
+
+
+@api.post("/rooms/{code}/bonus")
+async def poker_bonus(code: str, body: BonusIn, user=Depends(get_user)):
+    """Aposta bônus: pay now, settled on your next hand's hole cards (Par 10x, A-K naipado 25x, Par de Ases 30x)."""
+    code = code.upper()
+    async with room_lock(code):
+        room = await load_room(code)
+        seat = seat_of(room, user["user_id"])
+        if room["game"] != "poker" or room.get("tournament") or room.get("cents") or room["variant"] != "holdem" or seat is None:
+            raise HTTPException(400, "Aposta bônus só em mesas cash de Hold'em")
+        if body.amount > max(1, room["stake"] * 5):
+            raise HTTPException(400, f"Aposta bônus máxima: {room['stake'] * 5} fichas")
+        pend = room.setdefault("bonus", {})
+        if str(seat) in pend:
+            raise HTTPException(400, "Você já tem uma aposta bônus para a próxima mão")
+        if not await debit(user["user_id"], body.amount, "poker_bonus_bet", room["code"], "Aposta bônus"):
+            raise HTTPException(400, "Saldo insuficiente na carteira")
+        pend[str(seat)] = {"uid": user["user_id"], "amt": body.amount}
+        await save_room(room)
+    return {"ok": True}
+
+
+@api.post("/rooms/{code}/show")
+async def poker_show(code: str, user=Depends(get_user)):
+    """Mostrar cartas: reveal your hole cards to the table once you are out of the hand or it is over."""
+    code = code.upper()
+    async with room_lock(code):
+        room = await load_room(code)
+        seat = seat_of(room, user["user_id"])
+        pl = ((room.get("state") or {}).get("players") or {}).get(str(seat)) if room["game"] == "poker" else None
+        if not pl or not (pl["folded"] or room["state"].get("phase") == "hand_over"):
+            raise HTTPException(400, "Você pode mostrar as cartas depois de correr ou no fim da mão")
+        pl["shown"] = True
+        await save_room(room)
+    return {"ok": True}
 
 
 async def poker_engine_room(room):
@@ -695,7 +778,7 @@ async def tick_room(room):
             if res == "wait":
                 return True  # persist rebuy_wait_until, or the 20s rebuy window restarts on every tick
             if g.get("phase") == "waiting":
-                poker.start_hand(await poker_engine_room(room))
+                await start_poker_hand(room)
                 return True
     g = room["state"] or {}
     if not room.get("tournament") and await cash_out_leavers(room):
@@ -707,6 +790,9 @@ async def tick_room(room):
             p = g["players"][str(g["turn"])]
             poker.act(await poker_engine_room(room), g["turn"], "check" if p["bet"] >= g["current_bet"] else "fold")
             return True
+    if g.get("phase") == "hand_over" and time.time() - g.get("ended_at", time.time()) > 5:
+        await start_poker_hand(room)  # next cash hand goes through the wrapper so pending bonus bets settle
+        return True
     return poker.tick(await poker_engine_room(room))
 
 
@@ -801,7 +887,7 @@ async def _join(code, user, buy_in):
             seat["buy_in"] = amt
         room["seats"][free[0]] = seat
         if room["game"] == "poker" and room["status"] == "playing" and room["state"].get("phase") == "waiting":
-            poker.start_hand(await poker_engine_room(room))
+            await start_poker_hand(room)
         if room.get("public") and room["status"] == "waiting":
             full = all(room["seats"]) if room["game"] == "truco" else sum(1 for x in room["seats"] if x) >= 2
             if full:
@@ -936,7 +1022,7 @@ async def _start_locked(room):
             if len([s for s in seated if s["stack"] > 0]) < 2:
                 raise HTTPException(400, "São necessários 2 jogadores com fichas")
             room["status"] = "playing"
-            poker.start_hand(await poker_engine_room(room))
+            await start_poker_hand(room)
 
 
 @api.post("/rooms/{code}/action")
@@ -977,6 +1063,9 @@ class ChatIn(BaseModel):
     text: str = Field(min_length=1, max_length=120)
 
 
+_last_text: dict = {}
+
+
 @api.post("/rooms/{code}/chat")
 async def room_chat(code: str, body: ChatIn, user=Depends(get_user)):
     code = code.upper()
@@ -992,6 +1081,13 @@ async def room_chat(code: str, body: ChatIn, user=Depends(get_user)):
     now = time.time()
     if now - _last_chat.get(user["user_id"], 0) < 1.0:
         raise HTTPException(429, "Calma! Aguarde um segundo entre mensagens")
+    if body.kind == "text":
+        if len(text) > 120:
+            raise HTTPException(400, "Mensagem muito longa (máx. 120 caracteres)")
+        text = re.sub(r"(.)\1{5,}", r"\1\1\1", text)  # "kkkkkkkkkk" -> "kkk"
+        prev = _last_text.get((user["user_id"], code.upper()))
+        if prev and prev[0].lower() == text.lower() and now - prev[1] < 15:
+            raise HTTPException(429, "Não repita a mesma mensagem")
     async with room_lock(code):
         room = await load_room(code)
         seat = seat_of(room, user["user_id"])
@@ -1000,6 +1096,10 @@ async def room_chat(code: str, body: ChatIn, user=Depends(get_user)):
         if len(_last_chat) > 5000:
             _last_chat.clear()
         _last_chat[user["user_id"]] = now
+        if body.kind == "text":
+            if len(_last_text) > 5000:
+                _last_text.clear()
+            _last_text[(user["user_id"], code)] = (text, now)
         chat = room.get("chat", [])
         chat.append({"id": uuid.uuid4().hex[:10], "seat": seat, "user_id": user["user_id"],
                      "name": room["seats"][seat]["name"], "kind": body.kind, "text": text, "ts": now})
@@ -1055,6 +1155,9 @@ async def leave_room(code: str, user=Depends(get_user)):
             poker.fold_seat(await poker_engine_room(room), seat)
             stack = room["seats"][seat]["stack"]
             room["seats"][seat] = None
+            pb = (room.get("bonus") or {}).pop(str(seat), None)
+            if pb:  # leaving before the bonus was dealt: give it back
+                await credit(pb["uid"], pb["amt"], "poker_bonus_refund", room["code"], "Aposta bônus devolvida")
             await room_credit(room, user["user_id"], stack, "poker_cashout")
             if room["state"].get("phase") in ("hand_over", "waiting"):
                 if len([s for s in room["seats"] if s]) < 2:
@@ -1100,7 +1203,7 @@ async def cash_topup(code: str, body: TopUpIn, user=Depends(get_user)):
             raise HTTPException(400, "Saldo insuficiente para a recompra")
         s["stack"] += amt
         if room["status"] == "playing" and st.get("phase") == "waiting":
-            poker.start_hand(await poker_engine_room(room))
+            await start_poker_hand(room)
         await save_room(room)
     return room_view(room, user["user_id"])
 
@@ -1649,7 +1752,7 @@ async def _open_table(t, entries):
         _seat_in(t, room, e)
     room["tinfo"] = poker_tinfo(t, g, t.get("level", 1)) | {"table_no": len(t["tables"]), "tables": len(t["tables"]), "prize_pool": t.get("prize_pool", 0)}
     if len(entries) >= 2:
-        poker.start_hand(await poker_engine_room(room))
+        await start_poker_hand(room)
     await db.rooms.insert_one(room)
     return code
 

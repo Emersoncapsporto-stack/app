@@ -8,6 +8,7 @@ import { api, fmt, fmtUnit } from "@/src/api";
 import { useAuth } from "@/src/auth";
 import { useGameSounds } from "@/src/hooks/use-game-sounds";
 import { InviteFriendsButton } from "@/src/components/invite-friends";
+import { PlayerCardHost } from "@/src/components/player-card";
 import { PokerTable } from "@/src/components/poker-table";
 import { RoomChatButton } from "@/src/components/room-chat";
 import { TrucoTable } from "@/src/components/truco-table";
@@ -179,6 +180,7 @@ export default function RoomScreen() {
         <PokerTable room={room} act={act} busy={busy} bottomInset={insets.bottom} chat={chatBtn} menu={fullTable ? menu : undefined}
           onRebuy={() => call("/rebuy")} onAddon={() => call("/addon")} onTopup={() => call("/topup")} onBackToTournament={backToTournament} />
       )}
+      <PlayerCardHost />
 
 
       <Modal visible={confirmLeave} transparent animationType="fade" onRequestClose={() => setConfirmLeave(false)}>
