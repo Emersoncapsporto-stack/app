@@ -18,8 +18,8 @@ import { colors, radius, spacing } from "@/src/theme";
 
 const LINES = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 4, 8], [6, 4, 2]];
 const AUTO = [0, 10, 25, 50];
-const GAP = 6;
-const PAD = 10;
+const GAP = 4;
+const PAD = 6;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** glowing payline beams over the reels */
@@ -133,6 +133,10 @@ export default function Slot() {
         fx("reelStop");
       }
       await sleep(400);
+    } else if (r.feature?.type === "stack") {
+      setFeature(r.feature);
+      fx("alert");
+      await sleep(turbo ? 400 : 900);
     } else if (r.feature?.type === "multiplier") {
       setFeature(r.feature);
       fx("alert");
@@ -230,16 +234,26 @@ export default function Slot() {
               <View testID="slot-grid" onLayout={(e) => setFrameW(e.nativeEvent.layout.width + PAD * 2)}>
                 {feature ? (
                   <Animated.View entering={ZoomIn} style={[styles.featureBanner, { borderColor: T.accent }]} testID="slot-feature" pointerEvents="none">
-                    {feature.type !== "multiplier" && feature.symbol ? <SlotSymbol theme={T} id={feature.symbol} size={26} /> : <Icon name="fire" size={20} color={colors.arcadeRedDark} />}
-                    <Text style={styles.featureText}>{T.featureText(feature)}</Text>
+                    {feature.type === "respin" && feature.symbol ? <SlotSymbol theme={T} id={feature.symbol} size={26} /> : <Icon name={feature.type === "stack" ? "layers-triple" : "fire"} size={20} color={colors.arcadeRedDark} />}
+                    <Text style={styles.featureText}>{feature.type === "stack" ? "WILD EMPILHADO!" : T.featureText(feature)}</Text>
                   </Animated.View>
                 ) : null}
                 {cell > 0 ? (
                   <View style={styles.reels}>
                     {[0, 1, 2].map((col) => (
                       <Reel key={col} col={col} theme={T} cell={cell} syms={[grid[col], grid[3 + col], grid[6 + col]]}
-                        spinning={!stopped[col]} winSet={winCells} dimOthers={hasWin} locked={!!feature && feature.type !== "multiplier"} />
+                        spinning={!stopped[col]} winSet={winCells} dimOthers={hasWin} locked={feature?.type === "respin"} />
                     ))}
+                    {feature?.type === "stack" && stopped[feature.col] ? (
+                      <Animated.View entering={ZoomIn.springify()} pointerEvents="none" testID="slot-stacked-wild"
+                        style={[styles.stackWild, { left: feature.col * (cell + GAP), width: cell, height: cell * 3 + 8 }]}>
+                        <LinearGradient colors={[colors.slotGoldLight, colors.gold, colors.slotGoldDark]} style={styles.stackInner}>
+                          <SlotSymbol theme={T} id={Object.keys(T.emoji)[0]} size={cell * 0.95} />
+                          <Text style={styles.stackText}>WILD</Text>
+                          <Text style={styles.stackSub}>EMPILHADO</Text>
+                        </LinearGradient>
+                      </Animated.View>
+                    ) : null}
                     {hasWin && res?.wins?.length ? <Beams lines={res.wins.map((w: any) => w.line)} cell={cell} /> : null}
                   </View>
                 ) : <View style={{ height: 260 }} />}
@@ -457,6 +471,10 @@ const styles = StyleSheet.create({
   cornerTL: { top: -6, left: -6 }, cornerTR: { top: -6, right: -6 }, cornerBL: { bottom: -6, left: -6 }, cornerBR: { bottom: -6, right: -6 },
   frame: { borderRadius: 22, padding: PAD, borderWidth: 2, borderColor: colors.slotGoldDark },
   reels: { flexDirection: "row", gap: GAP },
+  stackWild: { position: "absolute", top: 0, borderRadius: radius.md, borderWidth: 3, borderColor: colors.slotGoldLight, overflow: "hidden", shadowColor: colors.gold, shadowOpacity: 1, shadowRadius: 18, elevation: 14 },
+  stackInner: { flex: 1, alignItems: "center", justifyContent: "center", gap: 4 },
+  stackText: { color: colors.arcadeRedDark, fontSize: 26, fontWeight: "900", letterSpacing: 2 },
+  stackSub: { color: colors.arcadeRedDark, fontSize: 11, fontWeight: "900", letterSpacing: 2 },
   featureBanner: { position: "absolute", bottom: -24, alignSelf: "center", zIndex: 6, flexDirection: "row", alignItems: "center", gap: spacing.sm, backgroundColor: colors.gold, borderRadius: radius.pill, borderWidth: 3, paddingHorizontal: spacing.lg, paddingVertical: 4 },
   featureText: { color: colors.arcadeRedDark, fontWeight: "900", fontSize: 14 },
   beam: { position: "absolute", height: 8, borderRadius: 4, backgroundColor: colors.gold, opacity: 0.7, shadowColor: colors.gold, shadowOpacity: 1, shadowRadius: 12, shadowOffset: { width: 0, height: 0 } },

@@ -114,3 +114,8 @@ Google login (Emergent) · only real-time multiplayer (private rooms by code) ·
 - Fixed: admin PIN window never opened for promote/moderator/promoter actions (critical flag passed to api() instead of run()); admin gate scrolls in landscape.
 - Bigger poker cards, Portuguese poker terms, tap avatar -> player card (name + short ID), live chat only (no canned phrases), truco mão de onze shows your own hand + partner's hand to the onze team, detailed slot control per slot (paytable, profiles, caps, estimate, log), wallpaper + loading screen.
 - Not done yet: premium slot art refinement to the reference level, full Truco Vamos-style truco table mirror.
+
+## Iteration 40 (Dec 2026)
+- Slots: symbols fill the cells, "WILD empilhado" (5% chance a full reel turns wild, overlay slot-stacked-wild).
+- Truco landscape like Truco Vamos: hand at the bottom-center of the table, opponent top-right, vira top-left, actions stacked on the right.
+- Player card stats (GET /api/players/{uid}/stats). Removed promoter's code is freed for reuse.

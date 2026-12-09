@@ -431,6 +431,19 @@ async def resolve_request(req_id: str, body: ResolveIn, user=Depends(get_user)):
     return {"ok": True}
 
 
+@api.get("/players/{uid}/stats")
+async def player_stats(uid: str, user=Depends(get_user)):
+    """Public game counts for the player card (no balances or private data)."""
+    rows = await db.transactions.aggregate([
+        {"$match": {"user_id": uid, "kind": {"$in": ["truco_stake", "truco_win", "poker_buyin", "tournament_entry", "tournament_prize"]}}},
+        {"$group": {"_id": "$kind", "n": {"$sum": 1}, "rooms": {"$addToSet": "$room"}}}]).to_list(10)
+    k = {r["_id"]: r for r in rows}
+    n = lambda kind: k.get(kind, {}).get("n", 0)  # noqa: E731
+    return {"truco_games": n("truco_stake"), "truco_wins": n("truco_win"),
+            "poker_tables": len([x for x in k.get("poker_buyin", {}).get("rooms", []) if x]),
+            "tournaments": n("tournament_entry"), "tournament_prizes": n("tournament_prize")}
+
+
 @api.get("/wallet/transactions")
 async def my_transactions(user=Depends(get_user), limit: int = Query(50, ge=1, le=200)):
     txs = await db.transactions.find({"user_id": user["user_id"]}, {"_id": 0}).sort("created_at", -1).to_list(limit)

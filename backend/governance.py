@@ -668,7 +668,7 @@ async def upsert_agent(body: AgentIn, user=Depends(need("agents", critical=True)
     db = CTX["db"]
     t = await _target(body.user_id)
     code = body.code.upper()
-    if await db.users.find_one({"agent_code": code, "user_id": {"$ne": body.user_id}}):
+    if await db.users.find_one({"agent_code": code, "staff_role": "agent", "user_id": {"$ne": body.user_id}}):
         raise HTTPException(400, "Código já usado por outro promotor")
     upd = {"staff_role": "agent", "staff_active": t.get("staff_active", True) if t.get("staff_role") == "agent" else True,
            "agent_code": code, "commission_pct": body.commission_pct, "credit_limit": body.credit_limit, "can_adjust": body.can_adjust}
@@ -690,8 +690,11 @@ async def agent_active(uid: str, body: ActiveIn, user=Depends(need("agents", cri
 
 @router.delete("/admin/agents/{uid}")
 async def remove_agent(uid: str, user=Depends(need("agents", critical=True))):
-    await CTX["db"].users.update_one({"user_id": uid, "staff_role": "agent"}, {"$set": {"staff_role": None}})
-    await audit(user, "agent.remove", uid)
+    old = await CTX["db"].users.find_one({"user_id": uid, "staff_role": "agent"}, {"_id": 0, "agent_code": 1})
+    # free the code so it can be given to a new promoter (kept as history on the old account)
+    await CTX["db"].users.update_one({"user_id": uid, "staff_role": "agent"},
+                                     {"$set": {"staff_role": None, "former_agent_code": (old or {}).get("agent_code")}, "$unset": {"agent_code": ""}})
+    await audit(user, "agent.remove", uid, {"codigo_liberado": (old or {}).get("agent_code")})
     return {"ok": True}
 
 

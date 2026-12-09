@@ -205,13 +205,13 @@ const Tile = React.memo(function Tile({ theme, id, cell, win, dim, blur, locked,
   const st = useAnimatedStyle(() => ({ transform: [{ scale: p.value }, { rotate: `${(p.value - 1) * 40}deg` }] }));
   const wild = id === Object.keys(theme.emoji)[0];
   return (
-    <View testID={testID} style={{ width: cell, height: cell, padding: 3, opacity: dim ? 0.32 : 1 }}>
+    <View testID={testID} style={{ width: cell, height: cell, padding: 1.5, opacity: dim ? 0.32 : 1 }}>
       <LinearGradient colors={wild ? [colors.slotGoldLight, colors.gold, colors.slotGoldDark] : [colors.slotTileTop, theme.cell, colors.slotTileBottom]}
         style={[styles.tile, win && { borderColor: colors.slotGoldLight, borderWidth: 3, shadowColor: colors.gold, shadowOpacity: 1, shadowRadius: 16, elevation: 10 }, locked && { borderColor: theme.accent }]}>
         <View style={styles.shine} />
         <Animated.View style={[{ opacity: blur ? 0.7 : 1, transform: [{ scaleY: blur ? 1.12 : 1 }] }]}>
           <Animated.View style={st}>
-            <SlotSymbol theme={theme} id={id} size={cell * (wild ? 0.84 : 0.8)} />
+            <SlotSymbol theme={theme} id={id} size={cell * (wild ? 0.94 : 0.92)} />
           </Animated.View>
         </Animated.View>
         {wild && !blur ? <View style={styles.wildPlate}><Text style={styles.wildTag}>WILD</Text></View> : null}
@@ -291,7 +291,7 @@ const styles = StyleSheet.create({
   bulbs: { flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 10, height: 12, alignItems: "center" },
   bulb: { width: 8, height: 8, borderRadius: 4 },
   reel: { overflow: "hidden", borderRadius: radius.md, paddingVertical: 4 },
-  tile: { flex: 1, borderRadius: 14, alignItems: "center", justifyContent: "center", borderWidth: 1.5, borderColor: colors.slotShine, overflow: "hidden" },
+  tile: { flex: 1, borderRadius: 10, alignItems: "center", justifyContent: "center", borderWidth: 1.5, borderColor: colors.slotShine, overflow: "hidden" },
   shine: { position: "absolute", top: 0, left: 0, right: 0, height: "42%", backgroundColor: colors.slotShine, opacity: 0.35, borderBottomLeftRadius: 30, borderBottomRightRadius: 30 },
   wildPlate: { position: "absolute", bottom: 3, backgroundColor: colors.arcadeRedDark, borderRadius: radius.pill, paddingHorizontal: 8, borderWidth: 1.5, borderColor: colors.slotGoldLight },
   wildTag: { fontSize: 10, fontWeight: "900", color: colors.slotGoldLight, letterSpacing: 1.5 },

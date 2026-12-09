@@ -137,6 +137,18 @@ def evaluate(g, grid, boost=1):
     return wins, mult * (FULL_MULT if full else 1) * (boost if wins else 1), full
 
 
+STACK_CHANCE = 0.05  # "WILD empilhado": a whole reel turns wild
+
+
+def stack_roll(g, rng, grid):
+    if rng.random() >= STACK_CHANCE:
+        return grid, 1, None
+    col = rng.randrange(3)
+    for r in range(3):
+        grid[r * 3 + col] = g["wild"]
+    return grid, 1, {"type": "stack", "col": col}
+
+
 def respin_feature(g, rng):
     """'Tigre Soltou a Carta': one symbol is locked; only it and wilds land, re-spinning until a line wins."""
     sym = rng.choices(g["ids"][1:], weights=g["weights"][1:])[0]
@@ -166,8 +178,10 @@ def feature_roll(g, rng, pct):
         if rng.random() * 100 < pct:
             sym, frames, grid = respin_feature(g, rng)
             return grid, 1, {"type": "respin", "symbol": sym, "frames": frames}
-        return draw(g, rng), 1, None
-    grid = draw(g, rng)
+        return stack_roll(g, rng, draw(g, rng))
+    grid, _b, stack = stack_roll(g, rng, draw(g, rng))
+    if stack:
+        return grid, 1, stack
     # Dragão Dourado: winning spins may get a multiplier (chance scales with the configured feature %)
     if line_wins(g, grid) and rng.random() * 100 < min(30.0, pct * 3):
         m = rng.choice(MULTS)

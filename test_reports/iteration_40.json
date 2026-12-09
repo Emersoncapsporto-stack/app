@@ -1,0 +1,55 @@
+{
+  "summary": "Iter40: tested the stacked WILD on the slots (offline sim, live API and UI), the Truco landscape layout at 844x390 and 740x360 (1v1, 2v2, mão de onze), player-card stats (truco and poker), promoter code reuse, and a poker landscape regression. Found 1 bug and fixed it: the frontend never showed the stacked WILD. spinOnce in slot.tsx only called setFeature for 'respin' and 'multiplier', so the slot-stacked-wild overlay and the 'WILD EMPILHADO!' banner could never appear. I added a branch for 'stack' and re-exported web_dist. Backend: stack shows up in 4.82% of spins before the RTP gate, as designed, and the column is always all wild (0 bad of ~5.8k). After the gate, about 3.1-3.4% of spins show it, because winning stack spins rejected by the gate lose the tag. RTP holds: 96.3% at 300k spins against a 95% target (60k-spin runs gave 90-92%, which is variance). Live /api/slot/spin returned stack features on tiger and dragon. Truco: hand at bottom-center, cards tap to play, TRUCO/COBERTA/CORRER stacked on the right and working (TRUCO raised the value to 3, the opponent accepted), 2v2 left/right seats OK. Player card shows numbers and no private data. Promoter code reuse passes 6/6 pytest. Poker landscape is OK, apart from one minor overlap.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /api/players/{uid}/stats", "issue": "truco_games counts truco_stake debits, including starts that were refunded (truco_refund, server.py ~1026), so aborted starts inflate games played. Stake-0 games (if any) are never counted. An unknown uid returns 200 with all zeros instead of 404."},
+      {"endpoint": "slot.spin_outcome", "issue": "The stacked WILD shows on only ~3.1-3.4% of spins, not the advertised 5%: when a winning stack spin is rejected by the RTP gate, its feature tag is dropped. Acceptable, but the 5% in the copy/docs is the chance before the gate."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "slot.tsx spinOnce", "issue": "FIXED BY TESTER: a 'stack' feature never set feature state, so the overlay and banner never rendered. Added an else-if branch for r.feature.type === 'stack' (setFeature, alert sound, short pause). Verified with an intercepted spin response: overlay 84x260 covers the column and the banner reads WILD EMPILHADO!", "testID": "slot-stacked-wild", "priority": "HIGH (fixed)"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Truco landscape", "issues": [
+        "My hand is clipped at the bottom: handLand bottom:-18 pushes the cards past the viewport. At 844x390 the cards end at ~396px (scrollHeight 396; 401 in 2v2). At 740x360 they end at 366px, so ~6-11px of each card is cut off.",
+        "At 740x360 my played card in the trick area (y≈228-300) is slightly covered (~10px) by the top of my hand (y=290).",
+        "Bot banner in the right panel: the text is cut to 'Bot jogando por voc…', and at 740px the REASSUMIR pill runs past the banner's right edge."
+      ]},
+      {"screen": "Poker landscape 844x390", "issues": [
+        "Once the 3-stat HUD shows (VITÓRIA / CHANCE DO POTE / % MESA), poker-stats widens to x≈500 and overlaps the top-right opponent seat (seat-2 avatar and hole cards at x≈488-560)."
+      ]},
+      {"screen": "Slot landscape", "issues": ["The win strip text 'Sem prêmio — tente de no…' is truncated at 844x390."]},
+      {"screen": "Player card", "issues": ["The statSub captions use fontSize 9 (vitórias/partidas etc.), which is hard to read on a phone."]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iter40_stats_agents.py",
+    "/app/backend/tests/iter40_slot_stack_sim.py",
+    "/app/backend/tests/iter40_slot_api_stack.py",
+    "/app/test_reports/pytest/iter40.xml"
+  ],
+  "action_items": [
+    "Truco landscape: raise handLand (e.g. bottom: 0 or a small positive value, or smaller cards when winH < 380) so the hand is not clipped at 844x390 and 740x360, and so it does not cover the played card at the bottom of the trick area.",
+    "Poker landscape: keep poker-stats from overlapping the top-right seat when the 'CHANCE DO POTE' stat is shown (put it in the right rail or limit its width).",
+    "Truco bot banner in landscape: let the text wrap or shorten it, and keep the REASSUMIR pill inside the banner at 740px.",
+    "Optional: players/{uid}/stats should not count refunded truco starts (subtract truco_refund or count finished games) and should return 404 for an unknown uid.",
+    "Optional: decide whether the visible stacked-WILD rate (~3%) is fine or whether the copy should not promise 5%."
+  ],
+  "critical_code_review_comments": [
+    "governance.py is 761 lines and server.py is over 2400 lines: split them into modules (agents, slot admin, rooms).",
+    "remove_agent clears staff_role and agent_code, but players with agent_id pointing to the removed promoter stay linked to them. Check that this is intended, since a new promoter with the same code will not inherit those players.",
+    "The player-card stats aggregation runs once per card open. Make sure transactions has an index on (user_id, kind).",
+    "The stacked overlay picks the wild via Object.keys(T.emoji)[0]. This depends on key order in the theme map; it is correct for all 3 themes today, but it is fragile."
+  ],
+  "updated_files": ["/app/frontend/app/slot.tsx", "/app/backend/web_dist (re-exported)"],
+  "success_rate": {"backend": "100% (6/6 pytest + slot sim/API checks)", "frontend": "~90% (1 bug, fixed; minor layout issues)"},
+  "seed_data_creation": "Temporary truco rooms (X44EDL, AJ4RS7, R2ET9V, PV2G6B, 6SPT2X, PMTM62) and poker room ABE3CG, created with the existing helpers; all test tokens were made to leave. The agent test used user_test9 and user_test10; their agent fields were snapshotted and restored, and no agents remain. The slot spins cost the test_token_1 chips (fictitious).",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "To check the stacked WILD UI deterministically, intercept /api/slot/spin with page.route and set feature {type:'stack', col:0} (see the iter40 notes). The mão de onze panel could not be seen this run: the onze helper seats are flagged as bots immediately (no client connected), so the bot decides at once. Iter39 verified the panel. In poker, a tap on an opponent's avatar right after page load can be swallowed by a transient blind-chip animation layer; wait ~3s before tapping.",
+  "rca_of_issue": "Stacked WILD never visible: spinOnce (app/slot.tsx ~118-140) only set feature state for respin frames and multiplier. The backend returned feature {type:'stack', col}, but `feature` stayed null, so neither the overlay (gated on feature?.type==='stack') nor the banner rendered. Fix: add an else-if branch for 'stack' before the multiplier branch. Verified on dev (Metro) and in the exported web_dist bundle."
+}
