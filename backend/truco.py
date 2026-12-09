@@ -171,6 +171,7 @@ def act(g, seat, action, card=None, covered=False):
     elif action in ("accept", "run", "raise"):
         if not p or p["by_team"] == team:
             raise ValueError("Nada para responder")
+        g["answer"] = {"seat": seat, "action": action, "value": p["value"], "hand_no": g.get("hand_no")}  # who answered (voice)
         if action == "accept":
             g["value"] = p["value"]
             g["last_raise_team"] = p["by_team"]
@@ -287,7 +288,7 @@ def view(g, seat):
         return None
     out = {k: g.get(k) for k in ("variant", "scores", "dealer", "hand_no", "vira", "turn", "played", "last_trick",
                                  "tricks", "value", "pending", "last_raise_team", "phase", "last_result", "locked",
-                                 "winner_team", "deadline", "bots")}
+                                 "winner_team", "deadline", "bots", "answer")}
     out["bots"] = out["bots"] or []
     out["manilha"] = manilha_rank(g)
     out["turn_seconds"] = TURN_SECONDS

@@ -235,9 +235,9 @@ export function TrucoTable({ room, act, busy, onRematch, bottomInset, onResume, 
         ) : chat ? <View style={styles.chatFab} testID="truco-chat-fab">{chat}</View> : null}
         {!spectator && bots.includes(me) && st.phase !== "game_over" ? (
           <Pressable testID="truco-bot-banner" onPress={onResume} style={[styles.botBanner, land && styles.botBannerLand]}>
-            <Icon name="robot" size={22} color={colors.onSurfaceInverse} />
-            <Text style={styles.botText} numberOfLines={3}>Bot jogando por você</Text>
-            <View style={styles.botBtn}><Text style={styles.botBtnText}>REASSUMIR</Text></View>
+            <Icon name="robot" size={land ? 18 : 22} color={colors.onSurfaceInverse} />
+            <Text style={[styles.botText, land && { fontSize: 11 }]} numberOfLines={land ? 1 : 3}>{land ? "Bot jogando" : "Bot jogando por você"}</Text>
+            <View style={[styles.botBtn, land && styles.botBtnLand]}><Text style={styles.botBtnText}>REASSUMIR</Text></View>
           </Pressable>
         ) : null}
         {myOnze && st.phase === "playing" && !land ? (
@@ -250,25 +250,26 @@ export function TrucoTable({ room, act, busy, onRematch, bottomInset, onResume, 
               </View>
             ) : null}
             <View style={[styles.actions, land && styles.actionsLand]}>
-              <ArcadeButton testID="truco-onze-run" label="CORRER" sub="rival +1" tone="red" disabled={busy} onPress={() => act("onze_run")} />
-              <ArcadeButton testID="truco-onze-play" label="JOGAR" sub="vale 3" tone="green" disabled={busy} onPress={() => act("onze_play")} />
+              <ArcadeButton compact={land} testID="truco-onze-run" label="CORRER" sub="rival +1" tone="red" disabled={busy} onPress={() => act("onze_run")} />
+              <ArcadeButton compact={land} testID="truco-onze-play" label="JOGAR" sub="vale 3" tone="green" disabled={busy} onPress={() => act("onze_play")} />
             </View>
           </View>
         ) : null}
-        {n === 4 && !spectator && st.phase === "playing" ? <SignalBar code={room.code} partnerSignal={st.partner_signal} /> : null}
+        {/* landscape: no room for the signal bar while the bot banner shows (it would push the banner under the menu) */}
+        {n === 4 && !spectator && st.phase === "playing" && !(land && bots.includes(me)) ? <SignalBar code={room.code} partnerSignal={st.partner_signal} /> : null}
         {onze && !myOnze && st.phase === "playing" ? <Text style={styles.waitText}>Rivais decidindo a mão de onze... {left}s</Text> : null}
 
         {pending ? (
           <View testID="truco-pending-banner">
-            <Text style={styles.pendingText}>
-              {seatName(pending.by_seat)} pediu {CALL_NAME[pending.value] ?? pending.value}! (vale {pending.value})
+            <Text style={styles.pendingText} numberOfLines={land ? 1 : 2}>
+              {land ? `${CALL_NAME[pending.value] ?? pending.value}! (vale ${pending.value})` : `${seatName(pending.by_seat)} pediu ${CALL_NAME[pending.value] ?? pending.value}! (vale ${pending.value})`}
             </Text>
             {iRespond ? (
               <View style={[styles.actions, land && styles.actionsLand]}>
-                <ArcadeButton testID="truco-run-button" label="CORRER" tone="red" disabled={busy} onPress={() => act("run")} />
-                <ArcadeButton testID="truco-accept-button" label="ACEITAR" tone="green" disabled={busy} onPress={() => act("accept")} />
+                <ArcadeButton compact={land} testID="truco-run-button" label="CORRER" tone="red" disabled={busy} onPress={() => act("run")} />
+                <ArcadeButton compact={land} testID="truco-accept-button" label="ACEITAR" tone="green" disabled={busy} onPress={() => act("accept")} />
                 {pending.value < 12 ? (
-                  <ArcadeButton testID="truco-raise-button" label={CALL_NAME[st.next_value] ?? "+"} sub="AUMENTAR" tone="purple" disabled={busy} onPress={() => act("raise")} />
+                  <ArcadeButton compact={land} testID="truco-raise-button" label={CALL_NAME[st.next_value] ?? "+"} sub="AUMENTAR" tone="purple" disabled={busy} onPress={() => act("raise")} />
                 ) : null}
               </View>
             ) : (
@@ -292,18 +293,18 @@ export function TrucoTable({ room, act, busy, onRematch, bottomInset, onResume, 
           <>
             {onze ? null : myTurn ? (
               <View style={[styles.actions, land && styles.actionsLand]}>
-                <ArcadeButton testID="truco-call-button" label={canCall ? CALL_NAME[st.next_value] ?? "TRUCO" : st.locked ? "SEM TRUCO" : "TRUCO"}
+                <ArcadeButton compact={land} testID="truco-call-button" label={canCall ? CALL_NAME[st.next_value] ?? "TRUCO" : st.locked ? "SEM TRUCO" : "TRUCO"}
                   tone="gold" disabled={!canCall || busy} onPress={() => act("truco")} />
                 {tricksDone >= 1 ? (
-                  <ArcadeButton testID="truco-cover-button" label="COBERTA" sub={cover ? "toque na carta" : "carta virada"} tone="blue" active={cover}
+                  <ArcadeButton compact={land} testID="truco-cover-button" label="COBERTA" sub={cover ? "toque na carta" : "carta virada"} tone="blue" active={cover}
                     disabled={busy} onPress={() => setCover((c) => !c)} />
                 ) : null}
-                <ArcadeButton testID="truco-fold-button" label="CORRER" sub={`rival +${st.value}`} tone="red" disabled={busy} onPress={() => act("fold")} />
+                <ArcadeButton compact={land} testID="truco-fold-button" label="CORRER" sub={`rival +${st.value}`} tone="red" disabled={busy} onPress={() => act("fold")} />
               </View>
             ) : (
               <Text style={styles.turnText} testID="truco-turn-indicator">{pending ? "" : `Vez de ${seatName(st.turn)} · ${left}s`}</Text>
             )}
-            {myTurn ? <Text style={[styles.turnText, { color: colors.gold }]} testID="truco-turn-indicator">Sua vez · toque ou arraste a carta · {left}s</Text> : null}
+            {myTurn && !bots.includes(me) ? <Text style={[styles.turnText, { color: colors.gold }]} testID="truco-turn-indicator">Sua vez · toque ou arraste a carta · {left}s</Text> : null}
             {land ? null : handEl}
           </>
         ) : null}
@@ -332,8 +333,8 @@ export function TrucoTable({ room, act, busy, onRematch, bottomInset, onResume, 
               ) : null}
             </View>
             <View style={[styles.actions, styles.onzeActions]}>
-              <ArcadeButton testID="truco-onze-run" label="CORRER" sub="rival +1" tone="red" disabled={busy} onPress={() => act("onze_run")} />
-              <ArcadeButton testID="truco-onze-play" label="JOGAR" sub="vale 3" tone="green" disabled={busy} onPress={() => act("onze_play")} />
+              <ArcadeButton compact={land} testID="truco-onze-run" label="CORRER" sub="rival +1" tone="red" disabled={busy} onPress={() => act("onze_run")} />
+              <ArcadeButton compact={land} testID="truco-onze-play" label="JOGAR" sub="vale 3" tone="green" disabled={busy} onPress={() => act("onze_play")} />
             </View>
           </Animated.View>
         </View>
@@ -521,6 +522,7 @@ const styles = StyleSheet.create({
   botBanner: { flexDirection: "row", alignItems: "center", gap: spacing.xs, backgroundColor: colors.neonCyan, borderRadius: radius.md, padding: spacing.xs, marginHorizontal: spacing.xs, marginBottom: spacing.sm, minHeight: 48 },
   botText: { flex: 1, color: colors.onSurfaceInverse, fontWeight: "800", fontSize: 12 },
   botBtn: { backgroundColor: colors.onSurfaceInverse, borderRadius: radius.pill, paddingHorizontal: spacing.md, height: 32, justifyContent: "center" },
+  botBtnLand: { paddingHorizontal: spacing.sm },
   botBtnText: { color: colors.neonCyan, fontWeight: "900", fontSize: 12 },
   root: { flex: 1 },
   rootLand: { flexDirection: "row" },
@@ -533,13 +535,13 @@ const styles = StyleSheet.create({
   sigPartner: { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: colors.gold, borderRadius: radius.pill, paddingHorizontal: spacing.md, paddingVertical: 4 },
   sigPartnerText: { color: colors.onSurfaceInverse, fontWeight: "900", fontSize: 13 },
   rimLand: { borderRadius: 120, marginTop: 4 },
-  bottomLand: { width: "30%", maxWidth: 280, justifyContent: "flex-end", paddingTop: 104 },
+  bottomLand: { width: "30%", maxWidth: 280, justifyContent: "flex-end", paddingTop: 58 },
   handLand: { position: "absolute", bottom: -4, left: 0, right: 0, alignItems: "center", zIndex: 6 },
   handRowLand: { minHeight: 0, paddingTop: 0 },
   bottomSeatLand: { left: "14%", bottom: spacing.sm },
   topSeatLand: { top: spacing.sm, right: "16%" },
   viraBoxLand: { top: "12%", left: "16%" },
-  landMenu: { position: "absolute", top: 58, right: 0, flexDirection: "row", flexWrap: "wrap", gap: spacing.xs, justifyContent: "flex-end", zIndex: 5 },
+  landMenu: { position: "absolute", top: 6, right: 0, flexDirection: "row", flexWrap: "wrap", gap: spacing.xs, justifyContent: "flex-end", zIndex: 5 },
   landChat: { alignItems: "center", justifyContent: "center", marginTop: spacing.xs },
   rim: { flex: 1, margin: spacing.sm, borderRadius: 150, borderWidth: 4, borderColor: colors.neonCyan, padding: 3, backgroundColor: colors.navyBottom,
     shadowColor: colors.neonCyan, shadowOpacity: 0.9, shadowRadius: 16, shadowOffset: { width: 0, height: 0 }, elevation: 12 },
@@ -567,7 +569,7 @@ const styles = StyleSheet.create({
   partnerLabel: { color: colors.onSurfaceTertiary, fontSize: 11, fontWeight: "700", marginRight: 4 },
   actions: { flexDirection: "row", gap: spacing.sm },
   onzeActions: { width: "100%", maxWidth: 440 },
-  actionsLand: { flexDirection: "column", gap: 6 },
+  actionsLand: { flexDirection: "column", gap: 4 },
   onzeOverlay: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.overlay, alignItems: "center", justifyContent: "center", zIndex: 40, padding: spacing.sm },
   onzeCard: { width: "92%", maxWidth: 640, backgroundColor: colors.hudNavy, borderRadius: radius.lg, borderWidth: 3, borderColor: colors.gold, padding: spacing.md, gap: spacing.sm, alignItems: "center" },
   onzeTitle: { color: colors.gold, fontSize: 26, fontWeight: "900", letterSpacing: 3 },

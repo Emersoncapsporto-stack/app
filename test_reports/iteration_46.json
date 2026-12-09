@@ -1,0 +1,56 @@
+{
+  "summary": "Iter46 retest of the iter45 open items (backend and frontend, landscape web preview 740x360 and 844x390). BACKEND 8/8 pytest pass (new test_iter46_invites.py with 5 tests, plus test_iter45_answer_invites.py with 3). POST /api/invites works for friend invites (200, shown only to that friend in the feed), non-friends get 400, lobby invites work (200, then 429 within a minute), a player not seated gets 400 and a missing room_code gets 422. GET /api/invites/feed is fine. The duplicate POST /invites route is gone. VOICES (one 2p hand, the opponent team forced to 10, HTMLMediaElement.play hooked and each clip returned 206): the opponent's TRUCO that closes the game played tv_fecha_f, the host's SEIS (not closing) played tv_seis_m, the opponent's NOVE (closing) played tv_nove_f and not fecha, the host's DOZE played tv_doze_m, and accepting 12 played tv_podejogar_f. PASS. LANDSCAPE: the bot banner was frozen in place with a Mongo deadline. 2p already passed: at 740x360 the banner top is at y=55 while answering a truco call and y=84 with 3 action buttons; at 844x390 it is at y=85 and y=114. The pending label is 1 line ('TRUCO! (vale 3)'), and 'Sua vez' is hidden while the bot plays and comes back after REASSUMIR. 4p FAILED as delivered: the signal bar (44px) pushed the banner under the menu row. Measured tops: y=3 at 740x360 while answering (REASSUMIR could not be tapped, elementFromPoint returned the menu), y=32 at 740x360 with 3 buttons, and y=33 at 844x390 while answering. I fixed it by hiding the signal bar in landscape while the bot banner shows. After the fix, 4p matches 2p (55, 84, 85, 114) and the signal bar comes back after REASSUMIR. 'Bot jogando' was cut off ('Bot jog…') at 740 wide. I fixed it with a smaller REASSUMIR pill padding and an 11px label in landscape. Taps work: REASSUMIR clears bots, ACEITAR records the answer as accept, SEIS raises. All action button centres hit themselves. INVITE BANNER at 740 wide: 2 lines, full text, not truncated. Examples: 'Tester 11 chama todo mundo · Truco 1x1 Paulista · mesa de 1 ficha · 1 lugar' (singular OK). The close button is 44x44, closing it shows the next invite, and Entrar opens /room/CODE. BUG found and fixed: the poker blinds were computed client side as stake/2. That showed 'blinds 2,50/5' when the server uses 2/5, and 'blinds 0,03/0,05' on the 0.02/0.05 micro table. The feed now returns sb and the banner uses it, so it now shows 'blinds 2/5' and 'blinds 0,02/0,05'. BUG found and fixed: a finished truco room with state=null (everyone left) showed a fully blank screen with no back button in landscape. Cause: fullTable hid the header and TrucoTable returned null. It now shows 'Esta mesa foi encerrada.' with Voltar (room-ended / room-ended-back), and the header stays visible. Web build re-exported to /app/backend/web_dist. No deprecated Expo packages were in the files reviewed.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /api/invites + POST /api/invites/{id}/dismiss (server.py ~1612-1636)", "issue": "Legacy and effectively dead. They read fields 'to', 'seen', 'created_at', 'code' and 'invite_id', but POST /invites writes 'to_id', 'at', 'room_code' and 'iid'. So the home tab invite list ((tabs)/index.tsx:38, 153) is always empty. The top banner (feed) replaces it. Remove both endpoints and the home list, or align the field names."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "truco-table 4p landscape bot banner", "issue": "With the SignalBar, the bot banner was pushed under the menu row: top y=3 at 740x360 while answering a truco call (REASSUMIR could not be tapped), y=32 with 3 buttons, and y=33 at 844x390. FIXED by T1: SignalBar is hidden in landscape while the bot banner shows.", "testID": "truco-bot-banner", "priority": "HIGH (fixed)"},
+      {"component": "invite-banner poker blinds", "issue": "Small blind was computed as stake/2, which is wrong for odd stakes and micro tables (2,50/5 and 0,03/0,05). FIXED: the feed returns sb and the banner uses it.", "testID": "invite-banner", "priority": "MEDIUM (fixed)"},
+      {"component": "room/[code].tsx finished truco room", "issue": "A finished room with state=null rendered a blank screen with no navigation in landscape. FIXED: it now shows the room-ended view with a Voltar button.", "testID": "room-ended", "priority": "MEDIUM (fixed)"},
+      {"component": "truco-table bot banner text", "issue": "'Bot jogando' was cut off at 740 wide. FIXED: botBtnLand padding sm and an 11px label in landscape.", "testID": "truco-bot-banner", "priority": "LOW (fixed)"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Home (landscape)", "issues": ["The 'Instale o app' PWA modal appears about 2s after load and covers the invite banner, including its close button, until 'Agora não' is tapped. Consider showing it later, or not while an invite banner is visible."]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iter46_invites.py",
+    "/app/backend/tests/test_iter45_answer_invites.py",
+    "/app/backend/tests/ui_iter46_land_setup.py",
+    "/app/backend/tests/ui_iter46_invite_setup.py",
+    "/app/backend/tests/ui_iter46_voice.py",
+    "/app/test_reports/pytest/pytest_iter46.xml"
+  ],
+  "action_items": [
+    "Review T1's fixes: truco-table.tsx (SignalBar hidden in landscape while the bot banner shows; botBtnLand; 11px bot label), invite-banner.tsx (blinds from c.sb), server.py invite_feed (adds sb), room/[code].tsx (ended view for state=null).",
+    "LOW: remove or align the legacy GET /invites, POST /invites/{id}/dismiss and the home-tab invite list (field names don't match the live POST /invites, so the list is always empty).",
+    "LOW: delay or hide the PWA install modal while the invite banner is shown.",
+    "Do not publish (as requested)."
+  ],
+  "critical_code_review_comments": [
+    "server.py is 2560+ lines. Split it into routers (invites, friends, rooms, tournaments).",
+    "In the 4p landscape bottom column, the content height is barely under 360px (banner + pending + 3 buttons + chat). Any new element in that column will push the bot banner under the menu again. Consider a ScrollView or a hard height budget for bottomLand."
+  ],
+  "updated_files": [
+    "/app/frontend/src/components/truco-table.tsx",
+    "/app/frontend/src/components/invite-banner.tsx",
+    "/app/frontend/app/room/[code].tsx",
+    "/app/backend/server.py",
+    "/app/backend/web_dist (re-exported)",
+    "/app/backend/tests/test_iter46_invites.py",
+    "/app/backend/tests/ui_iter46_land_setup.py",
+    "/app/backend/tests/ui_iter46_invite_setup.py",
+    "/app/backend/tests/ui_iter46_voice.py"
+  ],
+  "success_rate": {"backend": "100% (8/8)", "frontend": "100% after T1 fixes (4p landscape banner, blinds and the finished-room screen failed before the fixes)"},
+  "seed_data_creation": "Test rooms only: tokens 1-4, 5-7, 7-8 and 9-11 created rooms. Everyone left them, and /rooms/mine is empty for tokens 1-12. The friend pair user_test5<->user_test6 was inserted only if missing and was then removed. Invites from the pytest room were deleted by room_code and from_id. The lobby invites from the banner setup expire after 90s and point to finished rooms. Genders were restored: user_test7 and user_test8 were 'm' before and are 'm' now. The backend was restarted once (this resets the in-memory rate limits and PIN lockouts).",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Landscape layout: python tests/ui_iter46_land_setup.py new 2|4, then call or turn (bot on my seat, deadline frozen 15 min), then cleanup. Viewer test_token_1. Measure tops of truco-bot-banner and room-share. Voices: rm -f /tmp/iter46_voice_go; python tests/ui_iter46_voice.py 70 &. The browser opens /room/$(cat /tmp/iter46_voice_code) as test_token_7, clicks once, then writes /tmp/iter46_voice_go. Hook HTMLMediaElement.play to log tv_* clips. Invite banner: python tests/ui_iter46_invite_setup.py (viewer test_token_12; lobby rate limit is 1 per minute per host), dismiss the 'Agora não' PWA modal first, then cleanup."
+}

@@ -1588,8 +1588,18 @@ async def invite_feed(user=Depends(get_user)):
         return {"invites": []}
     since = time.time() - 90
     rows = await db.invites.find({"at": {"$gte": since}, "from_id": {"$ne": user["user_id"]},
-                                  "$or": [{"to_id": None}, {"to_id": user["user_id"]}]}, {"_id": 0}).sort("at", -1).to_list(5)
-    return {"invites": rows}
+                                  "$or": [{"to_id": None}, {"to_id": user["user_id"]}]}, {"_id": 0}).sort("at", -1).to_list(10)
+    codes = list({r["room_code"] for r in rows})
+    rooms = {r["code"]: r async for r in db.rooms.find({"code": {"$in": codes}}, {"_id": 0, "code": 1, "seats": 1, "status": 1, "variant": 1, "max_players": 1, "cents": 1, "state.sb": 1})}
+    out = []
+    for r in rows:  # hide invites to tables that filled up or closed
+        rm = rooms.get(r["room_code"])
+        if not rm or rm["status"] == "finished" or all(rm["seats"]):
+            continue
+        out.append({**r, "variant": rm.get("variant"), "players": rm.get("max_players"), "cents": bool(rm.get("cents")),
+                    "sb": (rm.get("state") or {}).get("sb") if r["game"] == "poker" else None,
+                    "free": sum(1 for s in rm["seats"] if not s)})
+    return {"invites": out[:5]}
 
 
 @api.delete("/friends/{friend_id}")
@@ -1597,24 +1607,6 @@ async def remove_friend(friend_id: str, user=Depends(get_user)):
     # Removing a friendship is an explicit user action, narrowly filtered to this pair.
     await db.friends.delete_many({"$or": [{"user_id": user["user_id"], "friend_id": friend_id},
                                           {"user_id": friend_id, "friend_id": user["user_id"]}]})
-    return {"ok": True}
-
-
-class InviteIn(BaseModel):
-    friend_id: str
-    code: str
-
-
-@api.post("/invites")
-async def send_invite(body: InviteIn, user=Depends(get_user)):
-    if not await db.friends.find_one({"user_id": user["user_id"], "friend_id": body.friend_id}):
-        raise HTTPException(403, "Só é possível convidar amigos")
-    room = await load_room(body.code.upper())
-    if seat_of(room, user["user_id"]) is None:
-        raise HTTPException(403, "Você precisa estar na mesa")
-    await db.invites.insert_one({"invite_id": uuid.uuid4().hex[:12], "to": body.friend_id, "from": user["user_id"],
-                                 "from_name": user.get("name"), "code": room["code"], "game": room["game"],
-                                 "variant": room["variant"], "seen": False, "created_at": now_utc()})
     return {"ok": True}
 
 

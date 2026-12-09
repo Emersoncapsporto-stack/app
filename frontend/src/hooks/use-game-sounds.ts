@@ -37,19 +37,22 @@ export function useGameSounds(room: any) {
       const alt = (st.hand_no ?? 0) % 2 === 0;  // same pick for everyone at the table
       if (st.pending && (!ps.pending || ps.pending.value !== st.pending.value)) {
         const v = st.pending.value;
-        if (v <= 6) trucoVoice(closes(st.pending) ? "fecha" : v === 6 ? "seis" : "truco", voiceOf(st.pending.by_seat));
+        // 9 and 12 always have their own shout; "Truco fecha" is for truco/seis calls that would close the game
+        const line = v === 12 ? "doze" : v === 9 ? "nove" : closes(st.pending) ? "fecha" : v === 6 ? "seis" : "truco";
+        trucoVoice(line, voiceOf(st.pending.by_seat));
         return trucoSfx("call", v);
       }
       const ended = (st.phase === "hand_over" || st.phase === "game_over") && ps.phase === "playing";
       const ranAway = ended && String(st.last_result?.reason ?? "").startsWith("correu");
-      const answerer = ps.pending ? (ps.pending.by_seat + 1) % n : undefined;
+      // the seat that really answered (server records it); fallback: next seat after the caller
+      const answerer = st.answer && st.answer.hand_no === ps.hand_no ? st.answer.seat : ps.pending ? (ps.pending.by_seat + 1) % n : undefined;
       if (ranAway) {
         trucoSfx("correu");
         trucoVoice(alt ? "tofora" : "vounada", voiceOf(answerer ?? (st.last_result?.winner_team === 0 ? 1 : 0)));
       }
       // call accepted: the pending call is gone and the hand goes on
       if (!ranAway && ps.pending && !st.pending && st.phase === "playing" && st.hand_no === ps.hand_no) {
-        trucoVoice(closes(ps.pending) ? "podefechar" : alt ? "desce" : "podejogar", voiceOf(answerer));
+        trucoVoice(ps.pending.value <= 6 && closes(ps.pending) ? "podefechar" : alt ? "desce" : "podejogar", voiceOf(answerer));
       }
       if (st.phase === "game_over" && ps.phase !== "game_over") {
         const fin = () => trucoSfx(!seated ? "hand_win" : st.winner_team === myTeam ? "victory" : "defeat");

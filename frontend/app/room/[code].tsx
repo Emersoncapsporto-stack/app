@@ -86,7 +86,9 @@ export default function RoomScreen() {
   const showLobby = room.status === "waiting" || (!seated && !room.tournament && room.game === "poker" && room.seats.some((s: any) => !s));
   const backToTournament = () => router.replace(`/tournament/${room.tournament}`);
   // landscape poker: the table takes the whole screen; back / leave / share move to the table's side rail
-  const fullTable = land && !showLobby;
+  // a finished table without state (everyone left) keeps the header so the player can go back
+  const ended = !showLobby && !room.state;
+  const fullTable = land && !showLobby && !ended;
   const share = () => shareApp(`Venha jogar ${LABEL[room.variant]} comigo! Código da mesa: ${room.code}`);
   const menu = (
     <>
@@ -174,6 +176,11 @@ export default function RoomScreen() {
             <Text style={styles.secureText}>Dealer automático no servidor · embaralhamento criptográfico · cartas ocultas</Text>
           </View>
         </ScrollView>
+      ) : ended ? (
+        <View style={[styles.centered, { flex: 1 }]} testID="room-ended">
+          <Text style={styles.waitText}>Esta mesa foi encerrada.</Text>
+          <Button testID="room-ended-back" label="Voltar" variant="ghost" onPress={goBack} style={{ marginTop: spacing.lg }} />
+        </View>
       ) : room.game === "truco" ? (
         <TrucoTable room={room} act={act} busy={busy} bottomInset={insets.bottom} onResume={() => call("/resume")} chat={chatBtn} menu={fullTable ? menu : undefined}
           onRematch={room.tournament ? backToTournament : () => call("/rematch")} />

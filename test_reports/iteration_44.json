@@ -1,0 +1,27 @@
+{
+  "summary": "Iter44 focused retest (frontend, landscape web preview, 740x360 and 844x390). (1) Truco landscape menu vs bot banner: NOT FIXED, and there is a new regression. The menu row can no longer be pushed off screen (room-back is always at y=58), and room-share is tappable without force. But landMenu is now absolute (top 58, zIndex 5) and paddingTop 104 does not reserve space: bottomLand is justifyContent flex-end, so when the panel content is taller than the space left, it grows upward under the menu. Measured: (a) 740x360, bot banner + TRUCO + COBERTA + CORRER: TRUCO is at y=66-124 and the menu at y=58-102. elementFromPoint at the TRUCO centre returns room-back, so tapping TRUCO goes back. (b) 740x360, no bot + TRUCO + COBERTA + CORRER (normal play): same overlap, the menu covers the TRUCO label. (c) 740x360, bot banner + TRUCO + CORRER: the banner (y=72-118) is half covered by the menu. (d) 844x390, bot banner + 3 buttons: the banner (y=58-98) is under the menu, the REASSUMIR pill is hidden, and the banner centre hits room-back. 844x390 with 2 buttons and no bot is fine. REASSUMIR works (the banner disappears after tapping it, when it is reachable). The chat button (y=300 / 330) and the scoreboard do not overlap the actions. (2) Full waiting room (2/2): no room-invite and no 'Convidar amigos ou o salão', for both the host and the guest, at both sizes. With 1/2 seated, room-invite shows for the host. PASS. (3) Regression: the hand and played cards are visible. The mão de onze overlay is full screen at both sizes and the JOGAR/CORRER centres hit themselves. PASS.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Truco landscape right panel (landMenu absolute vs bottomLand flex-end)", "issue": "The absolute landMenu (top 58, zIndex 5) overlaps the panel content whenever that content is taller than height-104-paddingBottom. 740x360 with 3 action buttons (with or without the bot banner): the menu covers the TRUCO button and a tap at the TRUCO centre hits room-back (goes back). 844x390 and 740x360 with the bot banner: the banner and REASSUMIR are under room-back/leave/share. Content height at 740x360 is about 320px (banner 50, 3x58 buttons, gaps, 28px hint, 56px chat) but only about 248px is free below the menu. Reference: frontend/src/components/truco-table.tsx:536 (bottomLand), :542 (landMenu), :520 (botBannerLand).", "testID": "truco-call-button / truco-bot-banner / room-back", "priority": "HIGH"}
+    ],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/ui_iter31_truco_setup.py", "/app/backend/tests/ui_iter43_waiting_invite_setup.py", "/app/backend/tests/ui_iter41_onze_setup.py"],
+  "action_items": [
+    "HIGH: Make the truco landscape right panel fit below the menu. Suggested fix: (1) Move landMenu to top 8. The right panel is empty above y=58, because the scoreboard ends at x=518/591 and the panel starts at x=530/603. Then set bottomLand paddingTop to about 60. (2) In landscape, put the chat button in the menu row as a 44px icon instead of the 198x52 landChat pill. (3) Give ArcadeButton a compact landscape height (about 46-48 instead of 58). Optionally hide the 'Sua vez · toque...' hint while the bot banner shows. Check bot banner + TRUCO + COBERTA + CORRER at 740x360: elementFromPoint at each button centre must return the button itself. Also check the 4p game, where the SignalBar adds more height."
+  ],
+  "critical_code_review_comments": [
+    "paddingTop on a flex-end column does not stop overflowing children from rendering above the padding box. Overflow grows upward, so an absolute menu placed in the padding area gets covered by content (or covers it, because of zIndex 5).",
+    "Invite visibility fix is correct at both places: room/[code].tsx:96 (rail) and :171 (waiting lobby) both gate on room.seats.some(s => !s)."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "N/A", "frontend": "67% (2 of 3 features pass; landscape menu/banner overlap still broken)"},
+  "seed_data_creation": "Temporary truco rooms 8C8E9C, Z8Z6ET, TL8EJD and HCXT48 (all left/finished). The iter43 friendship 11-9 was removed.",
+  "retest_needed": true,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "To catch the bot banner and action buttons together: run python tests/ui_iter31_truco_setup.py 280 (host test_token_7). Open /room/CODE at 740x360, then poll every 100ms until truco-bot-banner and truco-call-button are both present (the bot takes over after the 15s turn timeout and plays 1.6s into each of your turns). Check overlap with document.elementFromPoint at the button centres, not only with bounding boxes. The onze helper rooms are not left automatically, so leave them with tokens 1-4 and 5-6.",
+  "rca_of_issue": "bottomLand {justifyContent:'flex-end', paddingTop:104} plus landMenu {position:'absolute', top:58}. The children's total height (banner + 3 ArcadeButtons + hint + landChat) is larger than the column's content box, so with flex-end they overflow at the top into the padding and menu area. Repro: 740x360, my turn after the first trick, with or without the bot."
+}

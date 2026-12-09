@@ -1,0 +1,49 @@
+{
+  "summary": "Iter45 (backend and frontend, landscape web preview). BACKEND 3/3 pytest pass. answer {seat, action, value, hand_no} is stored after accept, raise and run, for the seat that really answered. A rejected raise at 12 (400) does not change it. GET /api/invites/feed returns variant, players and free, and drops the invite once the table fills. Inviting into a full room is refused. VOICES (network 206 for each clip): tv_truco_m, tv_seis_f, tv_nove_m (9 call, game not closing), tv_fecha_f (closing call by the female opponent), tv_podefechar_m (closing call accepted by the male host). Responder gender, 4p: seat 2 (m) called and seat 1 (f) answered. Accept played tv_desce_f / tv_podejogar_f, not the caller+1 fallback (seat 3, m). A bot at seat 3 that ran played tv_vounada_m, which is correct. PASS. LANDSCAPE: the iter44 HIGH regression is fixed. At 740x360 and 844x390, 2p and 4p (with the signal bar), with and without the bot banner, elementFromPoint at the centre of every action button (TRUCO/COBERTA/CORRER, CORRER/ACEITAR/SEIS) returns that button. The menu row (y 6-50) is always reachable. The scoreboard and chat do not overlap the actions. Still open (MEDIUM): when the bot banner is shown, its top runs under the menu row. Measured overlaps: 8px (740x360, 3 buttons), 10px (844x390 4p, 3 buttons) and 18px (740x360 truco response with the 2-line 'Tester pediu TRUCO! (vale 3)' label). In the 18px case the REASSUMIR pill (y 39-71) has its top-right corner under room-share; the banner centre still hits the banner. INVITES: the banner shows 'Tester 11 chama todo mundo · Truco 1x1 Paulista · mesa de 5 fichas · 1 lugar' and 'Poker Hold'em · mesa de 2 fichas · 1 lugar'. The text is truncated (numberOfLines 1, scrollWidth 473 > clientWidth 338), so on a 740px-wide phone the 'mesa de N fichas · 1 lugar' part is hidden behind an ellipsis. Close works. Entrar opens /room/CODE. After the second player joins, the truco invite is gone from the feed and the poker one stays. REGRESSION: the mão de onze overlay is full screen at 740x360 and 844x390 (4p shows the partner's cards), and the JOGAR/CORRER centres hit themselves. The truco hand is visible and poker invites work. PASS.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/invites, GET /api/invites (server.py:1554-1650)", "issue": "server.py has two @api.post('/invites') routes and two InviteIn classes. The second ones (1612/1617) are dead code because the first registered route wins. GET /api/invites (my_invites) queries the old schema (to/code/created_at), which the current inserts no longer write, so it always returns an empty list."},
+      {"endpoint": "truco.act raise (truco.py:174,183)", "issue": "g['answer'] is written before the raise cap check (value >= 12 raises ValueError). This is harmless today because the server drops the state on a 400 (verified), but the validation should come before the mutation."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "InviteBanner text", "issue": "The text has numberOfLines={1} and maxWidth 460, so at 740x360 the new info is cut off: 'Tester 11 chama todo mundo · Truco 1x1 Paulista · …'. The 'mesa de N fichas · 1 lugar' part (user requirement 3) is not visible. Fix: allow 2 lines (game on line 1, stake and seats on line 2) or shorten it, e.g. '<name> chama · Truco 1x1 Paulista · 5 fichas · 1 lugar'. Reference: frontend/src/components/invite-banner.tsx:46-47.", "testID": "invite-banner", "priority": "MEDIUM"},
+      {"component": "Truco landscape bot banner vs menu row", "issue": "The bot banner still slides under the absolute landMenu (top 6, 44px buttons, bottom y=50) when the panel is full. Overlap: 740x360 truco response with bot, 18px (banner y=32, top-right of the REASSUMIR pill hits room-share); 740x360 bot + 3 buttons, 8px (banner y=42); 844x390 4p bot + signal + 3 buttons, 10px (banner y=40). The action buttons are no longer affected. Reference: frontend/src/components/truco-table.tsx:520 (botBannerLand), :536 (bottomLand paddingTop 58), :542 (landMenu).", "testID": "truco-bot-banner", "priority": "MEDIUM"},
+      {"component": "InviteBanner stake for micro-stakes tables", "issue": "The feed returns cents:true, but the banner uses fmt(cur.stake), so a centavo table would show the raw value as 'mesa de 50 fichas' instead of 0,50. Use fmtUnit(cur.stake, cur.cents) as in room/[code].tsx. It also prints 'mesa de 1 fichas' (should be the singular 'ficha'). For poker the stake is the big blind, so 'blinds 1/2' would be clearer than 'mesa de 2 fichas'. Reference: invite-banner.tsx:47.", "testID": "invite-banner", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Invite banner", "issues": ["The close icon is 16x16 with hitSlop 10 (36px effective), below the 44px minimum.", "The toast covers the header's gift and sound buttons (y 3-43) for 7s."]},
+      {"screen": "Truco landscape panel", "issues": ["The 'Sua vez · toque ou arraste a carta · 14s' hint still shows while the bot is playing for you (contradicts the 'Bot jogando por você' banner).", "At 740 the bot banner text wraps to 3 lines ('Bot / jogando / por você')."]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iter45_answer_invites.py",
+    "/app/backend/tests/ui_iter45_truco4_voice.py",
+    "/app/backend/tests/ui_iter45_fecha.py",
+    "/app/backend/tests/ui_iter45_invite_setup.py",
+    "/app/test_reports/pytest/iter45.xml"
+  ],
+  "action_items": [
+    "MEDIUM: invite-banner.tsx:46. Make 'mesa de N fichas · N lugar(es)' visible on a phone in landscape: use 2 lines or shorter copy.",
+    "MEDIUM: truco-table.tsx landscape. Keep the bot banner below the menu (e.g. bottomLand paddingTop 58 plus overflow handling, hide the 'Sua vez' hint or the 'pediu' label while the bot banner shows, or move the banner into the menu row). Check at 740x360 that the bot banner and the truco response (CORRER/ACEITAR/SEIS) together have the banner top at y >= 52.",
+    "LOW: invite-banner.tsx:47. Use fmtUnit(cur.stake, cur.cents), use the singular 'ficha' for 1, and consider 'blinds' for poker.",
+    "LOW: remove the dead duplicate POST /invites, InviteIn and GET /invites in server.py:1612-1650.",
+    "INFO: tv_doze_m/f can never play. A 12 call always closes the game (score + 12 >= 12), so 'fecha' wins (use-game-sounds.ts:40). A 9 call also plays fecha whenever the calling team has 3 or more points. Confirm this is intended."
+  ],
+  "critical_code_review_comments": [
+    "use-game-sounds.ts:47. The answer.hand_no === ps.hand_no guard works for both accept and run, because hand_no only changes at the next deal.",
+    "sound.ts creates audio players lazily, so each clip is fetched only once per page. A network check only shows the first play of each clip.",
+    "Audio uses expo-audio (no deprecated expo-av)."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "100% (3/3)", "frontend": "85% (all core flows pass; 2 MEDIUM visual issues: banner text truncation and bot banner/menu overlap)"},
+  "seed_data_creation": "Temporary rooms 47LXB9, VGRX7L, LDYAGB (4p), CDSMU5, GX52FU, 8V85FG (fecha, state.scores forced in Mongo for these test rooms only), XDFYFP/6G2F4A (poker invite), the truco invite rooms, and onze 6EW6CH/7ZCD36. All were left. Genders of user_test2/8 were changed and then restored to 'm' (VOICE_OF refreshed). Lobby invites from user_test10/11 expire after 90s.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "The app is landscape-only (portrait shows 'Gire o celular'), so test at 740x360 and 844x390. Voice check: run python tests/ui_iter45_truco4_voice.py 150 20 (genders m,f,m,m), open the room as test_token_1 and capture .mp3 responses. For the fecha check: rm -f /tmp/iter45_fecha_go; python tests/ui_iter45_fecha.py 40 0.9, then the browser creates /tmp/iter45_fecha_go once the table is open. Invite banner: python tests/ui_iter45_invite_setup.py (viewer test_token_12), then 'fill' and 'cleanup'. Lobby invites are limited to 1 per minute per user (in memory).",
+  "rca_of_issue": "Remaining banner overlap: bottomLand is still justifyContent:flex-end with paddingTop 58. With the bot banner (46) + 2-line 'pediu' label + 3x48 buttons + chat (52), the content is taller than the space below the menu and grows upward under it. The action buttons now fit because of compact minHeight 44."
+}

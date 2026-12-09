@@ -129,3 +129,8 @@ Google login (Emergent) · only real-time multiplayer (private rooms by code) ·
 - Truco voices v2 (synthetic OpenAI TTS, male "ash"/female "coral", scripts/gen_truco_voices_v2.py): Tô fora/Vou nada, Desce aí parceiro/Pode jogar ladrão, Truco mêmo ladrão, Só com seis é seis ladrão, Truco fecha/Pode fechar. Voice follows the speaker's gender (seat.voice). Old "correu" clip removed.
 - Gender (Homem/Mulher) at /genero (after CPF, also for old accounts) and in edit-profile; PATCH /api/me {gender}.
 - Truco chat: big gold Chat button with unread badge. Friend requests (accept/decline). Table invites: friends or whole lobby (POST /api/invites, GET /api/invites/feed only for players not seated), top toast InviteBanner.
+
+## Iteration 44-45 (Dec 2026)
+- Truco voices: nove/doze in male/female (tv_nove_*, tv_doze_*); "Truco fecha"/"Pode fechar" for truco/seis calls that close the game; the answering voice comes from the seat that really answered (truco state.answer).
+- Invite banner: game + variant, stake (blinds for poker, cents aware), free seats, 2 lines; feed hides full/finished tables.
+- Truco landscape: menu at top of right panel, compact action buttons, short bot/pending labels.

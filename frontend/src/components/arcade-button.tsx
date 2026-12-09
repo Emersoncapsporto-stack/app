@@ -13,15 +13,15 @@ const TONES = {
   blue: [colors.teamBlue, colors.teamBlueDark],
 } as const;
 
-type Props = { label: string; sub?: string; tone: keyof typeof TONES; onPress: () => void; disabled?: boolean; testID: string; style?: ViewStyle; active?: boolean };
+type Props = { label: string; sub?: string; tone: keyof typeof TONES; onPress: () => void; disabled?: boolean; testID: string; style?: ViewStyle; active?: boolean; compact?: boolean };
 
 /** Glossy arcade-style game button (gradient body, highlight strip, chunky label). */
-export function ArcadeButton({ label, sub, tone, onPress, disabled, testID, style, active }: Props) {
+export function ArcadeButton({ label, sub, tone, onPress, disabled, testID, style, active, compact }: Props) {
   const dark = tone === "gold";
   return (
     <Pressable testID={testID} disabled={disabled} onPress={() => { tap(); onPress(); }}
       style={({ pressed }) => [styles.wrap, { opacity: disabled ? 0.4 : 1, transform: [{ scale: pressed ? 0.95 : 1 }] }, active && styles.active, style]}>
-      <LinearGradient colors={TONES[tone] as unknown as [string, string]} style={styles.body}>
+      <LinearGradient colors={TONES[tone] as unknown as [string, string]} style={[styles.body, compact && { minHeight: 44 }]}>
         <LinearGradient colors={["rgba(255,255,255,0.45)", "rgba(255,255,255,0)"]} style={styles.gloss} />
         <Text style={[styles.label, { color: dark ? colors.onSurfaceInverse : colors.onError }, label.length > 8 && { fontSize: label.length > 11 ? 12 : 14, letterSpacing: 0 }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{label}</Text>
         {sub ? <Text style={[styles.sub, { color: dark ? colors.onSurfaceInverse : colors.onError }]} numberOfLines={1}>{sub}</Text> : null}

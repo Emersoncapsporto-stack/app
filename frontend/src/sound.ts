@@ -25,6 +25,10 @@ const SOURCES = {
   p_allin: require("../assets/sounds/p_allin.mp3"),
   // Truco voice pack: recorded pt-BR bar-table lines
   // Truco voice pack v2: synthetic pt-BR voices (male/female, picked by the player's profile)
+  tv_nove_m: require("../assets/sounds/tv_nove_m.mp3"),
+  tv_doze_m: require("../assets/sounds/tv_doze_m.mp3"),
+  tv_nove_f: require("../assets/sounds/tv_nove_f.mp3"),
+  tv_doze_f: require("../assets/sounds/tv_doze_f.mp3"),
   tv_tofora_m: require("../assets/sounds/tv_tofora_m.mp3"),
   tv_vounada_m: require("../assets/sounds/tv_vounada_m.mp3"),
   tv_desce_m: require("../assets/sounds/tv_desce_m.mp3"),
@@ -177,7 +181,6 @@ export function trucoSfx(kind: TrucoSfx, value?: number) {
       call: () => {
         setTimeout(() => synth.cheer(), 250);  // the whole bar shouts along
         synth.impact(({ 3: 1, 4: 1, 6: 2, 9: 3, 10: 3, 12: 4 } as Record<number, number>)[value ?? 3] ?? 1);
-        if ((value ?? 3) > 6) setTimeout(() => play(VOICE[value ?? 3] ?? "truco"), 120);  // 9 / 12: classic shout
       },
       trick_win: () => synth.chime(),
       trick_lose: () => synth.slap(),
@@ -189,13 +192,13 @@ export function trucoSfx(kind: TrucoSfx, value?: number) {
     return calls[kind]();
   }
   const files: Record<TrucoSfx, SoundName> = {
-    deal: "deal", play: "card", call: (value ?? 3) > 6 ? VOICE[value ?? 3] ?? "truco" : "card", trick_win: "chips", trick_lose: "card",
+    deal: "deal", play: "card", call: "card", trick_win: "chips", trick_lose: "card",
     correu: "lose", hand_win: "chips", victory: "v_vitoria", defeat: "lose",
   };
   play(files[kind]);
 }
 
-export type TrucoLine = "tofora" | "vounada" | "desce" | "podejogar" | "truco" | "seis" | "fecha" | "podefechar";
+export type TrucoLine = "tofora" | "vounada" | "desce" | "podejogar" | "truco" | "seis" | "nove" | "doze" | "fecha" | "podefechar";
 
 /** a truco shout in the speaker's voice (m = homem, f = mulher) */
 export function trucoVoice(line: TrucoLine, gender?: string) {
