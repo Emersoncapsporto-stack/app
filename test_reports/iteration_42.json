@@ -1,0 +1,59 @@
+{
+  "summary": "Iter42: tested gender (signup /genero + edit-profile + PATCH /api/me), the seat voice and truco voice lines, friend requests (API + Friends screen + player card), table invites (API + room-invite modal + invite-banner across 3 browser contexts), the big truco Chat button with unread badge, and regressions (slot GIRO GRATIS, poker landscape pill, truco bot banner) at 844x390 and 740x360. Backend: 14/14 pytest pass. Frontend: the main flows work. I found and fixed 1 bug: the waiting-room 'Chamar amigos' sheet (invite-friends.tsx) still sent the old body {friend_id, code}. It got a silent 422 but the button showed 'Convidado' anyway; it now sends {room_code, friend_id}. Web build re-exported. Main open issue (HIGH): in landscape the top rail (back/leave/share/invite + big Chat) covers the RIVAL score box. Second gap: the lobby-wide invite is missing from the waiting room. A playing truco table is always full, so the room-invite button there always answers 400 'A mesa está cheia'.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "server.py:1603-1644", "issue": "Dead or duplicate code. A second `class InviteIn` (friend_id, code) and a second `@api.post('/invites')` are shadowed by the first route at line 1562, so they never run. The redefinition is confusing. GET /api/invites and POST /api/invites/{id}/dismiss read the old shape ('to', 'code', 'seen'), which no code creates any more."},
+      {"endpoint": "GET /api/invites/feed", "issue": "Does not filter rooms that became full or finished during the 90s window. The banner can send a player to a full table."},
+      {"endpoint": "room_view voice", "issue": "VOICE_OF is an in-memory dict filled in get_user. After a backend restart, or with more than one worker, a seat falls back to 'm' until that player makes a request. Safer: store the voice on the seat at join, or read users.gender in room_view."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Truco landscape top rail (room/[code].tsx menu + truco-table landMenu)", "issue": "The rail (room-back, room-leave, room-share, room-invite, then the 99px room-chat-button) is about 291px wide and spills over the scoreboard. At 844x390, room-back (x541-585) covers the RIVAL box (x519-583): the label shows as 'RI..AL' and the digit is partly hidden. At 740x360, back and leave (x437-529) cover the whole RIVAL box (x446-510), so the opponent's score cannot be read.", "testID": "truco-score-them", "priority": "HIGH"},
+      {"component": "Waiting room invites", "issue": "room-invite (with 'Chamar todo mundo do salão') only shows in the landscape full-table rail. The waiting room, where open seats exist, only has the old friend-only sheet. Truco cannot start with empty seats, so a playing truco table is always full and every invite from there returns 400 'A mesa está cheia'. In practice the lobby invite only works at poker tables.", "testID": "room-invite", "priority": "HIGH"}
+    ],
+    "integration_issues": [
+      {"flow": "Waiting-room 'Chamar amigos' (invite-friends.tsx)", "issue": "FIXED by T1. It sent {friend_id, code}, got a 422, and hid the error with .catch, so the button showed 'Convidado' even though nothing was sent. It now sends {room_code, friend_id} and only marks the friend as sent on success. Verified: POST 200 and the friend's /invites/feed contains the invite.", "affected_testIDs": ["invite-friends-button", "invite-<CODE>"]},
+      {"flow": "Home tab invites list", "issue": "(tabs)/index.tsx still polls GET /api/invites every 5s. That route returns only old-format invites, which nothing creates now, so the list is dead and the polling is wasted.", "affected_testIDs": ["invite-dismiss-<code>"]}
+    ],
+    "design_issues": [
+      {"screen": "Slot (landscape 844x390)", "issues": ["The GIRO GRÁTIS title is fully visible. The subtitle '1 por dia, em qualquer slot · vale aposta de 1' is cut with an ellipsis (scrollWidth 234 vs 181)."]},
+      {"screen": "Friends (landscape)", "issues": ["Incoming requests (Aceitar/Recusar) sit below the referral and add-friend blocks (y=468 on a 390px-tall screen), so the user must scroll to find them. There is no badge for pending requests on the lobby 'Amigos' chip."]},
+      {"screen": "Invite banner", "issues": ["Poker invites show fmt(stake), for example 'Poker 2', with no blinds or unit context. Cents rooms may show the wrong unit."]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iter42_gender_friends_invites.py",
+    "/app/backend/tests/ui_iter42_truco_voice.py",
+    "/app/backend/tests/ui_iter42_nogender_user.py",
+    "/app/backend/tests/ui_iter42_cleanup.py",
+    "/app/test_reports/pytest/iter42.xml"
+  ],
+  "action_items": [
+    "HIGH: Fix the landscape truco rail overlapping the RIVAL score at 844x390 and 740x360. Options: put back/leave/share in an overflow menu, use a smaller chat button in the rail, or reserve the rail width so the scoreboard ends before it.",
+    "HIGH: Add the InviteButton (lobby + friends) to the waiting room, where empty seats exist, or replace the old InviteFriendsButton with it. Consider hiding room-invite on full truco tables.",
+    "Remove the duplicate InviteIn class and the second POST /invites route (server.py:1603-1618). Remove or migrate the old GET /invites and dismiss routes and the home-tab polling in (tabs)/index.tsx.",
+    "'Truco fecha' only plays when the call value is 6 or less (use-game-sounds.ts: `if (v <= 6)`). A closing call at 9 or 12 plays the classic nove/doze clip. Apply closes() to every value if the spec means any closing call.",
+    "Run/accept voice in 2v2 uses answerer = (by_seat+1)%n, which can be the wrong opponent. Use the real responder seat if the backend can expose it (for example last_result.by_seat).",
+    "Invite feed: skip rooms that are full or finished. Persist the voice (or read gender) instead of the in-memory VOICE_OF."
+  ],
+  "critical_code_review_comments": [
+    "server.py has 2570+ lines. Split the friends/invites/profile routes into modules.",
+    "use-game-sounds.ts: the voice lines are de-duplicated per hand. A pending call answered in under 1s (faster than the 1s room poll) is never seen by other clients, so the call voice is skipped for them. This is acceptable for humans but worth knowing for bots.",
+    "expo-audio is used (no expo-av). v_correu is no longer referenced or bundled (verified: no file in web_dist), but assets/sounds/v_correu.mp3 is still on disk and can be deleted."
+  ],
+  "updated_files": [
+    "/app/frontend/src/components/invite-friends.tsx (payload fix + error handling)",
+    "/app/backend/web_dist (re-exported)",
+    "/app/backend/tests/test_iter42_gender_friends_invites.py (new)",
+    "/app/backend/tests/ui_iter42_truco_voice.py, ui_iter42_nogender_user.py, ui_iter42_cleanup.py (new helpers)"
+  ],
+  "success_rate": {"backend": "100% (14/14)", "frontend": "~85%: gender, voices, chat, friends, invites and the regressions pass; the score overlap and the missing waiting-room lobby invite fail"},
+  "seed_data_creation": "Temporary TEST user user_test_nogender / test_token_nogender (deleted). user_test8 and user_test10 were set to gender 'f' for the voice tests and set back to 'm'. All friendships, requests and invites created were removed with ui_iter42_cleanup.py. Note: the pytest fixture also clears friendships between pairs 9-11, 9-6, 11-6 and 10-11 (test users only) before it runs.",
+  "retest_needed": true,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Pytest needs `-n 0` (pytest.ini sets xdist). The current-user route is /api/auth/me (PATCH is /api/me). Voice test: `python tests/ui_iter42_truco_voice.py SECS [calls]` (host test_token_7 vs test_token_8; the opponent answers after 2.5s: accept on odd hands, run on even ones). Set the opponent's gender to 'f' first with PATCH /api/me and click truco-bot-banner to take over your seat. Capture *.mp3 responses (206) to check which tv_<line>_<m|f> loads; each clip loads only once per page. Lobby-invite UI test: use the poker landscape (ui_iter31_landscape_setup.py 6 1 200), because truco tables are full while playing. Use extra contexts via page.context.browser.new_context(). Verified voices: tv_truco_m/f, tv_podejogar_m/f, tv_tofora_f, tv_fecha_m, tv_podefechar_f.",
+  "rca_of_issue": "Invite 422: commit 5 changed InviteIn to {room_code, friend_id?}, but invite-friends.tsx (waiting room) kept {friend_id, code} and swallowed the error. Rail overlap: the new room-invite and the large Chat button were added to the absolutely positioned landMenu without shrinking the scoreboard width."
+}

@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { api, API_ORIGIN, authHeader } from "@/src/api";
 import { useAuth } from "@/src/auth";
+import { GenderPicker } from "@/src/components/gender-picker";
 import { Avatar, AVATAR_ICONS, Button, ErrorText, Icon } from "@/src/components/ui";
 import { colors, radius, spacing } from "@/src/theme";
 import { uploadForm } from "@/src/utils/upload";
@@ -16,6 +17,7 @@ export default function EditProfile() {
   const router = useRouter();
   const { user, refresh } = useAuth();
   const [name, setName] = useState(user?.name ?? "");
+  const [gender, setGender] = useState<string | null>(user?.gender ?? null);
   const [picture, setPicture] = useState<string | null>(user?.picture ?? null);
   const [err, setErr] = useState<string | null>(null);
   const [blocked, setBlocked] = useState(false);
@@ -54,7 +56,7 @@ export default function EditProfile() {
     setBusy(true);
     setErr(null);
     try {
-      await api("/me", { method: "PATCH", body: { name: name.trim(), ...(picture && picture !== user?.picture ? { picture } : {}) } });
+      await api("/me", { method: "PATCH", body: { name: name.trim(), ...(gender ? { gender } : {}), ...(picture && picture !== user?.picture ? { picture } : {}) } });
       await refresh();
       router.back();
     } catch (e: any) {
@@ -95,6 +97,8 @@ export default function EditProfile() {
         <Text style={styles.section}>Seu nome na mesa</Text>
         <TextInput testID="profile-name-input" value={name} onChangeText={(t) => { setErr(null); setName(t); }} maxLength={24}
           placeholder="Seu nome" placeholderTextColor={colors.muted} style={styles.input} returnKeyType="done" onSubmitEditing={save} />
+        <Text style={styles.section}>Gênero (só para a voz do truco, ninguém vê)</Text>
+        <GenderPicker value={gender} onChange={setGender} />
         <ErrorText message={err} testID="edit-profile-error" />
         <Button testID="save-profile-button" label="Salvar" icon="check" loading={busy} disabled={name.trim().length < 2 || uploading} onPress={save} />
       </KeyboardAwareScrollView>

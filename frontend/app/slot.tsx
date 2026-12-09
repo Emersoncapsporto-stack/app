@@ -302,7 +302,7 @@ export default function Slot() {
               <LinearGradient colors={[colors.arcadeGreen, colors.arcadeGreenDark]} style={styles.freeBtn}>
                 <Icon name="gift" size={22} color={colors.onSurface} />
                 <View style={{ flexShrink: 1 }}>
-                  <Text style={styles.freeTitle} numberOfLines={1}>GIRO GRÁTIS DO DIA</Text>
+                  <Text style={styles.freeTitle} numberOfLines={2}>GIRO GRÁTIS</Text>
                   <Text style={styles.freeSub} numberOfLines={1}>1 por dia, em qualquer slot · vale aposta de {c?.free_bet ?? 1}</Text>
                 </View>
               </LinearGradient>

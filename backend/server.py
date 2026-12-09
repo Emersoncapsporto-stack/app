@@ -169,7 +169,7 @@ def public_user(u):
             "cpf_set": bool(u.get("cpf")), "cpf_mask": f"***.***.{u['cpf'][6:9]}-{u['cpf'][9:]}" if u.get("cpf") else None, "role": u.get("role", "player"),
             "friend_code": u["user_id"].split("_")[-1][-6:].upper(), "referred_by": bool(u.get("referred_by")),
             "admin_role": gov.role_of(u), "agent_code": u.get("agent_code") if u.get("staff_role") == "agent" else None,
-            "agent_id": u.get("agent_id"), "status": u.get("status", "active")}
+            "agent_id": u.get("agent_id"), "status": u.get("status", "active"), "gender": u.get("gender")}
 
 
 async def get_user(request: Request):
@@ -191,7 +191,11 @@ async def get_user(request: Request):
         raise HTTPException(403, "Conta suspensa pela moderação")
     if not user.get("player_number"):
         user = await ensure_player_number(user)
+    VOICE_OF[user["user_id"]] = user.get("gender") or "m"
     return user
+
+
+VOICE_OF: dict = {}  # user_id -> "m"/"f": only used to pick the truco voice; never shown to other players
 
 
 async def get_promoter(user=Depends(get_user)):
@@ -440,7 +444,8 @@ async def player_stats(uid: str, user=Depends(get_user)):
     k = {r["_id"]: r for r in rows}
     n = lambda kind: k.get(kind, {}).get("n", 0)  # noqa: E731
     is_friend = bool(await db.friends.find_one({"user_id": user["user_id"], "friend_id": uid}))
-    return {"me": uid == user["user_id"], "is_friend": is_friend,
+    requested = bool(await db.friend_requests.find_one({"from_id": user["user_id"], "to_id": uid}))
+    return {"me": uid == user["user_id"], "is_friend": is_friend, "requested": requested,
             "truco_games": n("truco_stake"), "truco_wins": n("truco_win"),
             "poker_tables": len([x for x in k.get("poker_buyin", {}).get("rooms", []) if x]),
             "tournaments": n("tournament_entry"), "tournament_prizes": n("tournament_prize")}
@@ -575,7 +580,7 @@ def room_view(room, user_id):
     out["seats"] = [{"user_id": s["user_id"], "name": s["name"], "picture": s.get("picture"),
                      "stack": s.get("stack"), "out": s.get("out", False), "rebuys": s.get("rebuys", 0),
                      "addon_used": s.get("addon_used", False), "pending_add": s.get("pending_add", 0),
-                     "away": s.get("away", False), "buy_in": s.get("buy_in")}
+                     "away": s.get("away", False), "buy_in": s.get("buy_in"), "voice": VOICE_OF.get(s["user_id"], "m")}
                     if s else None for s in room["seats"]]
     out["my_seat"] = seat
     out["server_time"] = datetime.now(timezone.utc).timestamp()
@@ -1365,6 +1370,7 @@ AVATAR_ICONS = {"cat", "dog", "robot", "ninja", "crown", "cowboy", "alien", "sku
 class ProfileIn(BaseModel):
     name: Optional[str] = Field(None, min_length=2, max_length=24)
     picture: Optional[str] = Field(None, max_length=200)
+    gender: Optional[str] = Field(None, pattern="^(m|f)$")  # Homem / Mulher: picks the truco voice only
 
 
 @api.patch("/me")
@@ -1384,6 +1390,9 @@ async def update_profile(body: ProfileIn, user=Depends(get_user)):
         if not ok:
             raise HTTPException(400, "Foto inválida")
         upd["picture"] = pic
+    if body.gender is not None:
+        upd["gender"] = body.gender
+        VOICE_OF[user["user_id"]] = body.gender
     await db.users.update_one({"user_id": user["user_id"]}, {"$set": upd})
     return public_user(await db.users.find_one({"user_id": user["user_id"]}, {"_id": 0}))
 
@@ -1467,11 +1476,48 @@ class FriendIn(BaseModel):
     code: str = Field(min_length=4, max_length=12)
 
 
+async def _make_friends(a, b):
+    for x, y in ((a, b), (b, a)):
+        await db.friends.update_one({"user_id": x, "friend_id": y},
+                                    {"$setOnInsert": {"user_id": x, "friend_id": y, "created_at": now_utc()}}, upsert=True)
+    await db.friend_requests.delete_many({"$or": [{"from_id": a, "to_id": b}, {"from_id": b, "to_id": a}]})
+
+
+async def _request_friend(user, other):
+    """Friend request with accept/decline; if the other already asked you, it becomes a friendship at once."""
+    if await db.friends.find_one({"user_id": user["user_id"], "friend_id": other["user_id"]}):
+        raise HTTPException(400, "Vocês já são amigos")
+    if await db.friend_requests.find_one({"from_id": other["user_id"], "to_id": user["user_id"]}):
+        await _make_friends(user["user_id"], other["user_id"])
+        return {**_pub(other), "status": "friends"}
+    await db.friend_requests.update_one({"from_id": user["user_id"], "to_id": other["user_id"]},
+                                        {"$setOnInsert": {"rid": f"fr_{uuid.uuid4().hex[:12]}", "from_id": user["user_id"],
+                                                          "to_id": other["user_id"], "created_at": now_utc()}}, upsert=True)
+    return {**_pub(other), "status": "requested"}
+
+
 @api.get("/friends")
 async def list_friends(user=Depends(get_user)):
     ids = [f["friend_id"] async for f in db.friends.find({"user_id": user["user_id"]}, {"_id": 0})]
     users = await db.users.find({"user_id": {"$in": ids}}, {"_id": 0}).to_list(500)
-    return {"my_code": friend_code(user["user_id"]), "friends": sorted((_pub(u) for u in users), key=lambda x: x["name"])}
+    inc = await db.friend_requests.find({"to_id": user["user_id"]}, {"_id": 0}).to_list(100)
+    out = await db.friend_requests.find({"from_id": user["user_id"]}, {"_id": 0}).to_list(100)
+    us = {u["user_id"]: u async for u in db.users.find({"user_id": {"$in": [r["from_id"] for r in inc] + [r["to_id"] for r in out]}}, {"_id": 0})}
+    return {"my_code": friend_code(user["user_id"]), "friends": sorted((_pub(u) for u in users), key=lambda x: x["name"]),
+            "incoming": [{"rid": r["rid"], **_pub(us[r["from_id"]])} for r in inc if r["from_id"] in us],
+            "outgoing": [{"rid": r["rid"], **_pub(us[r["to_id"]])} for r in out if r["to_id"] in us]}
+
+
+@api.post("/friends/requests/{rid}/{action}")
+async def answer_friend_request(rid: str, action: str, user=Depends(get_user)):
+    r = await db.friend_requests.find_one({"rid": rid, "to_id": user["user_id"]})
+    if not r or action not in ("accept", "decline"):
+        raise HTTPException(404, "Pedido não encontrado")
+    if action == "accept":
+        await _make_friends(user["user_id"], r["from_id"])
+    else:
+        await db.friend_requests.delete_one({"rid": rid})
+    return {"ok": True}
 
 
 @api.post("/friends")
@@ -1487,10 +1533,7 @@ async def add_friend(body: FriendIn, user=Depends(get_user)):
                 break
     if not other:
         raise HTTPException(404, "Nenhum jogador com esse código")
-    for a, b in ((user["user_id"], other["user_id"]), (other["user_id"], user["user_id"])):
-        await db.friends.update_one({"user_id": a, "friend_id": b},
-                                    {"$setOnInsert": {"user_id": a, "friend_id": b, "created_at": now_utc()}}, upsert=True)
-    return _pub(other)
+    return await _request_friend(user, other)
 
 
 class FriendIdIn(BaseModel):
@@ -1505,10 +1548,48 @@ async def add_friend_by_id(body: FriendIdIn, user=Depends(get_user)):
     other = await db.users.find_one({"user_id": body.user_id}, {"_id": 0})
     if not other:
         raise HTTPException(404, "Jogador não encontrado")
-    for a, b in ((user["user_id"], other["user_id"]), (other["user_id"], user["user_id"])):
-        await db.friends.update_one({"user_id": a, "friend_id": b},
-                                    {"$setOnInsert": {"user_id": a, "friend_id": b, "created_at": now_utc()}}, upsert=True)
-    return _pub(other)
+    return await _request_friend(user, other)
+
+
+class InviteIn(BaseModel):
+    room_code: str
+    friend_id: Optional[str] = None  # None = open invite to everyone in the lobby
+
+
+_last_invite: dict = {}
+
+
+@api.post("/invites")
+async def send_invite(body: InviteIn, user=Depends(get_user)):
+    """Invite a friend, or everyone in the lobby, to your table (max 1 lobby invite per minute, 3 friend invites per minute)."""
+    room = await db.rooms.find_one({"code": body.room_code.upper()}, {"_id": 0})
+    if not room or seat_of(room, user["user_id"]) is None or room["status"] == "finished":
+        raise HTTPException(400, "Você precisa estar sentado na mesa para convidar")
+    if all(s for s in room["seats"]):
+        raise HTTPException(400, "A mesa está cheia")
+    now = time.time()
+    k = (user["user_id"], "lobby" if not body.friend_id else "friend")
+    recent = [t for t in _last_invite.get(k, []) if now - t < 60]
+    if len(recent) >= (1 if not body.friend_id else 3):
+        raise HTTPException(429, "Aguarde um minuto para convidar de novo")
+    if body.friend_id and not await db.friends.find_one({"user_id": user["user_id"], "friend_id": body.friend_id}):
+        raise HTTPException(400, "Só dá para convidar amigos")
+    _last_invite[k] = recent + [now]
+    inv = {"iid": f"inv_{uuid.uuid4().hex[:12]}", "from_id": user["user_id"], "from_name": user.get("name"), "to_id": body.friend_id,
+           "room_code": room["code"], "game": room["game"], "stake": room["stake"], "at": now}
+    await db.invites.insert_one({**inv})
+    return {"ok": True}
+
+
+@api.get("/invites/feed")
+async def invite_feed(user=Depends(get_user)):
+    """Invites shown at the top of the screen, only to players who are not seated in a game right now."""
+    if await db.rooms.find_one({"seats.user_id": user["user_id"], "status": {"$in": ["waiting", "playing"]}}, {"_id": 1}):
+        return {"invites": []}
+    since = time.time() - 90
+    rows = await db.invites.find({"at": {"$gte": since}, "from_id": {"$ne": user["user_id"]},
+                                  "$or": [{"to_id": None}, {"to_id": user["user_id"]}]}, {"_id": 0}).sort("at", -1).to_list(5)
+    return {"invites": rows}
 
 
 @api.delete("/friends/{friend_id}")

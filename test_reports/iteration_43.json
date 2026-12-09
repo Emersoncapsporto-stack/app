@@ -1,0 +1,38 @@
+{
+  "summary": "Iter43 retest of the iter42 HIGH issues (frontend, landscape web preview). (1) Truco landscape at 844x390 and 740x360: FIXED. The scoreboard (truco-scoreboard 0..591 / 0..518) ends before the menu row (x>=644 / x>=540, y=58-62), so RIVAL and the score are fully visible. truco-chat-fab sits at the bottom right (y 330 / 300) and does not cover TRUCO/COBERTA/CORRER, the pending ACEITAR/CORRER/SEIS buttons or the cards. Tapping Chat opens room-chat-sheet. The mão de onze overlay is fine at both sizes: it is full screen and JOGAR/CORRER are on top. New MEDIUM issue: the right panel uses justifyContent flex-end with no scroll. At 740x360, when truco-bot-banner + TRUCO + COBERTA + CORRER are shown together, the menu row is pushed to y=-52 (off screen), so back/leave/share/invite can't be reached until REASSUMIR is tapped. With a pending truco (3 buttons) the menu sits at y=4, just barely on screen. (2) Truco waiting room (2p, only the host seated): FIXED. room-invite ('Convidar amigos ou o salão', 812x44) opens invite-modal. invite-lobby returns 200 with the message 'Convite enviado para quem está no salão!'. An unseated lobby user (test_token_12) got invite-banner after ~4s ('Tester 11 chama todo mundo · Truco 1'), and tapping it opened /room/83AEFX with room-join-button. The friend invite returned 200 and the button changed to 'Enviado'. The friend (test_token_9) got 'Tester 11 te chamou', tapped it, joined and filled seat 1. The old InviteFriendsButton is gone (0 found). Regression: the poker landscape rail (back/leave/share/invite at x=8) is fine at both sizes, and the poker invite-lobby returns 200 with the banner shown to the lobby user. Voices still play (tv_podejogar_m.mp3 and tv_seis_m.mp3 returned 206).",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/invites", "issue": "The duplicate class InviteIn and the second @api.post('/invites') are still in server.py:1603-1618. They are dead code (the first route wins) and the name shadowing is confusing. Old GET /invites and /invites/{id}/dismiss are still at 1621-1643."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Truco landscape right panel (bottomLand)", "issue": "At 740x360 with truco-bot-banner + TRUCO + COBERTA + CORRER visible together, the landMenu row overflows above the top (room-back y=-52), so back/leave/share/invite are unreachable. bottomLand uses justifyContent flex-end with no scroll. At 844x390 the same combination will probably overflow too (by about 22px, estimated). Reference: frontend/src/components/truco-table.tsx:535 (bottomLand) and :541 (landMenu).", "testID": "room-back", "priority": "MEDIUM"},
+      {"component": "InviteBanner vs InstallNag modal", "issue": "On a user's first visit, the install-nag Modal ('Instale o app no seu celular') sits on top of invite-banner. The banner is drawn, but the modal backdrop intercepts taps, so the user can't tap 'Entrar' until they dismiss the nag. Reference: frontend/src/components/install-nag.tsx and frontend/src/components/invite-banner.tsx:41.", "testID": "invite-banner", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Room waiting lobby", "issues": ["'Convidar amigos ou o salão' is still shown when the table is full (2/2 seated). invite-lobby then answers 400 'A mesa está cheia'. Hide the button or disable it when every seat is taken (room/[code].tsx:171)."]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/ui_iter43_waiting_invite_setup.py", "/app/backend/tests/ui_iter31_truco_setup.py", "/app/backend/tests/ui_iter41_onze_setup.py", "/app/backend/tests/ui_iter42_truco_voice.py", "/app/backend/tests/ui_iter31_landscape_setup.py"],
+  "action_items": [
+    "MEDIUM: Keep the truco landscape menu row reachable when truco-bot-banner and 3 action buttons are shown at the same time (740x360 puts room-back at y=-52). Options: make bottomLand a ScrollView, use justifyContent 'space-between' with the menu fixed at the top and actions shrinking, hide the action buttons while the bot is playing for you, or move the bot banner over the table.",
+    "LOW: Render InviteBanner above Modals (for example inside its own transparent Modal, or suppress install-nag while an invite toast is up) so the 'Entrar' tap is not blocked on first visit.",
+    "LOW: Hide or disable room-invite in the waiting room when all seats are filled.",
+    "LOW: Delete the dead duplicate InviteIn and POST /invites in server.py:1603-1618 and the legacy GET /invites and dismiss routes."
+  ],
+  "critical_code_review_comments": [
+    "truco-table.tsx is 593 lines, close to the 700-line limit.",
+    "invite-modal.tsx: the friends query only runs when the modal opens (good), and errors show in invite-msg (good). 429 and 400 errors show the backend message."
+  ],
+  "updated_files": ["/app/backend/tests/ui_iter43_waiting_invite_setup.py (new helper: setup + cleanup)"],
+  "success_rate": {"backend": "n/a (frontend retest)", "frontend": "95% - every requested flow passes; 1 new MEDIUM layout edge case (bot banner overflow) and 2 LOW issues"},
+  "seed_data_creation": "Temporary friendship between user_test11 and user_test9 (removed). Rooms 83AEFX, 6NQVCC, VK83YJ, DYY9WE, 348D64 and the onze rooms (left by all test users). Invites from user_test7 and user_test11 (deleted by id/filter). Gender was set to 'm' via PATCH /api/me for test_token_9, test_token_11 and test_token_12 so the invite feed is enabled; this was left as 'm'.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "The app is landscape-only: a portrait viewport shows the 'Gire o celular' rotate-hint overlay, which blocks clicks, so use 844x390 or 740x360. On first visit, new browser contexts show the install-nag modal; dismiss it with install-nag-later before clicking invite-banner. Waiting-room invite helper: python tests/ui_iter43_waiting_invite_setup.py (host test_token_11, friend test_token_9, lobby test_token_12); run it with 'cleanup' afterwards. Lobby invites are limited to 1 per minute per user (in memory). To force a pending truco against you, POST /api/rooms/{code}/action {action:'truco'} as test_token_8 while it is the opponent's turn.",
+  "rca_of_issue": "The menu overflow happens because bottomLand (width 30%, justifyContent flex-end, no ScrollView) stacks landMenu (marginTop 58 + 44px buttons), bot banner (48 + 8), 3 x 58px ArcadeButtons + gaps, turn text and landChat (52). That totals about 470px, more than the 360px height, so the flex-end alignment pushes the first child (the menu) above y=0."
+}

@@ -24,7 +24,23 @@ const SOURCES = {
   p_raise: require("../assets/sounds/p_raise.mp3"),
   p_allin: require("../assets/sounds/p_allin.mp3"),
   // Truco voice pack: recorded pt-BR bar-table lines
-  v_correu: require("../assets/sounds/v_correu.mp3"),
+  // Truco voice pack v2: synthetic pt-BR voices (male/female, picked by the player's profile)
+  tv_tofora_m: require("../assets/sounds/tv_tofora_m.mp3"),
+  tv_vounada_m: require("../assets/sounds/tv_vounada_m.mp3"),
+  tv_desce_m: require("../assets/sounds/tv_desce_m.mp3"),
+  tv_podejogar_m: require("../assets/sounds/tv_podejogar_m.mp3"),
+  tv_truco_m: require("../assets/sounds/tv_truco_m.mp3"),
+  tv_seis_m: require("../assets/sounds/tv_seis_m.mp3"),
+  tv_fecha_m: require("../assets/sounds/tv_fecha_m.mp3"),
+  tv_podefechar_m: require("../assets/sounds/tv_podefechar_m.mp3"),
+  tv_tofora_f: require("../assets/sounds/tv_tofora_f.mp3"),
+  tv_vounada_f: require("../assets/sounds/tv_vounada_f.mp3"),
+  tv_desce_f: require("../assets/sounds/tv_desce_f.mp3"),
+  tv_podejogar_f: require("../assets/sounds/tv_podejogar_f.mp3"),
+  tv_truco_f: require("../assets/sounds/tv_truco_f.mp3"),
+  tv_seis_f: require("../assets/sounds/tv_seis_f.mp3"),
+  tv_fecha_f: require("../assets/sounds/tv_fecha_f.mp3"),
+  tv_podefechar_f: require("../assets/sounds/tv_podefechar_f.mp3"),
   v_aceito: require("../assets/sounds/v_aceito.mp3"),
   v_vitoria: require("../assets/sounds/v_vitoria.mp3"),
   v_malandro: require("../assets/sounds/v_malandro.mp3"),
@@ -161,11 +177,11 @@ export function trucoSfx(kind: TrucoSfx, value?: number) {
       call: () => {
         setTimeout(() => synth.cheer(), 250);  // the whole bar shouts along
         synth.impact(({ 3: 1, 4: 1, 6: 2, 9: 3, 10: 3, 12: 4 } as Record<number, number>)[value ?? 3] ?? 1);
-        setTimeout(() => play(VOICE[value ?? 3] ?? "truco"), 120);  // recorded voice, same on web and phones
+        if ((value ?? 3) > 6) setTimeout(() => play(VOICE[value ?? 3] ?? "truco"), 120);  // 9 / 12: classic shout
       },
       trick_win: () => synth.chime(),
       trick_lose: () => synth.slap(),
-      correu: () => { synth.buzzer(); setTimeout(() => play("v_correu"), 250); },
+      correu: () => synth.buzzer(),
       hand_win: () => synth.chord(),
       victory: () => synth.fanfare(),
       defeat: () => synth.buzzer(),
@@ -173,10 +189,17 @@ export function trucoSfx(kind: TrucoSfx, value?: number) {
     return calls[kind]();
   }
   const files: Record<TrucoSfx, SoundName> = {
-    deal: "deal", play: "card", call: VOICE[value ?? 3] ?? "truco", trick_win: "chips", trick_lose: "card",
-    correu: "v_correu", hand_win: "chips", victory: "v_vitoria", defeat: "lose",
+    deal: "deal", play: "card", call: (value ?? 3) > 6 ? VOICE[value ?? 3] ?? "truco" : "card", trick_win: "chips", trick_lose: "card",
+    correu: "lose", hand_win: "chips", victory: "v_vitoria", defeat: "lose",
   };
   play(files[kind]);
+}
+
+export type TrucoLine = "tofora" | "vounada" | "desce" | "podejogar" | "truco" | "seis" | "fecha" | "podefechar";
+
+/** a truco shout in the speaker's voice (m = homem, f = mulher) */
+export function trucoVoice(line: TrucoLine, gender?: string) {
+  if (sfxOn) play(`tv_${line}_${gender === "f" ? "f" : "m"}` as SoundName);
 }
 
 export const VOICE: Record<number, SoundName> = { 3: "truco", 4: "truco", 6: "seis", 9: "nove", 10: "dez", 12: "doze" };

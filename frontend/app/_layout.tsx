@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { StatusBar } from "expo-status-bar";
 import * as ScreenOrientation from "expo-screen-orientation";
 import { LogBox, Platform, StyleSheet, View } from "react-native";
+import { InviteBanner } from "@/src/components/invite-banner";
 import { LoadingScreen } from "@/src/components/loading-screen";
 import { RotateHint } from "@/src/components/rotate-hint";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -30,7 +31,8 @@ const NO_CPF_OK = ["cpf", "painel-gestao-7x", "agent"];
 function target(user: any, seg: string | undefined): string | null {
   if (!user) return seg === "login" ? null : "/login";
   if (!user.cpf_set) return NO_CPF_OK.includes(seg ?? "") ? null : "/cpf";
-  return seg === "login" || seg === "cpf" ? "/" : null;
+  if (!user.gender) return seg === "genero" || NO_CPF_OK.includes(seg ?? "") ? null : "/genero";
+  return seg === "login" || seg === "cpf" || seg === "genero" ? "/" : null;
 }
 
 function Gate() {
@@ -50,6 +52,7 @@ function Gate() {
   return (
     <View style={styles.root}>
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.surface } }} />
+      {user && !to ? <InviteBanner /> : null}
       {to ? (
         <View style={StyleSheet.absoluteFill}><LoadingScreen /></View>
       ) : null}

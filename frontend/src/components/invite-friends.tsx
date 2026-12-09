@@ -17,8 +17,12 @@ export function InviteFriendsButton({ code }: { code: string }) {
   const q = useQuery({ queryKey: ["friends"], queryFn: () => api<any>("/friends"), enabled: open });
 
   const invite = async (id: string) => {
-    await api("/invites", { body: { friend_id: id, code } }).catch(() => undefined);
-    setSent((s) => ({ ...s, [id]: true }));
+    try {
+      await api("/invites", { body: { room_code: code, friend_id: id } });
+      setSent((s) => ({ ...s, [id]: true }));
+    } catch {
+      // rate limit / full table: leave the button enabled
+    }
   };
 
   return (

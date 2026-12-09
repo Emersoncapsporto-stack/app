@@ -58,7 +58,9 @@ export function PlayerCardHost() {
             ))}
           </View>
           {d && !d.me ? (
-            d.is_friend ? (
+            d.requested ? (
+              <View style={styles.friendOn} testID="player-card-requested"><Icon name="clock-outline" size={18} color={colors.gold} /><Text style={[styles.friendOnText, { color: colors.gold }]}>Pedido enviado</Text></View>
+            ) : d.is_friend ? (
               <View style={styles.friendOn} testID="player-card-is-friend"><Icon name="account-check" size={18} color={colors.success} /><Text style={styles.friendOnText}>Vocês são amigos</Text></View>
             ) : (
               <Pressable testID="player-card-add-friend" disabled={fBusy} onPress={addFriend} style={({ pressed }) => [styles.friendBtn, (pressed || fBusy) && { opacity: 0.7 }]}>

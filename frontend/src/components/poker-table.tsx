@@ -232,7 +232,7 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
           <View style={[styles.stats, width < 800 && { display: "none" }]} testID="poker-stats">
             {st.equity !== undefined && st.equity !== null ? <Stat id="equity" label="Vitória" value={`${st.equity}%`} color={colors.success} /> : null}
             
-            {tableShare !== null ? <Stat id="share" label="% Mesa" value={`${tableShare}%`} color={colors.gold} /> : null}
+            
           </View>
         </View>
       </View>

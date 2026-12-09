@@ -78,7 +78,6 @@ export function TrucoTable({ room, act, busy, onRematch, bottomInset, onResume, 
       seen.current.acc = `${prev.hand}-${prev.value}`;
       fire({ id: `acc-${seen.current.acc}`, text: "ACEITO!", who: `Vale ${prev.value} pontos`, tone: "green" });
       fx("knock", 2);
-      voice("aceito");
       setTimeout(() => fx("clink"), 260);
     }
     seen.current.pend = p ? { hand: st.hand_no, value: p.value } : null;
@@ -232,10 +231,10 @@ export function TrucoTable({ room, act, busy, onRematch, bottomInset, onResume, 
 
       <View style={[styles.bottom, { paddingBottom: bottomInset + spacing.sm }, land && styles.bottomLand]}>
         {land ? (
-          <View style={styles.landMenu}>{menu}{chat ? <View style={styles.landChat} testID="truco-chat-fab">{chat}</View> : null}</View>
+          <View style={styles.landMenu}>{menu}</View>
         ) : chat ? <View style={styles.chatFab} testID="truco-chat-fab">{chat}</View> : null}
         {!spectator && bots.includes(me) && st.phase !== "game_over" ? (
-          <Pressable testID="truco-bot-banner" onPress={onResume} style={styles.botBanner}>
+          <Pressable testID="truco-bot-banner" onPress={onResume} style={[styles.botBanner, land && styles.botBannerLand]}>
             <Icon name="robot" size={22} color={colors.onSurfaceInverse} />
             <Text style={styles.botText} numberOfLines={3}>Bot jogando por você</Text>
             <View style={styles.botBtn}><Text style={styles.botBtnText}>REASSUMIR</Text></View>
@@ -308,6 +307,7 @@ export function TrucoTable({ room, act, busy, onRematch, bottomInset, onResume, 
             {land ? null : handEl}
           </>
         ) : null}
+        {land && chat ? <View style={styles.landChat} testID="truco-chat-fab">{chat}</View> : null}
       </View>
 
       {land && myOnze && st.phase === "playing" ? (
@@ -517,7 +517,8 @@ const styles = StyleSheet.create({
   bestCard: { shadowColor: colors.gold, shadowOpacity: 1, shadowRadius: 14, shadowOffset: { width: 0, height: 0 }, elevation: 10, zIndex: 3 },
   chatFab: { position: "absolute", left: 8, top: -58, zIndex: 25, width: 48, height: 48, borderRadius: 24, backgroundColor: colors.hudNavy,
     borderWidth: 2, borderColor: colors.gold, alignItems: "center", justifyContent: "center" },
-  botBanner: { flexDirection: "row", alignItems: "center", gap: spacing.sm, backgroundColor: colors.neonCyan, borderRadius: radius.md, padding: spacing.sm, marginHorizontal: spacing.md, marginBottom: spacing.sm, minHeight: 48 },
+  botBannerLand: { minHeight: 40, paddingVertical: 2, marginBottom: 4 },
+  botBanner: { flexDirection: "row", alignItems: "center", gap: spacing.xs, backgroundColor: colors.neonCyan, borderRadius: radius.md, padding: spacing.xs, marginHorizontal: spacing.xs, marginBottom: spacing.sm, minHeight: 48 },
   botText: { flex: 1, color: colors.onSurfaceInverse, fontWeight: "800", fontSize: 12 },
   botBtn: { backgroundColor: colors.onSurfaceInverse, borderRadius: radius.pill, paddingHorizontal: spacing.md, height: 32, justifyContent: "center" },
   botBtnText: { color: colors.neonCyan, fontWeight: "900", fontSize: 12 },
@@ -532,14 +533,14 @@ const styles = StyleSheet.create({
   sigPartner: { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: colors.gold, borderRadius: radius.pill, paddingHorizontal: spacing.md, paddingVertical: 4 },
   sigPartnerText: { color: colors.onSurfaceInverse, fontWeight: "900", fontSize: 13 },
   rimLand: { borderRadius: 120, marginTop: 4 },
-  bottomLand: { width: "30%", maxWidth: 280, justifyContent: "flex-end", paddingTop: spacing.xs },
+  bottomLand: { width: "30%", maxWidth: 280, justifyContent: "flex-end", paddingTop: 104 },
   handLand: { position: "absolute", bottom: -4, left: 0, right: 0, alignItems: "center", zIndex: 6 },
   handRowLand: { minHeight: 0, paddingTop: 0 },
   bottomSeatLand: { left: "14%", bottom: spacing.sm },
   topSeatLand: { top: spacing.sm, right: "16%" },
   viraBoxLand: { top: "12%", left: "16%" },
-  landMenu: { flexDirection: "row", gap: spacing.xs, justifyContent: "flex-end", marginBottom: "auto" },
-  landChat: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.hudNavy, borderWidth: 2, borderColor: colors.gold, alignItems: "center", justifyContent: "center" },
+  landMenu: { position: "absolute", top: 58, right: 0, flexDirection: "row", flexWrap: "wrap", gap: spacing.xs, justifyContent: "flex-end", zIndex: 5 },
+  landChat: { alignItems: "center", justifyContent: "center", marginTop: spacing.xs },
   rim: { flex: 1, margin: spacing.sm, borderRadius: 150, borderWidth: 4, borderColor: colors.neonCyan, padding: 3, backgroundColor: colors.navyBottom,
     shadowColor: colors.neonCyan, shadowOpacity: 0.9, shadowRadius: 16, shadowOffset: { width: 0, height: 0 }, elevation: 12 },
   felt: { flex: 1, borderRadius: 145, overflow: "hidden", alignItems: "center", justifyContent: "center", borderWidth: 3, borderColor: colors.feltEmeraldDark },

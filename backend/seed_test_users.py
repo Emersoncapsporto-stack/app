@@ -27,6 +27,7 @@ async def main():
             "user_id": uid, "email": f"tester{i}@example.com", "name": f"Tester {i}", "picture": None,
             "balance": 0, "role": "player", "created_at": now}}, upsert=True)
         await db.users.update_one({"user_id": uid, "cpf": {"$exists": False}}, {"$set": {"cpf": test_cpf(i)}})
+        await db.users.update_one({"user_id": uid, "gender": {"$exists": False}}, {"$set": {"gender": "f" if i % 2 == 0 else "m"}})
         await db.user_sessions.update_one({"session_token": f"test_token_{i}"}, {"$set": {
             "session_token": f"test_token_{i}", "user_id": uid, "expires_at": now + timedelta(days=30),
             "created_at": now}}, upsert=True)

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 
-import { fx, initSound, play, SoundName, soundSettings, speakLine, trucoSfx } from "@/src/sound";
+import { fx, initSound, play, SoundName, soundSettings, speakLine, trucoSfx, trucoVoice } from "@/src/sound";
 
 /** Plays table sounds by diffing consecutive room snapshots (cards, chips, truco shouts, win/lose). */
 export function useGameSounds(room: any) {
@@ -30,10 +30,27 @@ export function useGameSounds(room: any) {
       const seated = me !== null && me !== undefined;
       const myTeam = seated ? me % 2 : 0;
       if (room.status === "playing" && (p.status !== "playing" || st.hand_no !== ps.hand_no)) return trucoSfx("deal");
-      if (st.pending && (!ps.pending || ps.pending.value !== st.pending.value)) return trucoSfx("call", st.pending.value);
+      const n = room.max_players ?? 2;
+      const voiceOf = (s: number | undefined) => (s === undefined || s === null ? "m" : room.seats?.[s]?.voice);
+      // "fecha": winning this call would close the game (the calling team reaches 12)
+      const closes = (pd: any) => (st.scores?.[pd.by_team] ?? 0) + pd.value >= 12;
+      const alt = (st.hand_no ?? 0) % 2 === 0;  // same pick for everyone at the table
+      if (st.pending && (!ps.pending || ps.pending.value !== st.pending.value)) {
+        const v = st.pending.value;
+        if (v <= 6) trucoVoice(closes(st.pending) ? "fecha" : v === 6 ? "seis" : "truco", voiceOf(st.pending.by_seat));
+        return trucoSfx("call", v);
+      }
       const ended = (st.phase === "hand_over" || st.phase === "game_over") && ps.phase === "playing";
       const ranAway = ended && String(st.last_result?.reason ?? "").startsWith("correu");
-      if (ranAway) trucoSfx("correu");
+      const answerer = ps.pending ? (ps.pending.by_seat + 1) % n : undefined;
+      if (ranAway) {
+        trucoSfx("correu");
+        trucoVoice(alt ? "tofora" : "vounada", voiceOf(answerer ?? (st.last_result?.winner_team === 0 ? 1 : 0)));
+      }
+      // call accepted: the pending call is gone and the hand goes on
+      if (!ranAway && ps.pending && !st.pending && st.phase === "playing" && st.hand_no === ps.hand_no) {
+        trucoVoice(closes(ps.pending) ? "podefechar" : alt ? "desce" : "podejogar", voiceOf(answerer));
+      }
       if (st.phase === "game_over" && ps.phase !== "game_over") {
         const fin = () => trucoSfx(!seated ? "hand_win" : st.winner_team === myTeam ? "victory" : "defeat");
         return ranAway ? void setTimeout(fin, 900) : fin();

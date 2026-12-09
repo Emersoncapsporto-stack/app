@@ -21,6 +21,11 @@ export default function Friends() {
   const [busy, setBusy] = useState(false);
   const { user, refresh } = useAuth();
   const [ref, setRef] = useState("");
+  const [addMsg, setAddMsg] = useState<string | null>(null);
+  const answer = async (rid: string, action: "accept" | "decline") => {
+    await api(`/friends/requests/${rid}/${action}`, { method: "POST" }).catch(() => undefined);
+    qc.invalidateQueries({ queryKey: ["friends"] });
+  };
   const [refMsg, setRefMsg] = useState<string | null>(null);
   const sendRef = async () => {
     setRefMsg(null);
@@ -38,8 +43,9 @@ export default function Friends() {
     setBusy(true);
     setErr(null);
     try {
-      await api("/friends", { body: { code: code.trim() } });
+      const r = await api<any>("/friends", { body: { code: code.trim() } });
       setCode("");
+      setAddMsg(r.status === "friends" ? `Você e ${r.name} agora são amigos!` : `Pedido enviado para ${r.name}. Aguarde a resposta.`);
       qc.invalidateQueries({ queryKey: ["friends"] });
     } catch (e: any) {
       setErr(e.message);
@@ -93,6 +99,18 @@ export default function Friends() {
               <Button testID="add-friend-button" label="Adicionar" loading={busy} disabled={code.trim().length < 4} onPress={add} />
             </View>
             <ErrorText message={err} testID="add-friend-error" />
+            {addMsg ? <Text style={styles.small} testID="add-friend-message">{addMsg}</Text> : null}
+            {q.data?.incoming?.length ? <Text style={styles.section}>Pedidos de amizade</Text> : null}
+            {(q.data?.incoming ?? []).map((r: any) => (
+              <View key={r.rid} style={styles.reqRow} testID={`friend-request-${r.rid}`}>
+                <Text style={styles.reqName} numberOfLines={1}>{r.name}</Text>
+                <Button testID={`friend-accept-${r.rid}`} label="Aceitar" icon="check" onPress={() => answer(r.rid, "accept")} />
+                <Button testID={`friend-decline-${r.rid}`} variant="ghost" label="Recusar" onPress={() => answer(r.rid, "decline")} />
+              </View>
+            ))}
+            {q.data?.outgoing?.length ? (
+              <Text style={styles.small} testID="friend-outgoing">Aguardando resposta: {q.data.outgoing.map((r: any) => r.name).join(", ")}</Text>
+            ) : null}
             <Text style={styles.section}>Seus amigos</Text>
           </View>
         }
@@ -115,6 +133,8 @@ export default function Friends() {
 }
 
 const styles = StyleSheet.create({
+  reqRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm, backgroundColor: colors.hudNavy, borderRadius: radius.md, padding: spacing.sm },
+  reqName: { flex: 1, color: colors.onSurface, fontWeight: "800", fontSize: 15 },
   root: { flex: 1, backgroundColor: colors.surface },
   header: { flexDirection: "row", alignItems: "center", gap: spacing.md, paddingHorizontal: spacing.lg, paddingBottom: spacing.md, borderBottomWidth: 1, borderBottomColor: colors.border },
   back: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },

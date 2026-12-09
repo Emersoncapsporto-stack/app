@@ -70,6 +70,7 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
 }
 
 export type User = {
+  gender?: "m" | "f" | null;
   user_id: string;
   email: string;
   name: string | null;

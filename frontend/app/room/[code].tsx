@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api, fmt, fmtUnit } from "@/src/api";
 import { useAuth } from "@/src/auth";
 import { useGameSounds } from "@/src/hooks/use-game-sounds";
-import { InviteFriendsButton } from "@/src/components/invite-friends";
+import { InviteButton } from "@/src/components/invite-modal";
 import { PlayerCardHost } from "@/src/components/player-card";
 import { PokerTable } from "@/src/components/poker-table";
 import { RoomChatButton } from "@/src/components/room-chat";
@@ -46,7 +46,7 @@ export default function RoomScreen() {
   }, [nextTable, code, room?.my_seat, router]);
 
   // room-only chat (messages live in this room's document), opened from the bottom of the table
-  const chatBtn = room ? <RoomChatButton room={{ ...room, my_user_id: user?.user_id }} code={code} onRoom={(r) => r?.code && qc.setQueryData(key, r)} /> : null;
+  const chatBtn = room ? <RoomChatButton room={{ ...room, my_user_id: user?.user_id }} code={code} onRoom={(r) => r?.code && qc.setQueryData(key, r)} large={room.game === "truco"} /> : null;
 
   const call = async (path: string, body: any = {}) => {
     setBusy(true);
@@ -93,6 +93,7 @@ export default function RoomScreen() {
       <Pressable testID="room-back" onPress={goBack} hitSlop={6} style={styles.railBtn}><Icon name="arrow-left" size={22} color={colors.onSurface} /></Pressable>
       {seated ? <Pressable testID="room-leave" hitSlop={6} style={styles.railBtn} onPress={() => setConfirmLeave(true)}><Icon name="exit-run" size={20} color={colors.error} /></Pressable> : null}
       <Pressable testID="room-share" hitSlop={6} style={styles.railBtn} onPress={share}><Icon name="share-variant" size={20} color={colors.onSurface} /></Pressable>
+      {seated && room.status !== "finished" && !room.tournament && room.seats.some((s: any) => !s) ? <InviteButton code={room.code} style={styles.railBtn} /> : null}
     </>
   );
 
@@ -167,7 +168,7 @@ export default function RoomScreen() {
           ) : (
             <Text style={styles.waitText} testID="room-waiting-host">Aguardando o anfitrião iniciar...</Text>
           )}
-          {seated ? <InviteFriendsButton code={room.code} /> : null}
+          {seated && room.seats.some((s: any) => !s) ? <InviteButton code={room.code} label="Convidar amigos ou o salão" /> : null}
           <View style={styles.secure}>
             <Icon name="shield-lock" size={16} color={colors.success} />
             <Text style={styles.secureText}>Dealer automático no servidor · embaralhamento criptográfico · cartas ocultas</Text>

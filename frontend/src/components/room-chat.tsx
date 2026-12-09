@@ -12,7 +12,7 @@ const EMOJIS = ["😂", "😎", "😡", "😱", "👏", "🔥", "🙏", "😭", 
 type Msg = { id: string; seat: number; user_id: string; name: string; kind: "text" | "emoji"; text: string; ts: number };
 
 /** Header button + chat sheet. `onRoom` receives the updated room after sending. */
-export function RoomChatButton({ room, code, onRoom }: { room: any; code: string; onRoom: (r: any) => void }) {
+export function RoomChatButton({ room, code, onRoom, large }: { room: any; code: string; onRoom: (r: any) => void; large?: boolean }) {
   const insets = useSafeAreaInsets();
   const { height: winH } = useWindowDimensions();
   const [open, setOpen] = useState(false);
@@ -49,8 +49,9 @@ export function RoomChatButton({ room, code, onRoom }: { room: any; code: string
 
   return (
     <>
-      <Pressable testID="room-chat-button" accessibilityLabel="Abrir chat" hitSlop={10} style={styles.iconBtn} onPress={() => setOpen(true)}>
-        <Icon name="chat-processing" size={22} color={colors.onSurface} />
+      <Pressable testID="room-chat-button" accessibilityLabel="Abrir chat" hitSlop={10} style={large ? styles.bigBtn : styles.iconBtn} onPress={() => setOpen(true)}>
+        <Icon name="chat-processing" size={large ? 24 : 22} color={large ? colors.onBrand : colors.onSurface} />
+        {large ? <Text style={styles.bigBtnText}>Chat</Text> : null}
         {unread > 0 ? (
           <View style={styles.badge} testID="room-chat-unread"><Text style={styles.badgeText}>{unread > 9 ? "9+" : unread}</Text></View>
         ) : null}
@@ -151,6 +152,8 @@ export function ChatBubbles({ room, top }: { room: any; top: number }) {
 
 const styles = StyleSheet.create({
   iconBtn: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
+  bigBtn: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 52, paddingHorizontal: spacing.lg, borderRadius: 26, backgroundColor: colors.gold, borderWidth: 2, borderColor: colors.slotGoldLight },
+  bigBtnText: { color: colors.onBrand, fontWeight: "900", fontSize: 15 },
   badge: { position: "absolute", top: 6, right: 4, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: colors.error, alignItems: "center", justifyContent: "center", paddingHorizontal: 4 },
   badgeText: { color: colors.onError, fontSize: 10, fontWeight: "900" },
   backdrop: { flex: 1, backgroundColor: colors.overlay },
