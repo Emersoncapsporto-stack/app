@@ -14,11 +14,11 @@ import { SLOT_THEMES } from "@/src/components/slot-fx";
 import { InstallAppButton } from "@/src/components/install-app";
 import { InstallNag } from "@/src/components/install-nag";
 import { Wallpaper } from "@/src/components/loading-screen";
-import { Avatar, Button, ChipBalance, ErrorText, Icon, tap } from "@/src/components/ui";
+import { Avatar, Button, ErrorText, Icon, tap } from "@/src/components/ui";
 import { usesNativeTabs } from "@/src/navigation";
 import { setInviteCode, shareApp } from "@/src/share";
 import { storage } from "@/src/utils/storage";
-import { play, soundSettings, startMusic, stopMusic } from "@/src/sound";
+import { play, startMusic, stopMusic } from "@/src/sound";
 import { openPromoterWhatsApp } from "@/src/whatsapp";
 import { colors, radius, spacing } from "@/src/theme";
 
@@ -72,6 +72,20 @@ export default function Lobby() {
     setQuickErr(null);
     try {
       const r = await api<any>("/quickmatch", { body });
+      play("deal");
+      router.push(`/room/${r.code}`);
+    } catch (e: any) {
+      setQuickErr(e.message);
+    } finally {
+      setQuick(null);
+    }
+  };
+  const freeMatch = async (key: string, players: number) => {
+    tap();
+    setQuick(key);
+    setQuickErr(null);
+    try {
+      const r = await api<any>("/rooms/free", { body: { players } });
       play("deal");
       router.push(`/room/${r.code}`);
     } catch (e: any) {
@@ -192,6 +206,24 @@ export default function Lobby() {
                 <View style={{ flex: 1 }}>
                   <Text style={[styles.quickTitle, { color: colors.onSurface }]}>{q.label}</Text>
                   <Text style={[styles.quickSub, { color: colors.onSurfaceTertiary }]}>{quick === q.key ? "Procurando mesa..." : q.sub}</Text>
+                </View>
+              </LinearGradient>
+            </Pressable>
+          ))}
+        </View>
+        <Text style={[styles.section, land && L.section]}>Truco grátis · sem fichas</Text>
+        <View style={[styles.games, land && L.games]}>
+          {[
+            { key: "f2", label: "Grátis 1x1", sub: "Treino · sem custo e sem prêmio", players: 2 },
+            { key: "f4", label: "Grátis 2x2", sub: "Duplas · sem custo e sem prêmio", players: 4 },
+          ].map((q) => (
+            <Pressable key={q.key} testID={`free-${q.key}`} disabled={!!quick} onPress={() => freeMatch(q.key, q.players)}
+              style={({ pressed }) => [{ flex: 1 }, pressed && { transform: [{ scale: 0.97 }] }]}>
+              <LinearGradient colors={[colors.arcadeGreen, colors.arcadeGreenDark]} style={[styles.quick, land && L.quick]}>
+                <Icon name={quick === q.key ? "timer-sand" : "cards-playing-outline"} size={26} color={colors.onSurface} />
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.quickTitle, { color: colors.onSurface }, land && L.quickTitle]}>{q.label}</Text>
+                  <Text style={[styles.quickSub, { color: colors.onSurface }]}>{quick === q.key ? "Montando a mesa..." : q.sub}</Text>
                 </View>
               </LinearGradient>
             </Pressable>

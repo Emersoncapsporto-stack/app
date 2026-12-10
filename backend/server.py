@@ -4,6 +4,8 @@ import os
 import re
 import secrets
 import string
+import hashlib
+import random
 import time
 import uuid
 from contextlib import suppress
@@ -465,6 +467,11 @@ async def resolve_request(req_id: str, body: ResolveIn, user=Depends(get_user)):
 @api.get("/players/{uid}/stats")
 async def player_stats(uid: str, user=Depends(get_user)):
     """Public game counts for the player card (no balances or private data)."""
+    if uid.startswith("bot_"):  # free-table players: plausible public counts, no friendship
+        h = int(hashlib.sha256(uid.encode()).hexdigest()[:8], 16)
+        g = 40 + h % 400
+        return {"me": False, "is_friend": False, "requested": False, "no_friend": True, "truco_games": g,
+                "truco_wins": g * (40 + h % 25) // 100, "poker_tables": 0, "tournaments": h % 6, "tournament_prizes": h % 3}
     rows = await db.transactions.aggregate([
         {"$match": {"user_id": uid, "kind": {"$in": ["truco_stake", "truco_win", "poker_buyin", "tournament_entry", "tournament_prize"]}}},
         {"$group": {"_id": "$kind", "n": {"$sum": 1}, "rooms": {"$addToSet": "$room"}}}]).to_list(10)
@@ -602,12 +609,12 @@ def seat_of(room, user_id):
 def room_view(room, user_id):
     seat = seat_of(room, user_id)
     out = {k: room.get(k) for k in ("code", "game", "variant", "host_id", "stake", "status", "max_players",
-                                    "version", "tournament", "tinfo", "notice", "micro")}
+                                    "version", "tournament", "tinfo", "notice", "micro", "free")}
     out["cents"] = bool(room.get("cents"))
     out["seats"] = [{"user_id": s["user_id"], "name": s["name"], "picture": s.get("picture"),
                      "stack": s.get("stack"), "out": s.get("out", False), "rebuys": s.get("rebuys", 0),
                      "addon_used": s.get("addon_used", False), "pending_add": s.get("pending_add", 0),
-                     "away": s.get("away", False), "buy_in": s.get("buy_in"), "voice": VOICE_OF.get(s["user_id"], "m")}
+                     "away": s.get("away", False), "buy_in": s.get("buy_in"), "voice": s.get("voice") or VOICE_OF.get(s["user_id"], "m")}
                     if s else None for s in room["seats"]]
     out["my_seat"] = seat
     out["server_time"] = datetime.now(timezone.utc).timestamp()
@@ -670,6 +677,8 @@ async def settle_truco(room):
     if room["status"] == "finished" or st.get("phase") != "game_over":
         return
     room["status"] = "finished"
+    if room.get("free"):
+        return  # free game: no stake, no prize, no fee
     if room.get("tournament"):
         await truco_match_done(room, st["winner_team"])
         return
@@ -1296,10 +1305,62 @@ async def rematch(code: str, user=Depends(get_user)):
         if room["game"] != "truco" or room.get("tournament") or room["status"] != "finished" or \
                 seat_of(room, user["user_id"]) is None:
             raise HTTPException(400, "Revanche indisponível")
+        if room.get("free"):  # free game: same bots, new game right away
+            room["state"] = {"variant": room["variant"]}
+            truco.start_game(room["state"], room["max_players"])
+            room["state"]["bots"] = [i for i, s in enumerate(room["seats"]) if s and s["user_id"].startswith("bot_")]
+            room["status"] = "playing"
+            await save_room(room)
+            return room_view(room, user["user_id"])
         room["status"] = "waiting"
         room["state"] = None
         await save_room(room)
     return room_view(room, user["user_id"])
+
+
+# ---------------------------------------------------------------- free truco (no stake, no prize) vs named bots
+BOT_NAMES = ["Rafael", "Juliana", "Thiago", "Camila", "Lucas", "Fernanda", "Gustavo", "Larissa", "Bruno", "Patrícia",
+             "Diego", "Aline", "Rodrigo", "Vanessa", "Marcelo", "Bianca", "Felipe", "Tatiane", "André", "Renata",
+             "Leandro", "Priscila", "Vinícius", "Daniela", "Fábio", "Carla", "Henrique", "Jéssica", "Sérgio", "Natália"]
+BOT_FEMALE = {"Juliana", "Camila", "Fernanda", "Larissa", "Patrícia", "Aline", "Vanessa", "Bianca", "Tatiane", "Renata",
+              "Priscila", "Daniela", "Carla", "Jéssica", "Natália"}
+BOT_SURN = ["Silva", "Souza", "Oliveira", "Santos", "Lima", "Pereira", "Costa", "Almeida", "Ferreira", "Rodrigues",
+            "Carvalho", "Gomes", "Ribeiro", "Martins", "Araújo", "Barbosa", "Rocha", "Dias", "Moreira", "Teixeira"]
+
+
+def bot_seat():
+    first, last = random.choice(BOT_NAMES), random.choice(BOT_SURN)
+    return {"user_id": f"bot_{uuid.uuid4().hex[:10]}", "name": f"{first} {last[0]}.", "picture": None,
+            "voice": "f" if first in BOT_FEMALE else "m"}
+
+
+class FreeIn(BaseModel):
+    players: Literal[2, 4] = 2
+    variant: Literal["paulista", "mineiro"] = "paulista"
+
+
+@api.post("/rooms/free")
+async def free_truco(body: FreeIn, user=Depends(get_user)):
+    """Free game: stake 0, nobody wins or loses chips, opponents (and the partner in 2v2) are bots with real names."""
+    gov.check_player(user)
+    gov.feature("truco")
+    busy = await db.rooms.find_one({"status": {"$in": ["waiting", "playing"]}, "seats.user_id": user["user_id"],
+                                    "free": {"$ne": True}}, {"_id": 0, "code": 1})
+    if busy:
+        raise HTTPException(400, "Você já está em uma mesa. Saia dela para jogar grátis.")
+    await db.rooms.update_many({"free": True, "status": {"$ne": "finished"}, "seats.user_id": user["user_id"]},
+                               {"$set": {"status": "finished"}})  # one free table at a time
+    n = body.players
+    seats = [{"user_id": user["user_id"], "name": user.get("name") or "Jogador", "picture": user.get("picture")}] + \
+        [bot_seat() for _ in range(n - 1)]
+    state = {"variant": body.variant}
+    truco.start_game(state, n)
+    state["bots"] = list(range(1, n))
+    room = {"code": new_code(), "game": "truco", "variant": body.variant, "host_id": user["user_id"], "stake": 0,
+            "status": "playing", "max_players": n, "seats": seats, "state": state, "version": 0,
+            "created_at": now_utc(), "public": False, "free": True}
+    await db.rooms.insert_one(room)
+    return room_view(await load_room(room["code"]), user["user_id"])
 
 
 # ---------------------------------------------------------------- quick match

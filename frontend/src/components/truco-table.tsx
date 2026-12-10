@@ -159,7 +159,7 @@ export function TrucoTable({ room, act, busy, onRematch, bottomInset, onResume, 
         active={active}
         timeLeft={active ? left : 0}
         total={st.turn_seconds ?? 15}
-        coins={`${st.hand_counts?.[String(s)] ?? 0} cartas · ${fmt(room.stake)}`}
+        coins={`${st.hand_counts?.[String(s)] ?? 0} cartas${room.free ? "" : ` · ${fmt(room.stake)}`}`}
         dealer={st.dealer === s}
         winner={st.phase === "game_over" && s % 2 === st.winner_team}
         compact={s === me}
@@ -195,8 +195,8 @@ export function TrucoTable({ room, act, busy, onRematch, bottomInset, onResume, 
           <View style={[styles.topSeat, land && styles.topSeatLand]}>{seat(n === 2 ? rel(1) : rel(2))}</View>
           {n === 4 ? (
             <>
-              <View style={styles.leftSeat}>{seat(rel(3))}</View>
-              <View style={styles.rightSeat}>{seat(rel(1))}</View>
+              <View style={[styles.leftSeat, land && styles.sideSeatLand]}>{seat(rel(3))}</View>
+              <View style={[styles.rightSeat, land && styles.sideSeatLand]}>{seat(rel(1))}</View>
             </>
           ) : null}
           {!spectator ? <View style={[styles.bottomSeat, land && styles.bottomSeatLand]}>{seat(me)}</View> : null}
@@ -241,7 +241,7 @@ export function TrucoTable({ room, act, busy, onRematch, bottomInset, onResume, 
         {!spectator && bots.includes(me) && st.phase !== "game_over" ? (
           <Pressable testID="truco-bot-banner" onPress={onResume} style={[styles.botBanner, land && styles.botBannerLand]}>
             <Icon name="robot" size={land ? 18 : 22} color={colors.onSurfaceInverse} />
-            <Text style={[styles.botText, land && { fontSize: 11 }]} numberOfLines={land ? 1 : 3}>{land ? "Bot jogando" : "Bot jogando por você"}</Text>
+            <Text style={[styles.botText, land && { fontSize: 11 }]} numberOfLines={land ? 1 : 3}>{land ? "Jogada automática" : "Jogando automático por você"}</Text>
             <View style={[styles.botBtn, land && styles.botBtnLand]}><Text style={styles.botBtnText}>REASSUMIR</Text></View>
           </Pressable>
         ) : null}
@@ -523,6 +523,8 @@ function MatchEnd({ room, myTeam, onRematch }: { room: any; myTeam: number; onRe
           <Text style={styles.score}>{st.scores[myTeam]} × {st.scores[1 - myTeam]}</Text>
           {room.tournament ? (
             <Text style={styles.waitText}>{won ? "Você avança na chave do torneio!" : "Você foi eliminado do torneio"}</Text>
+          ) : room.free ? (
+            <Text style={styles.waitText} testID="truco-free-result">Partida grátis · sem fichas em jogo</Text>
           ) : (
             <>
             {won ? (
@@ -572,6 +574,7 @@ const styles = StyleSheet.create({
   handRowLand: { minHeight: 0, paddingTop: 0, gap: 8 },
   handCardFlat: { marginHorizontal: 0 },
   bottomSeatLand: { left: "5%", bottom: 22 },
+  sideSeatLand: { top: "16%" },
   topSeatLand: { top: spacing.sm, right: "16%" },
   viraBoxLand: { top: "12%", left: "16%" },
   landMenu: { position: "absolute", top: 6, right: 0, flexDirection: "row", flexWrap: "wrap", gap: spacing.xs, justifyContent: "flex-end", zIndex: 5 },

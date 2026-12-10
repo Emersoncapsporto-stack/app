@@ -42,7 +42,7 @@ const TONE: Record<SeatStatus["tone"], [string, string]> = {
 };
 
 /** Circular avatar with metallic frame, radial turn timer, dealer/blind chips and floating status badge. */
-export function RoundSeat({ seat, testID, size = 50, active, timeLeft = 0, total = 40, coins, dealer, blind, status, winner, bubble, bubbleBelow, frame = "gold", compact, bot }: Props) {
+export function RoundSeat({ seat, testID, size = 50, active, timeLeft = 0, total = 40, coins, dealer, blind, status, winner, bubble, bubbleBelow, frame = "gold", compact }: Props) {
   const pulse = useRef(new Animated.Value(1)).current;
   useEffect(() => {
     if (!winner) return;
@@ -76,7 +76,6 @@ export function RoundSeat({ seat, testID, size = 50, active, timeLeft = 0, total
           {[0, 1, 2, 3].map((i) => <Text key={i} style={[styles.spark, { left: [-14, 26, -6, 20][i], top: [2, 0, 16, 18][i] }]}>✦</Text>)}
         </Reanimated.View>
       ) : null}
-      {bot ? <View style={styles.bot} testID={`${testID}-bot`}><Text style={styles.botText}>BOT</Text></View> : null}
       <Animated.View style={{ width: ring, height: ring, transform: [{ scale: winner ? pulse : 1 }] }}>
         <Pressable testID={`${testID}-avatar`} accessibilityLabel={`Ver jogador ${seat?.name ?? ""}`} disabled={!seat?.user_id}
           onPress={() => seat?.user_id && openPlayerCard({ user_id: seat.user_id, name: seat.name, picture: seat.picture })}
@@ -137,8 +136,6 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.9, shadowRadius: 8, shadowOffset: { width: 0, height: 0 }, elevation: 6 },
   crown: { position: "absolute", top: -30, zIndex: 4, alignItems: "center" },
   spark: { position: "absolute", color: colors.gold, fontSize: 10, textShadowColor: colors.arcadeOrange, textShadowRadius: 4 },
-  bot: { position: "absolute", top: 18, right: -6, zIndex: 4, backgroundColor: colors.neonCyan, borderRadius: radius.sm, paddingHorizontal: 4, borderWidth: 1, borderColor: colors.cardFront },
-  botText: { color: colors.onSurfaceInverse, fontSize: 9, fontWeight: "900", letterSpacing: 0.5 },
   bubbleEmoji: { fontSize: 26, lineHeight: 30 },
   bubbleTail: { position: "absolute", bottom: -5, alignSelf: "center", width: 10, height: 10, backgroundColor: colors.surfaceInverse, transform: [{ rotate: "45deg" }] },
   statusText: { fontSize: 10, fontWeight: "900", letterSpacing: 0.5 },
