@@ -155,3 +155,5 @@ Google login (Emergent) · only real-time multiplayer (private rooms by code) ·
 - Audit report: /app/memory/AUDITORIA.md. Not published.
 - Tournaments: GET /api/tournaments hides finished >10 min and hidden=true (TEST_* marked hidden; history kept in DB).
 - WhatsApp "Fichas" button restored in lobby next to gift (lobby-whatsapp-chips); poker table "+ Fichas" (poker-whatsapp-chips) next to ? and sound, and in bust panel (poker-bust-whatsapp). Same EXPO_PUBLIC_PROMOTER_WHATSAPP link.
+- Truco Mão de Onze panel shows Vira card + "Manilha: X" (testID truco-onze-vira / truco-onze-manilha), partner cards in doubles.
+- Truco landscape: hand cards flat side-by-side (no fan/overlap), trick area sized from measured felt height (trickLand), bottom seat moved left/up. Checked at 740x360, 844x390, 932x430.

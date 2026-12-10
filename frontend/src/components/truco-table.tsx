@@ -67,6 +67,7 @@ export function TrucoTable({ room, act, busy, onRematch, bottomInset, onResume, 
   const [cover, setCover] = useState(false);
   const [callout, setCallout] = useState<Callout | null>(null);
   const { root: bRoot, anchors, anchor } = useSeatAnchors();
+  const [feltH, setFeltH] = useState(0);
   const seen = useRef<{ call?: string; end?: string; onze?: string; acc?: string; win?: string; pend?: any }>({});
   const seatName = (s: number) => (s === room.my_seat ? "Você" : room.seats[s]?.name?.split(" ")[0] ?? "?");
 
@@ -172,7 +173,7 @@ export function TrucoTable({ room, act, busy, onRematch, bottomInset, onResume, 
     <View style={[styles.hand, land && styles.handRowLand]} testID="truco-my-hand">
       {st.my_hand.map((c: string, k: number) => (
         <HandCard key={`${st.hand_no}-${c}`} card={c} index={k} count={st.my_hand.length} enabled={myTurn && !busy}
-          manilha={isManilha(c)} faceDown={cover} small={land}
+          manilha={isManilha(c)} faceDown={cover} small={land} flat={land}
           onPlay={() => { act("play", { card: c, covered: cover }); setCover(false); }} />
       ))}
     </View>
@@ -185,7 +186,7 @@ export function TrucoTable({ room, act, busy, onRematch, bottomInset, onResume, 
       <TrucoHud st={st} myTeam={myTeam} four={n === 4} />
 
       <View style={[styles.rim, land && styles.rimLand]}>
-        <LinearGradient colors={[colors.feltEmerald, colors.feltEmeraldDark]} style={styles.felt}>
+        <LinearGradient colors={[colors.feltEmerald, colors.feltEmeraldDark]} style={styles.felt} onLayout={(e) => setFeltH(e.nativeEvent.layout.height)}>
           <View style={styles.watermark} pointerEvents="none">
             <Text style={styles.wmText}>♠ ♥</Text>
             <Text style={styles.wmText}>♣ ♦</Text>
@@ -221,7 +222,7 @@ export function TrucoTable({ room, act, busy, onRematch, bottomInset, onResume, 
           {st.phase === "playing" && (st.tricks ?? []).length === 0 && (st.played ?? []).length === 0 ? (
             <DealFlight key={`deal-${st.hand_no}`} targets={Array.from({ length: n }, (_, s) => posOf(s))} />
           ) : null}
-          <View style={[styles.trickArea, land && { marginBottom: winH < 380 ? 56 : 36 }]} pointerEvents="none" testID="truco-trick-area">
+          <View style={[styles.trickArea, land && trickLand(feltH)]} pointerEvents="none" testID="truco-trick-area">
             {shown.map((p) => <PlayedCard key={`${st.hand_no}-${tricksDone}-${p.seat}`} p={p} pos={posOf(p.seat)} manilha={!!p.card && isManilha(p.card)} />)}
             {!shown.length && lastTrick.length ? (
               <TrickSweep key={`${st.hand_no}-${tricksDone}`} cards={markBest(lastTrick, st)} posOf={posOf}
@@ -246,7 +247,14 @@ export function TrucoTable({ room, act, busy, onRematch, bottomInset, onResume, 
         ) : null}
         {myOnze && st.phase === "playing" && !land ? (
           <View style={styles.panel} testID="truco-onze-panel">
-            <Text style={styles.panelTitle}>MÃO DE ONZE — veja suas cartas: jogar vale 3, correr dá 1 ao rival</Text>
+            <Text style={styles.panelTitle}>MÃO DE ONZE — veja suas cartas: jogar vale 3, correr dá 1 ao rival · {left}s</Text>
+            {st.variant === "paulista" && st.vira ? (
+              <View style={styles.partner} testID="truco-onze-vira">
+                <Text style={styles.partnerLabel}>Vira</Text>
+                <PlayingCard card={st.vira} size="sm" />
+                <Text style={styles.onzeManilha} testID="truco-onze-manilha">Manilha: {st.manilha}</Text>
+              </View>
+            ) : null}
             {st.partner_hand?.length ? (
               <View style={styles.partner} testID="truco-partner-hand">
                 <Text style={styles.partnerLabel}>Cartas do parceiro (só vocês veem)</Text>
@@ -321,6 +329,15 @@ export function TrucoTable({ room, act, busy, onRematch, bottomInset, onResume, 
             <Text style={styles.onzeTitle}>MÃO DE ONZE</Text>
             <Text style={styles.onzeSub}>Veja suas cartas e decida: jogar vale 3 pontos, correr dá 1 ponto ao rival · {left}s</Text>
             <View style={styles.onzeHands}>
+              {st.variant === "paulista" && st.vira ? (
+                <View style={styles.onzeHand} testID="truco-onze-vira">
+                  <Text style={styles.partnerLabel}>Vira</Text>
+                  <PlayingCard card={st.vira} size="md" />
+                  <Text style={styles.onzeManilha} testID="truco-onze-manilha">Manilha: {st.manilha}</Text>
+                </View>
+              ) : st.variant !== "paulista" ? (
+                <View style={styles.onzeHand}><Text style={styles.onzeManilha}>Manilhas fixas</Text></View>
+              ) : null}
               <View style={styles.onzeHand}>
                 <Text style={styles.partnerLabel}>Suas cartas</Text>
                 <View style={styles.partner} testID="truco-onze-my-hand">
@@ -388,6 +405,14 @@ function ImpactBurst() {
   return <Animated.View style={[styles.burst, st]} />;
 }
 
+/** Landscape: the trick area sits between the top of the felt and the hand row, scaled down on short phones. */
+const HAND_ROW = 84;
+function trickLand(feltH: number) {
+  const avail = Math.max(0, feltH - HAND_ROW - 6);
+  const scale = Math.max(0.5, Math.min(1, avail / 180));
+  return { position: "absolute" as const, left: "50%" as const, marginLeft: -105, top: 4 + avail / 2 - 90, transform: [{ scale }] };
+}
+
 function PlayedCard({ p, pos, manilha }: { p: any; pos: Pos; manilha: boolean }) {
   const s = SLOT[pos];
   return (
@@ -442,15 +467,17 @@ function TrickSweep({ cards, posOf, to }: { cards: any[]; posOf: (s: number) => 
   );
 }
 
-function HandCard({ card, index, count, enabled, manilha, faceDown, onPlay, small }: {
+function HandCard({ card, index, count, enabled, manilha, faceDown, onPlay, small, flat }: {
   card: string; index: number; count: number; enabled: boolean; manilha: boolean; faceDown: boolean; onPlay: () => void; small?: boolean;
+  /** landscape: cards side by side, no fan (never overlap) */
+  flat?: boolean;
 }) {
   const size = small ? "md" : "lg";
   const ty = useSharedValue(0);
   const tx = useSharedValue(0);
   const mid = (count - 1) / 2;
-  const rot = (index - mid) * 9;
-  const lift = Math.abs(index - mid) * 8;
+  const rot = flat ? 0 : (index - mid) * 9;
+  const lift = flat ? 0 : Math.abs(index - mid) * 8;
   const pan = Gesture.Pan().enabled(enabled).runOnJS(true)
     .onUpdate((e) => { ty.value = Math.min(0, e.translationY); tx.value = e.translationX * 0.5; })
     .onEnd((e) => {
@@ -462,7 +489,7 @@ function HandCard({ card, index, count, enabled, manilha, faceDown, onPlay, smal
   const st = useAnimatedStyle(() => ({ transform: [{ translateX: tx.value }, { translateY: ty.value + lift - (enabled ? 6 : 0) }, { rotate: `${rot}deg` }] }));
   return (
     <GestureDetector gesture={Gesture.Exclusive(pan, tapG)}>
-      <Animated.View entering={SlideInDown.duration(380).delay(index * 140)} style={[styles.handCard, st]}>
+      <Animated.View entering={SlideInDown.duration(380).delay(index * 140)} style={[styles.handCard, flat && styles.handCardFlat, st]}>
         <View testID={`truco-card-${card}`} accessibilityRole="button" accessibilityLabel={`Jogar ${card}`}>
           {faceDown ? (
             <View><PlayingCard card={null} faceDown blueBack size={size} /><Text style={styles.coverTag}>{card}</Text></View>
@@ -541,9 +568,10 @@ const styles = StyleSheet.create({
   sigPartnerText: { color: colors.onSurfaceInverse, fontWeight: "900", fontSize: 13 },
   rimLand: { borderRadius: 120, marginTop: 4 },
   bottomLand: { width: "30%", maxWidth: 280, justifyContent: "flex-end", paddingTop: 58 },
-  handLand: { position: "absolute", bottom: -4, left: 0, right: 0, alignItems: "center", zIndex: 6 },
-  handRowLand: { minHeight: 0, paddingTop: 0 },
-  bottomSeatLand: { left: "14%", bottom: spacing.sm },
+  handLand: { position: "absolute", bottom: 6, left: 0, right: 0, alignItems: "center", zIndex: 6 },
+  handRowLand: { minHeight: 0, paddingTop: 0, gap: 8 },
+  handCardFlat: { marginHorizontal: 0 },
+  bottomSeatLand: { left: "5%", bottom: 22 },
   topSeatLand: { top: spacing.sm, right: "16%" },
   viraBoxLand: { top: "12%", left: "16%" },
   landMenu: { position: "absolute", top: 6, right: 0, flexDirection: "row", flexWrap: "wrap", gap: spacing.xs, justifyContent: "flex-end", zIndex: 5 },
@@ -581,6 +609,7 @@ const styles = StyleSheet.create({
   onzeSub: { color: colors.onSurface, fontSize: 13, fontWeight: "700", textAlign: "center" },
   onzeHands: { flexDirection: "row", gap: spacing.lg, justifyContent: "center", flexWrap: "wrap" },
   onzeHand: { alignItems: "center", gap: 4 },
+  onzeManilha: { color: colors.gold, fontSize: 13, fontWeight: "900" },
   pendingText: { color: colors.gold, fontSize: 15, fontWeight: "900", textAlign: "center", marginBottom: spacing.xs },
   waitText: { color: colors.onSurfaceTertiary, textAlign: "center", fontSize: 13 },
   turnText: { color: colors.onSurfaceTertiary, textAlign: "center", fontWeight: "800", fontSize: 12 },
