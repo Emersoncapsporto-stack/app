@@ -157,3 +157,5 @@ Google login (Emergent) · only real-time multiplayer (private rooms by code) ·
 - WhatsApp "Fichas" button restored in lobby next to gift (lobby-whatsapp-chips); poker table "+ Fichas" (poker-whatsapp-chips) next to ? and sound, and in bust panel (poker-bust-whatsapp). Same EXPO_PUBLIC_PROMOTER_WHATSAPP link.
 - Truco Mão de Onze panel shows Vira card + "Manilha: X" (testID truco-onze-vira / truco-onze-manilha), partner cards in doubles.
 - Truco landscape: hand cards flat side-by-side (no fan/overlap), trick area sized from measured felt height (trickLand), bottom seat moved left/up. Checked at 740x360, 844x390, 932x430.
+- Tournament form: BrDateTimePicker (src/components/br-datetime-picker.tsx) — day chips (Sem hora/Hoje/Amanhã/+12d) + hour/min steppers; default today + next full hour Brasília; past time rejected.
+- Truco tournaments: no registration cap (0 = sem limite). Knockout via _pair_round: odd count -> last unit is "solo" (match.solo=true, waits, enters next round). Places = matches_in_round + 1 for losers. Verified 7 players: 3 matches + solo -> semis 2 matches -> final; payout OK.

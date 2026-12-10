@@ -11,9 +11,10 @@ import { shareApp } from "@/src/share";
 import { colors, radius, spacing } from "@/src/theme";
 import { T_LABEL, T_STATUS } from "@/src/labels";
 
-const roundName = (i: number, total: number) => {
-  const left = total - i;
-  return left === 1 ? "Final" : left === 2 ? "Semifinal" : left === 3 ? "Quartas" : `Rodada ${i + 1}`;
+/** named by how many teams/players are still in the round (odd rounds include the solo waiting) */
+const roundName = (i: number, rnd: any[]) => {
+  const units = rnd.reduce((n, m) => n + m.units.filter(Boolean).length, 0);
+  return units <= 2 ? "Final" : units <= 4 ? "Semifinal" : units <= 8 ? "Quartas" : `Rodada ${i + 1}`;
 };
 
 export default function TournamentDetail() {
@@ -181,15 +182,16 @@ export default function TournamentDetail() {
             <Text style={styles.section}>Chave</Text>
             {t.bracket.map((rnd: any[], i: number) => (
               <View key={i} style={{ gap: spacing.sm }}>
-                <Text style={styles.roundName}>{roundName(i, Math.log2(t.bracket[0].length * 2))}</Text>
+                <Text style={styles.roundName}>{roundName(i, rnd)}</Text>
                 {rnd.map((m: any, k: number) => (
                   <Pressable key={k} testID={`bracket-match-${i}-${k}`} disabled={!m.room}
                     onPress={() => m.room && router.push(`/room/${m.room}`)} style={[styles.match, m.mine && { borderColor: colors.brand }]}>
                     {[0, 1].map((side) => (
-                      <Text key={side} style={[styles.matchSide, m.winner === side && { color: colors.success }, m.winner === 1 - side && { color: colors.muted, textDecorationLine: "line-through" }]}>
-                        {m.units[side] ? m.units[side].join(" & ") : "Passe direto"}
+                      <Text key={side} style={[styles.matchSide, m.winner === side && { color: colors.success }, m.winner === 1 - side && m.units[side] && { color: colors.muted, textDecorationLine: "line-through" }, !m.units[side] && { color: colors.muted, fontStyle: "italic" }]}>
+                        {m.units[side] ? m.units[side].join(" & ") : m.solo ? "Aguarda a próxima rodada" : "Passe direto"}
                       </Text>
                     ))}
+                    {m.solo ? <Text style={styles.solo} testID={`bracket-solo-${i}`}>SOLO · não foi eliminado, entra na próxima rodada</Text> : null}
                     {m.winner === null && m.room ? <Text style={styles.live}>AO VIVO · toque para assistir</Text> : null}
                   </Pressable>
                 ))}
@@ -232,6 +234,7 @@ const styles = StyleSheet.create({
   prizeAmt: { color: colors.brand, fontSize: 20, fontWeight: "900", fontVariant: ["tabular-nums"] },
   info: { backgroundColor: colors.surfaceSecondary, borderRadius: radius.md, padding: spacing.md, gap: 6 },
   infoText: { color: colors.onSurfaceSecondary, fontSize: 13 },
+  solo: { color: colors.gold, fontSize: 11, fontWeight: "800" },
   roundName: { color: colors.brand, fontWeight: "900", fontSize: 14 },
   match: { backgroundColor: colors.surfaceSecondary, borderRadius: radius.md, padding: spacing.md, gap: 4, borderWidth: 1, borderColor: colors.border },
   matchSide: { color: colors.onSurface, fontWeight: "800" },

@@ -2044,22 +2044,30 @@ async def create_truco_match(t, r, i):
     m["room"] = code
 
 
+def _pair_round(units):
+    """Pairs the units of a knockout round. With an odd count the last one is the 'solo': not eliminated,
+    it waits for the next round (where it faces a winner)."""
+    matches = [{"units": [units[k], units[k + 1]], "room": None, "winner": None} for k in range(0, len(units) - 1, 2)]
+    if len(units) % 2:
+        matches.append({"units": [units[-1], None], "room": None, "winner": None, "solo": True})
+    return matches
+
+
 async def advance_bracket(t):
     while True:
         last = t["bracket"][-1]
         if any(m["winner"] is None for m in last):
             return
-        if len(last) == 1:
-            final = last[0]
-            groups = [(1, [final["units"][final["winner"]]]), (2, [final["units"][1 - final["winner"]]])]
-            for rnd in reversed(t["bracket"][:-1]):
+        winners = [m["units"][m["winner"]] for m in last]
+        if len(winners) == 1:
+            groups = [(1, winners)]
+            for rnd in reversed(t["bracket"]):
+                advanced = len(rnd)  # every match (and the solo) sends one unit forward
                 losers = [m["units"][1 - m["winner"]] for m in rnd if m["units"][1] is not None]
-                groups.append((len(rnd) + 1, losers))
+                groups.append((advanced + 1, losers))
             await pay_tournament(t, groups)
             return
-        winners = [m["units"][m["winner"]] for m in last]
-        t["bracket"].append([{"units": [winners[k], winners[k + 1]], "room": None, "winner": None}
-                             for k in range(0, len(winners), 2)])
+        t["bracket"].append(_pair_round(winners))
         r = len(t["bracket"]) - 1
         for i in range(len(t["bracket"][r])):
             await create_truco_match(t, r, i)
@@ -2100,7 +2108,7 @@ def t_public(t, user_id):
     my_room = None
     if t.get("bracket"):
         out["bracket"] = [[{"units": [[names.get(u) for u in unit] if unit else None for unit in m["units"]],
-                            "winner": m["winner"], "room": m["room"],
+                            "winner": m["winner"], "room": m["room"], "solo": bool(m.get("solo")),
                             "mine": any(unit and user_id in unit for unit in m["units"])} for m in rnd]
                           for rnd in t["bracket"]]
         for rnd in t["bracket"]:
@@ -2168,9 +2176,8 @@ async def create_tournament(body: TournamentIn, request: Request, promoter=Depen
         if body.addon_enabled and body.addon_stack <= 0:
             raise HTTPException(400, "Defina as fichas do add-on")
     else:
-        if body.max_players > 32:
-            raise HTTPException(400, "Torneio de truco: máximo de 32 jogadores")
-        if body.max_players % body.team_size or body.max_players < 2 * body.team_size:
+        # truco: 0 = no registration cap
+        if body.max_players and (body.max_players % body.team_size or body.max_players < 2 * body.team_size):
             raise HTTPException(400, "Número de jogadores inválido para o formato")
     if body.blind_schedule and (any(b < 2 for b in body.blind_schedule) or body.blind_schedule != sorted(body.blind_schedule)):
         raise HTTPException(400, "A estrutura de blinds deve ser crescente (big blind ≥ 2)")
@@ -2318,18 +2325,8 @@ async def _start_t(t):
                 raise HTTPException(400, "Inscritos insuficientes" if len(players) < 2 * ts else
                                     "Para duplas o número de inscritos deve ser par")
             units = [[p["user_id"] for p in players[i:i + ts]] for i in range(0, len(players), ts)]
-            size = 1 << (len(units) - 1).bit_length()
-            byes = size - len(units)
-            matches, idx = [], 0
-            for m in range(size // 2):
-                if m < byes:
-                    matches.append({"units": [units[idx], None], "room": None, "winner": None})
-                    idx += 1
-                else:
-                    matches.append({"units": [units[idx], units[idx + 1]], "room": None, "winner": None})
-                    idx += 2
-            t["bracket"] = [matches]
-            for i in range(len(matches)):
+            t["bracket"] = [_pair_round(units)]
+            for i in range(len(t["bracket"][0])):
                 await create_truco_match(t, 0, i)
             await advance_bracket(t)
         entries = t["entry_fee"] * len(players)

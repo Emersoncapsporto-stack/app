@@ -5,7 +5,8 @@ import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { api, brToMs, fmt } from "@/src/api";
+import { api, fmt } from "@/src/api";
+import { BrDateTimePicker, BrDateTime, brValueMs, defaultBrStart } from "@/src/components/br-datetime-picker";
 import { useAuth } from "@/src/auth";
 import { Button, ErrorText, Icon } from "@/src/components/ui";
 import { AdminGate } from "@/src/components/admin-gate";
@@ -58,8 +59,7 @@ function NewTournamentInner() {
     rebuy_fee: "100", rebuy_stack: "1500", rebuy_levels: "3", max_rebuys: "3", addon_fee: "100", addon_stack: "2000",
     late_reg_levels: "2", level_minutes: "10",
   });
-  const [startDate, setStartDate] = useState("");
-  const [startTime, setStartTime] = useState("");
+  const [start, setStart] = useState<BrDateTime>(defaultBrStart);
   const [blinds, setBlinds] = useState("");
   const [rebuyCond, setRebuyCond] = useState<"zero" | "le_start">("zero");
   const status = useQuery({ queryKey: ["platform-status"], queryFn: () => api<any>("/platform/status") });
@@ -74,13 +74,13 @@ function NewTournamentInner() {
   const pickGame = (g: "poker" | "truco") => {
     setGame(g);
     setVariant(g === "poker" ? "holdem" : "paulista");
-    setF({ ...f, max_players: g === "poker" ? "0" : "8" });
+    setF({ ...f, max_players: "0" });
   };
   const splitArr = split.split(/[,;\s]+/).filter(Boolean).map(Number);
   const splitOk = splitArr.length > 0 && splitArr.every((n) => n > 0) && splitArr.reduce((a, b) => a + b, 0) === 100;
   const spt = Math.min(9, Math.max(2, Number(f.seats_per_table || 9)));
   const cap = Number(f.max_players || 0);
-  const estPlayers = cap || spt * 2; // open registration: estimate with 2 full tables
+  const estPlayers = cap || (game === "poker" ? spt * 2 : 8); // open registration: example estimate
   const net = (v: number) => v - Math.floor((v * feePct) / 100);
   const num = (v: string) => Number(String(v || 0).replace(",", ".")) || 0;
   const c100 = cents ? 100 : 1;  // estimate in centavos when micro, like the server
@@ -89,21 +89,16 @@ function NewTournamentInner() {
   const perAddon = net(Math.round(num(f.addon_fee) * c100)) / c100;
   const estTables = Math.ceil(estPlayers / spt);
   const parseStart = () => {
-    if (!startDate && !startTime) return null;
-    const m = startDate.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
-    const t = startTime.match(/^(\d{2}):(\d{2})$/);
-    if (!m || !t) return undefined;
-    const ms = brToMs(Number(m[3]), Number(m[2]), Number(m[1]), Number(t[1]), Number(t[2]));
-    const chk = new Date(Date.UTC(Number(m[3]), Number(m[2]) - 1, Number(m[1])));
-    if (chk.getUTCDate() !== Number(m[1]) || chk.getUTCMonth() !== Number(m[2]) - 1 || Number(t[1]) > 23 || Number(t[2]) > 59) return undefined;
-    return isNaN(ms) || ms < Date.now() ? undefined : new Date(ms).toISOString();
+    const ms = brValueMs(start);
+    if (ms === null) return null;
+    return ms <= Date.now() ? undefined : new Date(ms).toISOString();
   };
 
   const submit = async () => {
     if (name.trim().length < 2) return setErr("Dê um nome ao torneio");
     if (!splitOk) return setErr("A divisão do prêmio deve somar 100%");
     const start_at = parseStart();
-    if (start_at === undefined) return setErr("Hora de início inválida (use DD/MM/AAAA e HH:MM no futuro, horário de Brasília)");
+    if (start_at === undefined) return setErr("Esse horário já passou — escolha um horário futuro (horário de Brasília)");
     const schedule = blinds.split(/[,;\s]+/).filter(Boolean).map(Number);
     if (schedule.some((b) => !b)) return setErr("Estrutura de blinds: use números separados por vírgula");
     setBusy(true);
@@ -151,12 +146,7 @@ function NewTournamentInner() {
           placeholder="Ex: Torneio de Sexta" placeholderTextColor={colors.muted} style={styles.input} />
 
         <Text style={styles.label}>Hora de início — horário de Brasília (opcional, começa sozinho)</Text>
-        <View style={styles.row}>
-          <TextInput testID="t-start-date" value={startDate} onChangeText={(t) => { setErr(null); setStartDate(t); }} placeholder="DD/MM/AAAA" maxLength={10}
-            placeholderTextColor={colors.muted} style={[styles.input, { flex: 1 }]} keyboardType="numbers-and-punctuation" />
-          <TextInput testID="t-start-time" value={startTime} onChangeText={(t) => { setErr(null); setStartTime(t); }} placeholder="HH:MM" maxLength={5}
-            placeholderTextColor={colors.muted} style={[styles.input, { flex: 1 }]} keyboardType="numbers-and-punctuation" />
-        </View>
+        <BrDateTimePicker value={start} onChange={(v) => { setErr(null); setStart(v); }} />
 
         <Text style={styles.label}>Jogo</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
@@ -175,7 +165,7 @@ function NewTournamentInner() {
 
         <View style={styles.row}>
           {game === "poker" ? <Num testID="t-seats-per-table" label="Lugares por mesa (2-9)" value={f.seats_per_table} onChange={set("seats_per_table")} /> : null}
-          <Num testID="t-max-players" label={game === "poker" ? "Limite total (0 = aberto)" : "Vagas (2-32)"} value={f.max_players} onChange={set("max_players")} />
+          <Num testID="t-max-players" label={game === "poker" ? "Limite total (0 = aberto)" : "Vagas (0 = sem limite)"} value={f.max_players} onChange={set("max_players")} />
         </View>
         <View style={styles.row}>
           <Num testID="t-entry-fee" label="Inscrição" value={f.entry_fee} onChange={set("entry_fee")} dec={cents} />
@@ -260,7 +250,7 @@ function NewTournamentInner() {
           </>
         ) : (
           <Text style={styles.hint}>
-            Chave mata-mata sorteada automaticamente{teamSize === 2 ? " (duplas sorteadas)" : ""}. Cada partida vai a 12 pontos. Vagas que faltarem viram passe direto (bye).
+            Chave mata-mata sorteada automaticamente{teamSize === 2 ? " (duplas sorteadas)" : ""}. Cada partida vai a 12 pontos. Sem limite de inscritos. Com número ímpar, quem sobra (solo) não é eliminado: aguarda e entra na rodada seguinte.
           </Text>
         )}
         <ErrorText message={err} testID="new-tournament-error" />
