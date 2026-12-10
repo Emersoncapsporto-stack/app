@@ -165,3 +165,4 @@ Google login (Emergent) · only real-time multiplayer (private rooms by code) ·
 - server.py guard middleware: per-IP rate limit (IP_RATE_LIMIT=900/min), Origin allowlist (ALLOWED_ORIGINS env + same host https), blocked origins logged (throttled 1/min per ip+origin), security headers. CORS restricted. governance.client_ip uses TRUSTED_PROXY_HOPS=2 (XFF spoof-proof).
 - Iteration 49: 24/24 backend security tests passed; XFF spoof + log flood issues fixed after.
 - Web build fonts fix: deploy strips folders named node_modules -> after every `expo export` run `python3 /app/backend/scripts/fix_web_assets.py` (copies assets/node_modules -> assets/vendor_nm); backend web_app serves /assets/node_modules/* from vendor_nm fallback and returns 404 (not index.html) for missing assets.
+- Truco: bot only after 2 consecutive missed turns (g.misses per seat; reset on manual move/Reassumir); offline no longer instant bot. Truco voice regenerated as 'Trucomemoladrão!'.

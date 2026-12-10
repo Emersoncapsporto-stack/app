@@ -276,7 +276,11 @@ def tick(g):
             bot_act(g, a)
             changed = True
         elif now > g.get("deadline", now + 1):
-            if a not in bots:
+            # a missed turn is auto-played once; only 2 consecutive missed turns hand the seat to the bot
+            misses = g.setdefault("misses", {})
+            k = str(a)
+            misses[k] = misses.get(k, 0) + 1
+            if misses[k] >= 2 and a not in bots:
                 bots.append(a)  # Bot Assumiu: plays until the player taps "Reassumir" or acts
             bot_act(g, a)
             changed = True

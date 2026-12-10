@@ -9,7 +9,7 @@ from emergentintegrations.llm.openai import OpenAITextToSpeech
 load_dotenv(os.path.join(os.path.dirname(__file__), "..", ".env"))
 OUT = os.path.join(os.path.dirname(__file__), "..", "..", "frontend", "assets", "sounds")
 LINES = {
-    "truco": "Truco mêmo ladrão!",
+    "truco": "Trucomemoladrão!",
     "seis": "Só com seis ladrão!",
     "nove": "Pode jogar com nove!",
     "doze": "É doze pra fechar!",

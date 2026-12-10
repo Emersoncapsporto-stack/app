@@ -808,9 +808,7 @@ async def tick_room(room):
     if room["game"] == "truco":
         st = room["state"]
         a = truco.actor(st)
-        if a is not None and a not in st.setdefault("bots", []) and is_offline(room["code"], room["seats"][a]["user_id"]):
-            st["bots"].append(a)  # disconnected: the bot takes over right away
-            st["deadline"] = min(st.get("deadline", time.time()), time.time() + truco.BOT_DELAY)
+        # a disconnected player is not botted right away: like everyone, only after 2 consecutive missed turns
         changed = truco.tick(st)
         if room["state"]["phase"] == "game_over" and room["status"] != "finished":
             await settle_truco(room)
@@ -1057,6 +1055,7 @@ async def resume_control(code: str, user=Depends(get_user)):
         st = room.get("state") or {}
         if seat is not None and seat in (st.get("bots") or []):
             st["bots"].remove(seat)
+            st.setdefault("misses", {})[str(seat)] = 0
             if truco.actor(st) == seat:
                 st["deadline"] = time.time() + truco.TURN_SECONDS
             await save_room(room)
@@ -1121,6 +1120,7 @@ async def room_action(code: str, body: ActionIn, user=Depends(get_user)):
             if room["game"] == "truco":
                 if seat in (room["state"].get("bots") or []):
                     room["state"]["bots"].remove(seat)  # any manual move takes control back from the bot
+                room["state"].setdefault("misses", {})[str(seat)] = 0  # played by hand: the missed-turn count restarts
                 truco.act(room["state"], seat, body.action, body.card, body.covered)
                 if room["state"]["phase"] == "game_over":
                     await settle_truco(room)
