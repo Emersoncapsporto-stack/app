@@ -39,10 +39,10 @@ export function SeatBubbleLayer({ root, anchors, bubbles }: {
         if (!b || !size.w) return null;
         const below = b.y < size.h * 0.35;  // seats in the top part of the table: bubble goes under the avatar (keeps the score bar clear)
         const left = Math.max(4, Math.min(size.w - W - 4, b.x + b.w / 2 - W / 2));
-        const emoji = [...text].length <= 2;
+        const emoji = !/[\p{L}\p{N}]/u.test(text);  // emoji only: shown on its own, no speech balloon
         return (
           <Animated.View key={`${s}-${text}`} entering={BounceIn.duration(420)} exiting={FadeOut}
-            style={[styles.bubble, { left }, below ? { top: b.y + b.h + 6 } : { bottom: size.h - b.y + 6 }]} testID={`seat-bubble-${s}`}>
+            style={[emoji ? styles.emojiOnly : styles.bubble, { left }, below ? { top: b.y + b.h + 6 } : { bottom: size.h - b.y + 6 }]} testID={`seat-bubble-${s}`}>
             <Text style={[styles.text, emoji && styles.emoji]} numberOfLines={2}>{text}</Text>
           </Animated.View>
         );
@@ -56,6 +56,7 @@ const styles = StyleSheet.create({
   bubble: { position: "absolute", width: W, alignItems: "center", backgroundColor: colors.surfaceInverse, borderRadius: radius.md,
     paddingHorizontal: spacing.sm, paddingVertical: 4, borderWidth: 2, borderColor: colors.gold,
     shadowColor: colors.cardBlack, shadowOpacity: 0.5, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 12 },
+  emojiOnly: { position: "absolute", width: W, alignItems: "center" },
   text: { color: colors.onSurfaceInverse, fontSize: 13, fontWeight: "800", textAlign: "center" },
-  emoji: { fontSize: 30, lineHeight: 36 },
+  emoji: { fontSize: 38, lineHeight: 46, textShadowColor: "rgba(0,0,0,0.55)", textShadowRadius: 6, textShadowOffset: { width: 0, height: 2 } },
 });
