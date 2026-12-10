@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { Chip } from "@/src/components/chip";
 import React, { useState } from "react";
 import { FlatList, Modal, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -57,7 +58,7 @@ export default function Wallet() {
       <View style={[styles.header, { paddingTop: insets.top + spacing.lg }]}>
         <Text style={styles.label}>Saldo de fichas</Text>
         <View style={styles.balanceRow}>
-          <Icon name="poker-chip" size={30} color={colors.brand} />
+          <Chip size={30} />
           <Text style={styles.balance} testID="wallet-balance">{fmt(q.data?.balance)}</Text>
         </View>
         <Text style={styles.note} testID="wallet-note">Fichas fictícias. Fale com o seu promotor para receber fichas.</Text>

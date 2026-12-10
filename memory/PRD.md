@@ -144,3 +144,12 @@ Google login (Emergent) · only real-time multiplayer (private rooms by code) ·
 - Player wallet: only balance + SACAR (modal with amount -> withdraw request to promoter). Receber/Pedir removed; backend rejects deposit requests (400).
 - Agent panel (/agent): "Adicionar fichas" by player name or ID (#number/user_id, only own linked players) + "Registro de fichas" log (GET /api/agent/history: player, amount, by, when).
 - Not published (user asked). Pending ideas: friends-online badge, quick rematch invite, truco voice volume slider.
+
+## Dec 2026 — Lobby/slot/chips batch + bubbles on top
+- Chat/emoji bubbles: new src/components/seat-bubbles.tsx (top layer zIndex 80, measured seat anchors) in truco-table & poker-table; RoundSeat bubble no longer used there.
+- Tabs moved to top: src/components/top-bar.tsx (tabs + chip balance + sound) in (tabs)/_layout (non-iOS26); default tab bar hidden; screens get top inset 0.
+- Lobby: removed shortcuts row (Tarefas/Amigos/Fichas/Convidar); header icons: gift, friends, admin, share.
+- Slot free spins removed (backend rejects free, config free_spin=false; UI removed).
+- Daily task rewards = 0.50 chips each (wallet_move centavos).
+- New chip art src/components/chip.tsx (SVG 3D casino chip) replacing poker-chip icon in balance, wallet, tables, pot, slot.
+- Audit report: /app/memory/AUDITORIA.md. Not published.

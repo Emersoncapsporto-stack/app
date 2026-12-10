@@ -1,4 +1,5 @@
 import { router } from "expo-router";
+import { Chip } from "./chip";
 import { LinearGradient } from "expo-linear-gradient";
 import React, { useEffect, useRef, useState } from "react";
 import { Modal, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
@@ -12,6 +13,7 @@ import { ArcadeButton } from "@/src/components/arcade-button";
 import { PlayingCard } from "@/src/components/playing-card";
 import { RoundSeat } from "@/src/components/round-seat";
 import { seatBubbles, useCountdown } from "@/src/components/table-bits";
+import { SeatBubbleLayer, useSeatAnchors } from "@/src/components/seat-bubbles";
 import { Callout, TrucoCallout } from "@/src/components/truco-callout";
 import { TrucoHud } from "@/src/components/truco-hud";
 import { Icon } from "@/src/components/ui";
@@ -64,6 +66,7 @@ export function TrucoTable({ room, act, busy, onRematch, bottomInset, onResume, 
   const left = useCountdown(st?.phase === "playing" ? st.deadline : null, room.server_time);
   const [cover, setCover] = useState(false);
   const [callout, setCallout] = useState<Callout | null>(null);
+  const { root: bRoot, anchors, anchor } = useSeatAnchors();
   const seen = useRef<{ call?: string; end?: string; onze?: string; acc?: string; win?: string; pend?: any }>({});
   const seatName = (s: number) => (s === room.my_seat ? "Você" : room.seats[s]?.name?.split(" ")[0] ?? "?");
 
@@ -146,6 +149,7 @@ export function TrucoTable({ room, act, busy, onRematch, bottomInset, onResume, 
   const seat = (s: number) => {
     const active = actorSeat === s;
     return (
+      <View ref={anchor(s)} collapsable={false}>
       <RoundSeat
         testID={`truco-seat-${posOf(s)}`}
         seat={s === room.my_seat ? { ...room.seats[s], name: "Você" } : room.seats[s]}
@@ -157,10 +161,10 @@ export function TrucoTable({ room, act, busy, onRematch, bottomInset, onResume, 
         coins={`${st.hand_counts?.[String(s)] ?? 0} cartas · ${fmt(room.stake)}`}
         dealer={st.dealer === s}
         winner={st.phase === "game_over" && s % 2 === st.winner_team}
-        bubble={bubbles[s]}
         compact={s === me}
         bot={bots.includes(s)}
       />
+      </View>
     );
   };
 
@@ -175,7 +179,7 @@ export function TrucoTable({ room, act, busy, onRematch, bottomInset, onResume, 
   );
 
   return (
-    <View style={[styles.root, land && styles.rootLand]}>
+    <View ref={bRoot} style={[styles.root, land && styles.rootLand]}>
       <LinearGradient colors={[colors.navyTop, colors.navyBottom]} style={StyleSheet.absoluteFill} />
       <View style={{ flex: 1 }}>
       <TrucoHud st={st} myTeam={myTeam} four={n === 4} />
@@ -339,6 +343,7 @@ export function TrucoTable({ room, act, busy, onRematch, bottomInset, onResume, 
           </Animated.View>
         </View>
       ) : null}
+      <SeatBubbleLayer root={bRoot} anchors={anchors} bubbles={bubbles} />
       {callout && st.phase !== "game_over" ? <TrucoCallout key={callout.id} c={callout} /> : null}
       <MatchEnd room={room} myTeam={myTeam} onRematch={onRematch} />
     </View>
@@ -499,7 +504,7 @@ function MatchEnd({ room, myTeam, onRematch }: { room: any; myTeam: number; onRe
               </View>
             ) : null}
             <View style={styles.netRow} testID="truco-game-over-chips">
-              <Icon name="poker-chip" size={22} color={colors.gold} />
+              <Chip size={22} />
               <Text style={[styles.net, { color: net >= 0 ? colors.success : colors.arcadeRed }]}>{net >= 0 ? "+" : ""}{fmt(net)} fichas</Text>
             </View>
             </>

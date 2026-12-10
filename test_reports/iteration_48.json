@@ -1,0 +1,33 @@
+{
+  "summary": "Iteration 48 (landscape 844x390): every requested item passed. Backend: 9/9 pytest pass. Rewards are 0.5 each. Claiming the login task as test_token_10 added exactly 0.50, and a second claim returned 400. Slot config returns free_spin=false for tiger and dragon. POST /slot/spin with free=true returns 400 ('Giros grátis foram desativados') and does not change the balance. Deposit chip requests are rejected with 400. Room chat accepts emojis from the allowed list and rejects others. Frontend: the top bar (top-bar) holds tab-play/tournaments/wallet/profile, lobby-balance (chip SVG) and lobby-sound-toggle. All tabs navigate (/, /tournaments, /wallet, /profile) and there is no bottom tab bar. The lobby has no shortcut-* buttons. lobby-daily-gift opens /rewards (shows +0,50 fichas x3), lobby-friends opens /friends, lobby-share-app is present. No 'GIRO GRÁTIS' text in the lobby or on /slot and /slot?game=dragon, and no slot-free-spin button. The wallet shows the balance with a chip SVG and only SACAR (wallet-withdraw-open opens the withdraw sheet); there is no deposit button. Truco room: an opponent emoji showed seat-bubble-1 in seat-bubble-layer (zIndex 80) just below the opponent avatar, did not overlap truco-call/cover/fold buttons, and disappeared about 4.6s after sending. Poker room: the opponent bubble appeared near the Tester seat and my own quick-reaction bubble (seat-bubble-0) appeared above my avatar. Neither overlapped the fold/check/raise buttons and both disappeared in about 4.9s. The chip SVG renders in the poker pot, the truco seat coin lines, the balance pill and the wallet header. Portrait (390x844) shows the 'Gire o celular' rotate screen, which is expected for this landscape-first app.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/slot/spin", "issue": "Response still sends 'free_spin': await free_available(uid) (slot.py ~line 343), so it can be true while /slot/config always says false. The 'if body.free: claim_free' branch after the early 400 is also unreachable code. Cosmetic only."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Lobby (tabs)/index.tsx", "issues": ["Unused styles left behind: shortcuts/shortcut/shortcutIcon/shortcutText and freeBadge/freeBadgeText (lines ~316-339, 383). Clean-up only."]},
+      {"screen": "slot.tsx", "issues": ["Leftover free-spin code: spinOnce(free) parameter, the freeEl wrapper now holds only the auto-spin hint, and the history label ' · grátis'. Harmless, can be simplified."]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_iter48_rewards_slot_wallet.py", "/app/backend/tests/ui_iter48_room_setup.py", "/app/test_reports/pytest/pytest_iter48.xml"],
+  "action_items": [
+    "Optional: return free_spin: False in the /slot/spin response and remove the dead claim_free branch in slot.py.",
+    "Optional: remove unused shortcut/freeBadge styles in (tabs)/index.tsx and the leftover free-spin code in slot.tsx."
+  ],
+  "critical_code_review_comments": [
+    "seat-bubbles.tsx measures anchor positions only when the bubbles key changes. If the layout changes (rotation or resize) while a bubble is showing, it keeps its old position for its ~4s lifetime. Acceptable.",
+    "No deprecated Expo packages (expo-av, expo-barcode-scanner, expo-background-fetch) in package.json."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter48_rewards_slot_wallet.py (new)", "/app/backend/tests/ui_iter48_room_setup.py (new)"],
+  "success_rate": {"backend": "100% (9/9)", "frontend": "100% of requested flows"},
+  "seed_data_creation": "Ran seed_test_users.py. Claimed today's login reward for test_token_6 and test_token_10 (+0.50 each). One paid tiger spin with test_token_7 (bet 1). Temporary rooms B7FBTR (truco, tokens 1/2), 8ASQJV (poker, tokens 3/4) and one truco room for tokens 8/9 were created and then left.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Set localStorage session_token and install_nag_last='99999999999999' to suppress the install modal (the key is install_nag_last, not install_nag_seen). public_user.balance already includes cents, so do not add cents again. /rooms/{code}/join and /leave need a JSON body ({}). Use tests/ui_iter48_room_setup.py truco|poker TOKEN_A TOKEN_B to create and start rooms. Rooms the browser isn't polling get removed (ghost cleanup), so send chat while the page is open, using fetch from page.evaluate with the other player's token."
+}

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from "react";
+import { Chip } from "./chip";
 import { Animated, Pressable, StyleSheet, Text, View } from "react-native";
 import Reanimated, { BounceIn, ZoomIn } from "react-native-reanimated";
 import Svg, { Circle } from "react-native-svg";
@@ -112,7 +113,7 @@ export function RoundSeat({ seat, testID, size = 50, active, timeLeft = 0, total
         <Text style={styles.name} numberOfLines={1}>{seat?.name?.split(" ")[0] ?? "Vazio"}</Text>
         {coins ? (
           <View style={styles.coinRow}>
-            <Icon name="poker-chip" size={11} color={colors.gold} />
+            <Chip size={11} />
             <Text style={styles.coins} numberOfLines={1}>{coins}</Text>
           </View>
         ) : null}

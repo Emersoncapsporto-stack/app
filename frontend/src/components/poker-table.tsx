@@ -1,4 +1,5 @@
 import { Image } from "expo-image";
+import { Chip } from "./chip";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import React, { useEffect, useRef, useState } from "react";
@@ -14,6 +15,7 @@ import { DealerBanner, useBanter } from "@/src/components/poker-fx";
 import { drawHint, HandGuide } from "@/src/components/poker-guide";
 import { RoundSeat, SeatStatus } from "@/src/components/round-seat";
 import { seatBubbles, useCountdown } from "@/src/components/table-bits";
+import { SeatBubbleLayer, useSeatAnchors } from "@/src/components/seat-bubbles";
 import { Icon, tap } from "@/src/components/ui";
 import { fx, soundSettings } from "@/src/sound";
 import { colors, radius, spacing } from "@/src/theme";
@@ -68,6 +70,7 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
   const n: number = room.max_players;
   const left = useCountdown(st.phase === "playing" ? st.deadline : null, room.server_time);
   const info = st.me;
+  const { root: bRoot, anchors, anchor } = useSeatAnchors();
   const [box, setBox] = useState({ w: 0, h: 0 });
   const [drawerOpen, setDrawerOpen] = useState(false);
   const router = useRouter();
@@ -173,12 +176,12 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
     const isMe = s === me;
     const active = st.phase === "playing" && st.turn === s;
     return (
-      <View key={s} style={[styles.seat, { left: a.x - SEAT_W / 2, top: a.y - SEAT_H / 2 }]} pointerEvents="box-none">
+      <View key={s} ref={anchor(s)} collapsable={false} style={[styles.seat, { left: a.x - SEAT_W / 2, top: a.y - SEAT_H / 2 }]} pointerEvents="box-none">
         {seat ? (
-          <RoundSeat bubbleBelow={isLand && a.y < 70} testID={`poker-seat-${isMe ? "me" : s}`} seat={isMe ? { ...seat, name: "Você" } : seat} size={isLand ? (isMe ? 42 : 36) : isMe ? 46 : big ? 36 : 44}
+          <RoundSeat testID={`poker-seat-${isMe ? "me" : s}`} seat={isMe ? { ...seat, name: "Você" } : seat} size={isLand ? (isMe ? 42 : 36) : isMe ? 46 : big ? 36 : 44}
             active={active} timeLeft={active ? left : 0} total={30} coins={f(seat.stack)}
             dealer={st.dealer === s && st.phase !== "waiting"} blind={st.phase === "playing" ? (st.sb_seat === s ? "SB" : st.bb_seat === s ? "BB" : undefined) : undefined}
-            status={status(s)} winner={st.phase === "hand_over" && winners.includes(s)} bubble={bubbles[s]} />
+            status={status(s)} winner={st.phase === "hand_over" && winners.includes(s)} />
         ) : (
           <View style={[styles.empty, big && styles.emptySmall]}><Icon name="plus" size={big ? 14 : 18} color={colors.muted} /><Text style={styles.emptyText}>Assento livre</Text></View>
         )}
@@ -200,7 +203,7 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
 
   if (isLand) {
     return (
-      <View style={[styles.root, styles.rootLand, { paddingBottom: bottomInset }]}>
+      <View ref={bRoot} style={[styles.root, styles.rootLand, { paddingBottom: bottomInset }]}>
       <LinearGradient colors={[colors.casinoTop, colors.casinoBottom]} style={StyleSheet.absoluteFill} />
       <View style={styles.motifs} pointerEvents="none">
         {["♠", "♥", "♣", "♦", "♠", "♥"].map((m, i) => <Text key={i} style={[styles.motif, { left: `${8 + i * 16}%`, top: i % 2 ? "8%" : "72%" }]}>{m}</Text>)}
@@ -252,7 +255,7 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
               <View style={styles.centerBox}>
                 {room.status !== "finished" ? (
                   <Animated.View key={`pot-${st.pot}`} entering={ZoomIn.duration(220)} style={styles.pot} testID="poker-pot">
-                    <Icon name="poker-chip" size={16} color={colors.gold} />
+                    <Chip size={16} />
                     <Text style={styles.potText}>Pote: {f(st.pot ?? 0)}</Text>
                   </Animated.View>
                 ) : null}
@@ -305,9 +308,11 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
             {/* hero: seat + cards on the bottom-center rail of the table (below the board, never over it) */}
             <View style={styles.heroBox} testID="poker-hero-box" pointerEvents="box-none">
               {me !== null && mySeat ? (
+                <View ref={anchor(me)} collapsable={false}>
                 <RoundSeat testID="poker-seat-me" seat={{ ...mySeat, name: "Você" }} size={40} active={myTurn} timeLeft={myTurn ? left : 0} total={30} coins={f(mySeat.stack)}
                   dealer={st.dealer === me && st.phase !== "waiting"} blind={st.phase === "playing" ? (st.sb_seat === me ? "SB" : st.bb_seat === me ? "BB" : undefined) : undefined}
-                  status={status(me)} winner={st.phase === "hand_over" && winners.includes(me)} bubble={bubbles[me]} compact />
+                  status={status(me)} winner={st.phase === "hand_over" && winners.includes(me)} compact />
+                </View>
               ) : null}
               {me !== null && myPl?.hole ? (
                 <View style={[styles.hole, styles.heroHole]} testID="poker-my-hole">
@@ -398,13 +403,14 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
         ) : null}
             </View>
         </View>
+        <SeatBubbleLayer root={bRoot} anchors={anchors} bubbles={bubbles} />
         <HandGuide open={guide} onClose={() => setGuide(false)} />
       </View>
     );
   }
 
   return (
-    <View style={[styles.root, { paddingBottom: bottomInset }]}>
+    <View ref={bRoot} style={[styles.root, { paddingBottom: bottomInset }]}>
       <LinearGradient colors={[colors.casinoTop, colors.casinoBottom]} style={StyleSheet.absoluteFill} />
       <View style={styles.motifs} pointerEvents="none">
         {["♠", "♥", "♣", "♦", "♠", "♥"].map((m, i) => <Text key={i} style={[styles.motif, { left: `${8 + i * 16}%`, top: i % 2 ? "8%" : "72%" }]}>{m}</Text>)}
@@ -453,7 +459,7 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
               <View style={styles.centerBox}>
                 {room.status !== "finished" ? (
                   <Animated.View key={`pot-${st.pot}`} entering={ZoomIn.duration(220)} style={styles.pot} testID="poker-pot">
-                    <Icon name="poker-chip" size={16} color={colors.gold} />
+                    <Chip size={16} />
                     <Text style={styles.potText}>Pote: {f(st.pot ?? 0)}</Text>
                   </Animated.View>
                 ) : null}
@@ -576,6 +582,7 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
           </View>
         ) : null}
       </View>
+      <SeatBubbleLayer root={bRoot} anchors={anchors} bubbles={bubbles} />
       <HandGuide open={guide} onClose={() => setGuide(false)} />
     </View>
   );
@@ -602,7 +609,7 @@ function ChipFly({ from, to, label, stay, testID }: { from: P; to: P; label: str
   }));
   return (
     <Animated.View style={[styles.chip, st]} pointerEvents="none" testID={testID}>
-      <Icon name="poker-chip" size={14} color={colors.arcadeRed} />
+      <Chip size={14} />
       <Text style={styles.chipText} numberOfLines={1}>{label}</Text>
     </Animated.View>
   );

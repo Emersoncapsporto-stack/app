@@ -1327,9 +1327,9 @@ async def quickmatch(body: QuickIn, user=Depends(get_user)):
 # ---------------------------------------------------------------- daily rewards
 BR_TZ = timezone(timedelta(hours=-3))
 DAILY_TASKS = [
-    {"id": "login", "label": "Bônus diário: entre no app", "goal": 1, "reward": 1},
-    {"id": "play3", "label": "Jogue 3 partidas de truco ou mesas de poker", "goal": 3, "reward": 1},
-    {"id": "win1", "label": "Vença 1 partida de truco ou prêmio de torneio", "goal": 1, "reward": 1},
+    {"id": "login", "label": "Bônus diário: entre no app", "goal": 1, "reward": 0.5},
+    {"id": "play3", "label": "Jogue 3 partidas de truco ou mesas de poker", "goal": 3, "reward": 0.5},
+    {"id": "win1", "label": "Vença 1 partida de truco ou prêmio de torneio", "goal": 1, "reward": 0.5},
 ]
 
 
@@ -1371,7 +1371,7 @@ async def claim_reward(body: ClaimIn, user=Depends(get_user)):
                                            "created_at": now_utc()})
     except DuplicateKeyError:
         raise HTTPException(400, "Recompensa já resgatada hoje")
-    await credit(user["user_id"], t["reward"], "daily_reward", note=t["label"])
+    await wallet_move(user["user_id"], round(t["reward"] * 100), "daily_reward", note=t["label"])
     return {"ok": True, "reward": t["reward"]}
 
 

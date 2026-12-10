@@ -1,4 +1,5 @@
 import { MaterialDesignIcons } from "@react-native-vector-icons/material-design-icons";
+import { Chip } from "./chip";
 import * as Haptics from "expo-haptics";
 import { Image } from "expo-image";
 import React from "react";
@@ -96,7 +97,7 @@ function PhotoAvatar({ name, picture, size }: { name?: string | null; picture: s
 export function ChipBalance({ value, testID }: { value: string; testID: string }) {
   return (
     <View style={styles.balance} testID={testID}>
-      <Icon name="poker-chip" size={18} color={colors.brand} />
+      <Chip size={18} />
       <Text style={styles.balanceText}>{value}</Text>
     </View>
   );

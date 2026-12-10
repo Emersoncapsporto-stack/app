@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Chip } from "@/src/components/chip";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -70,11 +71,10 @@ export default function Slot() {
   const [balance, setBalance] = useState<number | null>(null);
   const [muted, setMuted] = useState(!soundSettings.get().sfxOn);
   const [info, setInfo] = useState(false);
-  const [freeAvail, setFreeAvail] = useState(false);
   const stopAuto = useRef(false);
 
   useEffect(() => { initSound(); prefetchSlotArt(T); }, [T]);
-  useEffect(() => { if (cfg.data) { setBalance(cfg.data.balance); setFreeAvail(!!cfg.data.free_spin); if (!cfg.data.bets.includes(bet)) setBet(cfg.data.bets[0] ?? 1); } }, [cfg.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (cfg.data) { setBalance(cfg.data.balance); if (!cfg.data.bets.includes(bet)) setBet(cfg.data.bets[0] ?? 1); } }, [cfg.data]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const c = cfg.data;
   const bets: number[] = c?.bets ?? [1];
@@ -145,7 +145,6 @@ export default function Slot() {
     setGrid(r.grid);
     setRes(r);
     setBalance(r.balance);
-    setFreeAvail(!!r.free_spin);
     let tier: { label: string; level: number; stack?: boolean } | null = r.win > 0 ? tierOf(r.win, free ? 1 : bet, r.full) : null;
     // stacked WILD that lands a big prize (10x the bet or more): golden full-screen celebration
     if (r.feature?.type === "stack" && r.win >= (free ? 1 : bet) * 10) tier = { label: "WILD EMPILHADO!", level: Math.max(2, tier?.level ?? 2), stack: true };
@@ -161,15 +160,6 @@ export default function Slot() {
     return () => clearTimeout(t);
   }, [mega]);
 
-  const spinFree = async () => {
-    if (spinning || limitHit) return;
-    tap();
-    const r = await spinOnce(true);
-    if (!r) setFreeAvail(false);
-    qc.invalidateQueries({ queryKey: ["slot-history"] });
-    qc.invalidateQueries({ queryKey: ["slot-config"] });
-    refresh();
-  };
 
   const spin = async () => {
     if (spinning || limitHit) return;
@@ -295,20 +285,6 @@ export default function Slot() {
   );
   const freeEl = (
     <>
-        {freeAvail && !limitHit ? (
-          <Animated.View entering={BounceIn} style={styles.freeWrap}>
-            <Pressable testID="slot-free-spin" disabled={spinning || !!autoLeft} onPress={spinFree}
-              style={({ pressed }) => [pressed && { transform: [{ scale: 0.95 }] }, (spinning || !!autoLeft) && { opacity: 0.5 }]}>
-              <LinearGradient colors={[colors.arcadeGreen, colors.arcadeGreenDark]} style={styles.freeBtn}>
-                <Icon name="gift" size={22} color={colors.onSurface} />
-                <View style={{ flexShrink: 1 }}>
-                  <Text style={styles.freeTitle} numberOfLines={2}>GIRO GRÁTIS</Text>
-                  <Text style={styles.freeSub} numberOfLines={1}>1 por dia, em qualquer slot · vale aposta de {c?.free_bet ?? 1}</Text>
-                </View>
-              </LinearGradient>
-            </Pressable>
-          </Animated.View>
-        ) : res?.free ? <Text style={styles.muted} testID="slot-free-used">Giro grátis usado. Volte amanhã para outro!</Text> : null}
         {autoLeft ? <Text style={styles.muted}>Toque no botão para parar o auto-giro</Text> : null}
     </>
   );
@@ -363,7 +339,7 @@ export default function Slot() {
           <Icon name="arrow-left" size={24} color={colors.onSurface} />
         </Pressable>
         <View style={styles.balance} testID="slot-balance">
-          <Icon name="poker-chip" size={16} color={colors.gold} />
+          <Chip size={16} />
           <Text style={styles.balanceText}>{fmt(balance ?? c?.balance)}</Text>
         </View>
         <View style={{ flex: 1 }} />

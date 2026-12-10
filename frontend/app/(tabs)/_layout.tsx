@@ -1,13 +1,16 @@
 import { Tabs } from "expo-router";
 import { NativeTabs } from "expo-router/native-tabs";
 import React from "react";
-import { Platform } from "react-native";
+import { View } from "react-native";
+import { SafeAreaInsetsContext, useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { TopBar } from "@/src/components/top-bar";
 import { Icon } from "@/src/components/ui";
 import { usesNativeTabs } from "@/src/navigation";
 import { colors } from "@/src/theme";
 
 export default function TabsLayout() {
+  const insets = useSafeAreaInsets();
   if (usesNativeTabs) {
     return (
       <NativeTabs tintColor={colors.brand}>
@@ -30,37 +33,23 @@ export default function TabsLayout() {
       </NativeTabs>
     );
   }
+  // Android / web: the tab bar lives at the top together with the chip balance and the sound switch
   return (
+    <View style={{ flex: 1, backgroundColor: colors.surface }}>
+      <TopBar />
+      <SafeAreaInsetsContext.Provider value={{ ...insets, top: 0 }}>
     <Tabs
+      tabBar={() => null}
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: colors.brand,
-        tabBarInactiveTintColor: colors.muted,
-        tabBarStyle: {
-          backgroundColor: colors.surfaceSecondary,
-          borderTopColor: colors.border,
-          ...(Platform.OS === "web" ? { height: 64 } : {}),
-        },
-        tabBarItemStyle: { alignSelf: "center" },
-        tabBarLabelStyle: { fontWeight: "700" },
       }}
     >
-      <Tabs.Screen
-        name="index"
-        options={{ title: "Jogar", tabBarButtonTestID: "tab-play", tabBarIcon: ({ color }) => <Icon name="cards-playing" size={24} color={color} /> }}
-      />
-      <Tabs.Screen
-        name="tournaments"
-        options={{ title: "Torneios", tabBarButtonTestID: "tab-tournaments", tabBarIcon: ({ color }) => <Icon name="trophy" size={24} color={color} /> }}
-      />
-      <Tabs.Screen
-        name="wallet"
-        options={{ title: "Carteira", tabBarButtonTestID: "tab-wallet", tabBarIcon: ({ color }) => <Icon name="wallet" size={24} color={color} /> }}
-      />
-      <Tabs.Screen
-        name="profile"
-        options={{ title: "Perfil", tabBarButtonTestID: "tab-profile", tabBarIcon: ({ color }) => <Icon name="account" size={24} color={color} /> }}
-      />
+      <Tabs.Screen name="index" options={{ title: "Jogar" }} />
+      <Tabs.Screen name="tournaments" options={{ title: "Torneios" }} />
+      <Tabs.Screen name="wallet" options={{ title: "Carteira" }} />
+      <Tabs.Screen name="profile" options={{ title: "Perfil" }} />
     </Tabs>
+      </SafeAreaInsetsContext.Provider>
+    </View>
   );
 }

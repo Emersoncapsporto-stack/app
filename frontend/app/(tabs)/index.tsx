@@ -36,11 +36,8 @@ export default function Lobby() {
   const [joining, setJoining] = useState(false);
   const rooms = useQuery({ queryKey: ["my-rooms"], queryFn: () => api<any[]>("/rooms/mine"), refetchInterval: 5000 });
   const invites = useQuery({ queryKey: ["invites"], queryFn: () => api<any[]>("/invites"), refetchInterval: 5000 });
-  const slotCfg = useQuery({ queryKey: ["slot-config", "tiger"], queryFn: () => api<any>("/slot/config?game_id=tiger") });
-  const freeSpin = !!slotCfg.data?.enabled && !!slotCfg.data?.free_spin;
   const openRooms = useQuery({ queryKey: ["open-rooms"], queryFn: () => api<any[]>("/rooms/open"), refetchInterval: 5000 });
   const [quick, setQuick] = useState<string | null>(null);
-  const [sfx, setSfx] = useState(soundSettings.get().sfxOn);
   const staff = user?.admin_role && user.admin_role !== "player";
   useEffect(() => {
     setInviteCode(user?.friend_code);
@@ -124,13 +121,11 @@ export default function Lobby() {
           </View>
         </View>
         <View style={[styles.row, { gap: 4, flexShrink: 0 }]}>
-          <ChipBalance value={fmt(Math.floor(user?.balance ?? 0))} testID="lobby-balance" />
-          <Pressable testID="lobby-daily-gift" accessibilityLabel="Fichas grátis do dia" hitSlop={6} style={styles.shareBtn} onPress={() => { tap(); router.push("/rewards"); }}>
+          <Pressable testID="lobby-daily-gift" accessibilityLabel="Tarefas e bônus" hitSlop={6} style={styles.shareBtn} onPress={() => { tap(); router.push("/rewards"); }}>
             <Icon name="gift" size={22} color={colors.gold} />
           </Pressable>
-          <Pressable testID="lobby-sound-toggle" accessibilityLabel="Som" hitSlop={6} style={styles.shareBtn}
-            onPress={() => { tap(); soundSettings.setSfx(!sfx); setSfx(!sfx); if (sfx) stopMusic(); else startMusic(); soundSettings.setMusic(!sfx); }}>
-            <Icon name={sfx ? "volume-high" : "volume-off"} size={22} color={sfx ? colors.neonCyan : colors.muted} />
+          <Pressable testID="lobby-friends" accessibilityLabel="Amigos" hitSlop={6} style={styles.shareBtn} onPress={() => { tap(); router.push("/friends"); }}>
+            <Icon name="account-group" size={22} color={colors.info} />
           </Pressable>
           {staff ? (
             <Pressable testID="lobby-admin" accessibilityLabel="Governança" hitSlop={6} style={styles.shareBtn}
@@ -162,23 +157,6 @@ export default function Lobby() {
             </Pressable>
           </View>
         ))}
-
-        <View style={[styles.shortcuts, land && L.shortcuts]}>
-          {[
-            { id: "rewards", icon: "gift", label: "Tarefas", color: colors.gold, onPress: () => router.push("/rewards") },
-            { id: "friends", icon: "account-group", label: "Amigos", color: colors.info, onPress: () => router.push("/friends") },
-            { id: "whatsapp", icon: "whatsapp", label: "Fichas", color: colors.whatsapp, onPress: () => openPromoterWhatsApp(user?.name) },
-            { id: "share", icon: "share-variant", label: "Convidar", color: colors.pokerA, onPress: () => shareApp() },
-          ].map((b) => (
-            <Pressable key={b.id} testID={`shortcut-${b.id}`} onPress={() => { tap(); b.onPress(); }}
-              style={({ pressed }) => [styles.shortcut, land && L.shortcut, pressed && { transform: [{ scale: 0.94 }] }]}>
-              <View style={[styles.shortcutIcon, land && L.shortcutIcon, { backgroundColor: b.color }]}>
-                <Icon name={b.icon} size={land ? 20 : 26} color={colors.onSurfaceInverse} />
-              </View>
-              <Text style={[styles.shortcutText, land && L.shortcutText]}>{b.label}</Text>
-            </Pressable>
-          ))}
-        </View>
 
         <Text style={[styles.section, land && L.section]}>Partida rápida</Text>
         <View style={[styles.games, land && L.games]}>
@@ -265,7 +243,6 @@ export default function Lobby() {
             <Pressable key={id} testID={id === "tiger" ? "game-card-slot" : `game-card-slot-${id}`} onPress={() => { tap(); router.push(id === "tiger" ? "/slot" : `/slot?game=${id}`); }}
               style={({ pressed }) => [{ flex: 1 }, pressed && { transform: [{ scale: 0.97 }] }]}>
               <LinearGradient colors={[a, b]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.slotCard, land && L.slotCard]}>
-                {freeSpin ? <View style={styles.freeBadge} testID={`slot-free-badge-${id}`}><Text style={styles.freeBadgeText}>GIRO GRÁTIS</Text></View> : null}
                 <Image source={SLOT_THEMES[id].art.mascot} style={[styles.slotArt, land && L.slotArt]} contentFit="contain" accessibilityLabel={emo} />
                 <Text style={styles.slotTitle} numberOfLines={2}>{name}</Text>
                 <Text style={styles.gameSub}>{sub}</Text>
