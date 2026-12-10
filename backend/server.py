@@ -392,8 +392,8 @@ async def chip_request(body: ChipRequestIn, user=Depends(get_user)):
     """Player asks their promoter (or the owner) to add/withdraw chips; staff settle it from their panel."""
     gov.check_player(user)
     if body.type == "deposit":
-        await gov.check_transfer(user, body.amount)
-    elif body.amount > user.get("balance", 0):
+        raise HTTPException(400, "Pedido de fichas desativado. Fale com o seu promotor para receber fichas.")
+    if body.amount > user.get("balance", 0):
         raise HTTPException(400, "Saldo insuficiente para o saque")
     req = {"req_id": uuid.uuid4().hex[:12], "user_id": user["user_id"], "name": user.get("name"), "type": body.type,
            "amount": body.amount, "note": body.note, "agent_id": user.get("agent_id"), "status": "pending", "created_at": now_utc()}

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import React, { useState } from "react";
-import { FlatList, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from "react-native";
+import { FlatList, Modal, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { api, fmt } from "@/src/api";
@@ -39,16 +39,16 @@ export default function Wallet() {
     refetchInterval: 8000,
   });
   const reqs = useQuery({ queryKey: ["chip-requests"], queryFn: () => api<any[]>("/wallet/requests"), refetchInterval: 10000 });
-  const [type, setType] = useState<"deposit" | "withdraw">("deposit");
+  const [open, setOpen] = useState(false);
   const [amount, setAmount] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const pending = (reqs.data ?? []).filter((r) => r.status === "pending");
+  const pending = (reqs.data ?? []).filter((r) => r.status === "pending" && r.type === "withdraw");
   const send = async () => {
     setErr(null);
     if (!Number(amount)) return setErr("Informe a quantidade de fichas");
     setBusy(true);
-    try { await api("/wallet/request", { body: { type, amount: Number(amount) } }); setAmount(""); reqs.refetch(); }
+    try { await api("/wallet/request", { body: { type: "withdraw", amount: Number(amount) } }); setAmount(""); setOpen(false); reqs.refetch(); }
     catch (e: any) { setErr(e.message); } finally { setBusy(false); }
   };
 
@@ -60,20 +60,27 @@ export default function Wallet() {
           <Icon name="poker-chip" size={30} color={colors.brand} />
           <Text style={styles.balance} testID="wallet-balance">{fmt(q.data?.balance)}</Text>
         </View>
-        <Text style={styles.note}>Fichas fictícias. Peça ao seu promotor para adicionar ou retirar fichas.</Text>
-        <View style={styles.reqRow} testID="wallet-request">
-          {(["deposit", "withdraw"] as const).map((t) => (
-            <Pressable key={t} testID={`wallet-req-${t}`} onPress={() => setType(t)} style={[styles.seg, type === t && styles.segOn]}>
-              <Text style={[styles.segText, type === t && { color: colors.onBrand }]}>{t === "deposit" ? "Receber" : "Sacar"}</Text>
-            </Pressable>
-          ))}
-          <TextInput testID="wallet-req-amount" value={amount} onChangeText={(v) => setAmount(v.replace(/\D/g, ""))} placeholder="Fichas" keyboardType="number-pad"
-            placeholderTextColor={colors.muted} style={styles.reqInput} />
-          <Button testID="wallet-req-send" label="Pedir" loading={busy} onPress={send} />
+        <Text style={styles.note} testID="wallet-note">Fichas fictícias. Fale com o seu promotor para receber fichas.</Text>
+        <View style={styles.reqRow}>
+          <Button testID="wallet-withdraw-open" label="Sacar" icon="arrow-up-right" onPress={() => { setErr(null); setOpen(true); }} />
         </View>
-        <ErrorText message={err} testID="wallet-req-error" />
-        {pending.length ? <Text style={styles.note} testID="wallet-req-pending">{pending.length} pedido(s) aguardando o promotor · {pending.map((r) => `${r.type === "deposit" ? "+" : "−"}${fmt(r.amount)}`).join(", ")}</Text> : null}
+        {pending.length ? <Text style={styles.note} testID="wallet-req-pending">{pending.length} saque(s) aguardando o promotor · {pending.map((r) => `−${fmt(r.amount)}`).join(", ")}</Text> : null}
       </View>
+      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)} supportedOrientations={["landscape", "portrait"]}>
+        <Pressable style={styles.backdrop} onPress={() => setOpen(false)}>
+          <Pressable style={styles.sheet} testID="wallet-withdraw-sheet">
+            <Text style={styles.sheetTitle}>Sacar fichas</Text>
+            <Text style={styles.note}>O pedido vai para o seu promotor. Saldo: {fmt(q.data?.balance)}</Text>
+            <TextInput testID="wallet-withdraw-amount" value={amount} onChangeText={(v) => setAmount(v.replace(/\D/g, ""))} placeholder="Quantidade de fichas"
+              keyboardType="number-pad" autoFocus placeholderTextColor={colors.muted} style={styles.reqInput} />
+            <ErrorText message={err} testID="wallet-req-error" />
+            <View style={styles.reqRow}>
+              <Button testID="wallet-withdraw-cancel" label="Cancelar" variant="ghost" style={{ flex: 1 }} onPress={() => setOpen(false)} />
+              <Button testID="wallet-withdraw-send" label="Confirmar saque" loading={busy} style={{ flex: 1 }} onPress={send} />
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
       <FlatList
         data={q.data?.transactions ?? []}
         keyExtractor={(t) => t.tx_id}
@@ -112,10 +119,10 @@ const styles = StyleSheet.create({
   balance: { color: colors.onSurface, fontSize: 40, fontWeight: "900", fontVariant: ["tabular-nums"] },
   note: { color: colors.muted, fontSize: 12, marginTop: spacing.sm },
   reqRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm, marginTop: spacing.md },
-  seg: { height: 40, paddingHorizontal: spacing.md, borderRadius: radius.pill, backgroundColor: colors.surfaceTertiary, justifyContent: "center" },
-  segOn: { backgroundColor: colors.brand },
-  segText: { color: colors.onSurfaceTertiary, fontWeight: "800", fontSize: 13 },
-  reqInput: { flex: 1, minWidth: 0, height: 44, backgroundColor: colors.surface, borderRadius: radius.md, paddingHorizontal: spacing.md, color: colors.onSurface, fontWeight: "800", borderWidth: 1, borderColor: colors.border },
+  backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.6)", alignItems: "center", justifyContent: "center", padding: spacing.lg },
+  sheet: { width: "100%", maxWidth: 420, backgroundColor: colors.surfaceSecondary, borderRadius: radius.lg, padding: spacing.lg, gap: spacing.sm, borderWidth: 1, borderColor: colors.border },
+  sheetTitle: { color: colors.onSurface, fontSize: 18, fontWeight: "900" },
+  reqInput: { minWidth: 0, height: 48, marginTop: spacing.sm, backgroundColor: colors.surface, borderRadius: radius.md, paddingHorizontal: spacing.md, color: colors.onSurface, fontWeight: "800", borderWidth: 1, borderColor: colors.border },
   section: { color: colors.muted, fontSize: 12, fontWeight: "800", letterSpacing: 1.2, textTransform: "uppercase", marginBottom: spacing.xs },
   empty: { color: colors.muted, textAlign: "center", padding: spacing.xl },
   tx: { flexDirection: "row", alignItems: "center", gap: spacing.md, backgroundColor: colors.surfaceSecondary, padding: spacing.md, borderRadius: radius.md },

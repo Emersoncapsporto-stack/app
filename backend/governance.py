@@ -717,7 +717,20 @@ async def settle_agent(uid: str, user=Depends(need("agents", critical=True))):
 async def agent_me(user=Depends(need("agent"))):
     players = await CTX["db"].users.find({"agent_id": user["user_id"]}, {"_id": 0}).sort("name", 1).to_list(500)
     return agent_public(user) | {"metrics": await agent_metrics(user),
-                                 "players_list": [{"user_id": p["user_id"], "name": p.get("name"), "balance": p.get("balance", 0)} for p in players]}
+                                 "players_list": [{"user_id": p["user_id"], "name": p.get("name"), "player_number": p.get("player_number"),
+                                                   "balance": p.get("balance", 0)} for p in players]}
+
+
+@router.get("/agent/history")
+async def agent_history(user=Depends(need("agent"))):
+    """Log of chips this promoter added/removed: who did it, to whom, how much and when."""
+    db = CTX["db"]
+    txs = await db.transactions.find({"by_agent": user["user_id"], "kind": {"$in": ["agent_credit", "agent_debit"]}},
+                                     {"_id": 0}).sort("created_at", -1).to_list(100)
+    names = {u["user_id"]: u.get("name") for u in await db.users.find(
+        {"user_id": {"$in": list({t["user_id"] for t in txs})}}, {"_id": 0, "user_id": 1, "name": 1}).to_list(200)}
+    return [{"tx_id": t["tx_id"], "player": names.get(t["user_id"]), "amount": t["amount"], "by": t.get("by"),
+             "created_at": t["created_at"].isoformat()} for t in txs]
 
 
 class AgentAdjustIn(BaseModel):

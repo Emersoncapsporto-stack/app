@@ -139,3 +139,8 @@ Google login (Emergent) · only real-time multiplayer (private rooms by code) ·
 - Final truco voice list v4 (scripts/gen_truco_voices_v4.py, speed 1.2, aggressive, no commas): Truco mêmo ladrão, Só com seis ladrão, Pode jogar com nove, É doze pra fechar, Tô fora, Vou nada, Xô (run on truco seco in the first trick), Desce aí parceiro, Pode jogar ladrão, Truco fecha, Pode fechar; male/female.
 - Online presence (LAST_SEEN, 45s): friends list has online flag, invite modal shows green dot, offline friends cannot be invited; "Enviado" returns to "Convidar" after 2 min.
 - Ghost rooms: waiting tables drop players offline >45s (sweep on /rooms/open), empty tables close, host passes on.
+
+## Dec 2026 — Wallet withdraw-only + promoter "Adicionar fichas"
+- Player wallet: only balance + SACAR (modal with amount -> withdraw request to promoter). Receber/Pedir removed; backend rejects deposit requests (400).
+- Agent panel (/agent): "Adicionar fichas" by player name or ID (#number/user_id, only own linked players) + "Registro de fichas" log (GET /api/agent/history: player, amount, by, when).
+- Not published (user asked). Pending ideas: friends-online badge, quick rematch invite, truco voice volume slider.
