@@ -32,6 +32,7 @@ import truco
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
+import secure  # noqa: E402  (needs the .env loaded: encryption key)
 
 client = AsyncIOMotorClient(os.environ['MONGO_URL'], tz_aware=True)
 db = client[os.environ['DB_NAME']]
@@ -46,8 +47,8 @@ INDEXES: dict[str, list[IndexModel]] = {
               IndexModel([("name", ASCENDING)], name="name"),
               IndexModel([("player_number", ASCENDING)], name="player_number", unique=True,
                          partialFilterExpression={"player_number": {"$exists": True}}),
-              IndexModel([("cpf", ASCENDING)], name="cpf", unique=True,
-                         partialFilterExpression={"cpf": {"$exists": True}})],
+              IndexModel([("cpf_hash", ASCENDING)], name="cpf_hash", unique=True,
+                         partialFilterExpression={"cpf_hash": {"$exists": True}})],
     "user_sessions": [IndexModel([("session_token", ASCENDING)], name="token", unique=True),
                       IndexModel([("user_id", ASCENDING)], name="user_id"),
                       IndexModel([("expires_at", ASCENDING)], name="ttl", expireAfterSeconds=0)],
@@ -70,7 +71,19 @@ INDEXES: dict[str, list[IndexModel]] = {
 }
 
 
+async def migrate_secure_data() -> None:
+    """One-time, idempotent: encrypt plaintext CPFs and hash plaintext session tokens left from older versions."""
+    async for u in db.users.find({"cpf": {"$exists": True}}, {"_id": 0, "user_id": 1, "cpf": 1}):
+        await db.users.update_one({"user_id": u["user_id"]}, {"$set": secure.cpf_fields(u["cpf"]), "$unset": {"cpf": ""}})
+    with suppress(Exception):
+        await db.users.drop_index("cpf")
+    async for sdoc in db.user_sessions.find({"session_token": {"$not": {"$regex": "^h:"}}}, {"_id": 1, "session_token": 1}):
+        with suppress(DuplicateKeyError):
+            await db.user_sessions.update_one({"_id": sdoc["_id"]}, {"$set": {"session_token": secure.token_hash(sdoc["session_token"])}})
+
+
 async def ensure_indexes() -> None:
+    await migrate_secure_data()
     for collection, models in INDEXES.items():
         for model in models:
             try:
@@ -153,7 +166,7 @@ def valid_cpf(d: str) -> bool:
 
 
 def need_cpf(user):
-    if not user.get("cpf"):
+    if not user.get("cpf_hash"):
         raise HTTPException(403, "Cadastre seu CPF para jogar")
 
 
@@ -166,7 +179,7 @@ def id_query(q):
 def public_user(u):
     return {"user_id": u["user_id"], "player_number": u.get("player_number"), "email": u["email"], "name": u.get("name"), "picture": u.get("picture"),
             "balance": u.get("balance", 0) + (u.get("cents") or 0) / 100, "cents": u.get("cents") or 0,
-            "cpf_set": bool(u.get("cpf")), "cpf_mask": f"***.***.{u['cpf'][6:9]}-{u['cpf'][9:]}" if u.get("cpf") else None, "role": u.get("role", "player"),
+            "cpf_set": bool(u.get("cpf_hash")), "cpf_mask": u.get("cpf_mask"), "role": u.get("role", "player"),
             "friend_code": u["user_id"].split("_")[-1][-6:].upper(), "referred_by": bool(u.get("referred_by")),
             "admin_role": gov.role_of(u), "agent_code": u.get("agent_code") if u.get("staff_role") == "agent" else None,
             "agent_id": u.get("agent_id"), "status": u.get("status", "active"), "gender": u.get("gender")}
@@ -176,7 +189,11 @@ async def get_user(request: Request):
     auth = request.headers.get("Authorization", "")
     if not auth.startswith("Bearer "):
         raise HTTPException(401, "Não autenticado")
-    sess = await db.user_sessions.find_one({"session_token": auth[7:]}, {"_id": 0})
+    raw = auth[7:]
+    sess = await db.user_sessions.find_one({"session_token": secure.token_hash(raw)}, {"_id": 0})
+    if not sess and raw and not raw.startswith("h:"):  # session created before tokens were hashed: hash it now
+        sess = await db.user_sessions.find_one_and_update({"session_token": raw}, {"$set": {"session_token": secure.token_hash(raw)}},
+                                                          projection={"_id": 0})
     if not sess:
         raise HTTPException(401, "Sessão inválida")
     exp = sess["expires_at"]
@@ -242,8 +259,8 @@ async def auth_session(body: SessionIn, request: Request):
             "balance": 0, "role": role, "created_at": now_utc(), "player_number": await next_player_number(email)})
     token = data["session_token"]
     await db.user_sessions.update_one(
-        {"session_token": token},
-        {"$set": {"session_token": token, "user_id": user_id, "expires_at": now_utc() + timedelta(days=7),
+        {"session_token": secure.token_hash(token)},
+        {"$set": {"session_token": secure.token_hash(token), "user_id": user_id, "expires_at": now_utc() + timedelta(days=7),
                   "created_at": now_utc()}}, upsert=True)
     user = await db.users.find_one({"user_id": user_id}, {"_id": 0})
     return {"session_token": token, "user": public_user(user)}
@@ -256,7 +273,7 @@ async def me(user=Depends(get_user)):
 
 @api.post("/auth/logout")
 async def logout(request: Request, user=Depends(get_user)):
-    await db.user_sessions.delete_one({"session_token": request.headers["Authorization"][7:]})
+    await db.user_sessions.delete_one({"session_token": secure.token_hash(request.headers["Authorization"][7:])})
     return {"ok": True}
 
 
@@ -352,12 +369,13 @@ async def set_cpf(body: CpfIn, user=Depends(get_user)):
     d = re.sub(r"[^0-9]", "", body.cpf)  # ASCII digits only (unicode digits would bypass the unique index)
     if not valid_cpf(d):
         raise HTTPException(400, "CPF inválido. Confira os números digitados.")
-    if user.get("cpf"):
-        if user["cpf"] == d:
+    enc = secure.cpf_fields(d)
+    if user.get("cpf_hash"):
+        if user["cpf_hash"] == enc["cpf_hash"]:
             return public_user(user)
         raise HTTPException(400, "Sua conta já tem um CPF cadastrado")
     try:
-        await db.users.update_one({"user_id": user["user_id"], "cpf": {"$exists": False}}, {"$set": {"cpf": d, "cpf_at": now_utc()}})
+        await db.users.update_one({"user_id": user["user_id"], "cpf_hash": {"$exists": False}}, {"$set": {**enc, "cpf_at": now_utc()}})
     except DuplicateKeyError:
         raise HTTPException(409, "Este CPF já está cadastrado em outra conta")
     return public_user(await db.users.find_one({"user_id": user["user_id"]}, {"_id": 0}))
@@ -2557,8 +2575,61 @@ async def direct_download():
 app.include_router(api)
 app.include_router(gov.router, prefix="/api")
 app.include_router(slot.router, prefix="/api")
-app.add_middleware(CORSMiddleware, allow_credentials=True, allow_origins=["*"], allow_methods=["*"],
-                   allow_headers=["*"])
+# ---------------------------------------------------------------- anti-fraud: only our own app may call the API
+ALLOWED_ORIGINS = {o.strip().rstrip("/") for o in os.environ.get("ALLOWED_ORIGINS", "").split(",") if o.strip()}
+IP_HITS: dict = {}
+IP_LIMIT = int(os.environ.get("IP_RATE_LIMIT", "900"))  # requests per minute per IP (a busy table polls ~60/min)
+
+
+def _origin_ok(request: Request) -> bool:
+    """Browsers always send Origin on cross-site calls: accept our domains and same-host (web build / preview).
+    The installed Android/iOS app sends no Origin; it still needs a valid session token on every call."""
+    origin = request.headers.get("origin", "").rstrip("/")
+    if not origin:
+        return True
+    host = request.headers.get("x-forwarded-host") or request.headers.get("host", "")
+    return origin in ALLOWED_ORIGINS or origin == "https://" + host.split(",")[0].strip()
+
+
+BLOCK_LOGGED: dict = {}  # (ip, origin) -> last log time: one audit entry per minute, so the log can't be flooded
+
+
+@app.middleware("http")
+async def guard(request: Request, call_next):
+    if request.url.path.startswith("/api"):
+        ip = gov.client_ip(request)
+        now_t = time.time()
+        w = IP_HITS.setdefault(ip, [now_t, 0])
+        if now_t - w[0] > 60:
+            w[0], w[1] = now_t, 0
+        w[1] += 1
+        if len(IP_HITS) > 50000:  # keep memory bounded: drop only idle windows
+            for k in [k for k, v in IP_HITS.items() if now_t - v[0] > 60]:
+                IP_HITS.pop(k, None)
+        if w[1] > IP_LIMIT:
+            if w[1] == IP_LIMIT + 1:
+                with suppress(Exception):
+                    await gov.security_log("ip_rate_limit", request, None, {"path": request.url.path})
+            return Response('{"detail":"Muitas requisições. Aguarde um minuto."}', status_code=429, media_type="application/json")
+        if not _origin_ok(request):
+            origin = request.headers.get("origin", "")[:120]
+            if now_t - BLOCK_LOGGED.get((ip, origin), 0) > 60:
+                BLOCK_LOGGED[(ip, origin)] = now_t
+                if len(BLOCK_LOGGED) > 20000:
+                    BLOCK_LOGGED.clear()
+                with suppress(Exception):
+                    await gov.security_log("blocked_origin", request, None, {"origin": origin, "path": request.url.path})
+            return Response('{"detail":"Origem não autorizada"}', status_code=403, media_type="application/json")
+    resp = await call_next(request)
+    resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+    resp.headers.setdefault("X-Frame-Options", "DENY")
+    resp.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    resp.headers.setdefault("Strict-Transport-Security", "max-age=31536000")
+    return resp
+
+
+app.add_middleware(CORSMiddleware, allow_credentials=False, allow_origins=sorted(ALLOWED_ORIGINS),
+                   allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"], allow_headers=["*"])
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 
 

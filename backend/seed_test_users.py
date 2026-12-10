@@ -7,6 +7,8 @@ from dotenv import load_dotenv
 from motor.motor_asyncio import AsyncIOMotorClient
 
 load_dotenv("/app/backend/.env")
+import sys; sys.path.insert(0, "/app/backend")
+import secure  # noqa: E402
 
 
 def test_cpf(i):
@@ -26,17 +28,17 @@ async def main():
         await db.users.update_one({"user_id": uid}, {"$setOnInsert": {
             "user_id": uid, "email": f"tester{i}@example.com", "name": f"Tester {i}", "picture": None,
             "balance": 0, "role": "player", "created_at": now}}, upsert=True)
-        await db.users.update_one({"user_id": uid, "cpf": {"$exists": False}}, {"$set": {"cpf": test_cpf(i)}})
+        await db.users.update_one({"user_id": uid, "cpf_hash": {"$exists": False}}, {"$set": secure.cpf_fields(test_cpf(i))})
         await db.users.update_one({"user_id": uid, "gender": {"$exists": False}}, {"$set": {"gender": "f" if i % 2 == 0 else "m"}})
-        await db.user_sessions.update_one({"session_token": f"test_token_{i}"}, {"$set": {
-            "session_token": f"test_token_{i}", "user_id": uid, "expires_at": now + timedelta(days=30),
+        await db.user_sessions.update_one({"session_token": secure.token_hash(f"test_token_{i}")}, {"$set": {
+            "session_token": secure.token_hash(f"test_token_{i}"), "user_id": uid, "expires_at": now + timedelta(days=30),
             "created_at": now}}, upsert=True)
     print("seeded test_token_1..12 (players)")
     # Preview-only session for the real promoter account so automated tests can exercise promoter flows.
     promoter = await db.users.find_one({"email": "emersonmegane77@gmail.com"}, {"_id": 0, "user_id": 1})
     if promoter:
-        await db.user_sessions.update_one({"session_token": "test_token_promoter"}, {"$set": {
-            "session_token": "test_token_promoter", "user_id": promoter["user_id"],
+        await db.user_sessions.update_one({"session_token": secure.token_hash("test_token_promoter")}, {"$set": {
+            "session_token": secure.token_hash("test_token_promoter"), "user_id": promoter["user_id"],
             "expires_at": now + timedelta(days=2), "created_at": now}}, upsert=True)
         print("seeded test_token_promoter")
 

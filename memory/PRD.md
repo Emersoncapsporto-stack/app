@@ -159,3 +159,8 @@ Google login (Emergent) · only real-time multiplayer (private rooms by code) ·
 - Truco landscape: hand cards flat side-by-side (no fan/overlap), trick area sized from measured felt height (trickLand), bottom seat moved left/up. Checked at 740x360, 844x390, 932x430.
 - Tournament form: BrDateTimePicker (src/components/br-datetime-picker.tsx) — day chips (Sem hora/Hoje/Amanhã/+12d) + hour/min steppers; default today + next full hour Brasília; past time rejected.
 - Truco tournaments: no registration cap (0 = sem limite). Knockout via _pair_round: odd count -> last unit is "solo" (match.solo=true, waits, enters next round). Places = matches_in_round + 1 for losers. Verified 7 players: 3 matches + solo -> semis 2 matches -> final; payout OK.
+
+## Dec 2026 — Security hardening (not published)
+- secure.py: CPF stored as cpf_hash (HMAC, unique index) + cpf_enc (Fernet) + cpf_mask; plaintext removed by startup migration. Admin TOTP secrets stored "enc:". Sessions stored as "h:"+sha256 (legacy raw converted on first use). Key: CPF_ENC_KEY in backend/.env — MUST be kept/backed up (losing it = CPFs unreadable and duplicate check resets).
+- server.py guard middleware: per-IP rate limit (IP_RATE_LIMIT=900/min), Origin allowlist (ALLOWED_ORIGINS env + same host https), blocked origins logged (throttled 1/min per ip+origin), security headers. CORS restricted. governance.client_ip uses TRUSTED_PROXY_HOPS=2 (XFF spoof-proof).
+- Iteration 49: 24/24 backend security tests passed; XFF spoof + log flood issues fixed after.

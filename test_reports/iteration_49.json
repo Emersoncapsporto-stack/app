@@ -1,0 +1,39 @@
+{
+  "summary": "Iteration 49 tested the security hardening. Backend: 24/24 pytest pass (tests/test_iter49_security.py). No user document has a plaintext 'cpf' field. The 35 users with a CPF have cpf_hash (64-char HMAC), cpf_enc (Fernet, decrypts to the seeded CPF) and cpf_mask, and the cpf_hash unique index exists. GET /auth/me returns cpf_set and cpf_mask only. The CPF gate works: a TEST_ user without a CPF gets 403 on POST /rooms. Registering a CPF already used by another account returns 409; an invalid CPF or a second CPF returns 400; a valid new CPF is stored encrypted. All 62 sessions are stored as 'h:'+sha256 and test_token_1 still works. A legacy raw session is converted on first use, and after logout the token returns 401. Sending the stored hash as a Bearer token returns 401. Origin guard: golpe.example.com gets 403 and a security.blocked_origin audit doc; truco-poker.emergent.host, the preview host and requests with no Origin are allowed; Origin 'null' and host-suffix tricks are blocked. A CORS preflight from the evil origin gets no ACAO header. The X-Frame-Options DENY, nosniff and HSTS headers are present. A player token gets 401/403 on agent/me, agent/adjust, admin/users, promoter/adjust, promoter/users and staff/requests. The per-IP limit was checked on localhost with a unique fake IP: 900 x 401, then 429, plus one ip_rate_limit audit doc. Admin /admin/users does not leak cpf_enc, cpf_hash or the CPF. Frontend at 844x390 with test_token_1: lobby, wallet and tournaments load; a truco room created via the UI (create-room-modal) was joined by test_token_2 with a same-origin fetch (200); owner PIN unlock in /painel-gestao-7x shows the console. No API call returned 4xx/5xx and there were no page errors. Main problem: the client IP is taken from a client-supplied X-Forwarded-For header, so the per-IP limit and the audit IP can be faked.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "guard middleware / governance.client_ip", "issue": "client_ip() uses the FIRST X-Forwarded-For value, which the client controls. Through the public ingress a request with 'X-Forwarded-For: 203.0.113.77' was audited with ip=203.0.113.77. Changing that value per request resets the 900/min per-IP limit: the exhausted IP got 429, the same IP with a different value got 401. A scammer can bypass the rate limit and fake the IPs in the security logs. Any IP-keyed PIN lockout is affected too. Reference: /app/backend/governance.py:85-87", "priority": "HIGH"}
+    ],
+    "minor": [
+      {"endpoint": "guard middleware (server.py ~2595)", "issue": "The origin check runs BEFORE the rate limiter, and every blocked request inserts an audit doc. 30 evil-origin requests from an IP that was already rate-limited all got 403 (none got 429) and added 30 audit docs. A flood from a bad origin can fill the audit collection without limit."},
+      {"endpoint": "guard middleware IP_HITS", "issue": "IP_HITS.clear() runs once there are more than 50000 IPs. Combined with the spoofable X-Forwarded-For, an attacker can send 50k fake IPs and reset everyone's counters."},
+      {"endpoint": "_origin_ok", "issue": "The scheme is ignored when matching the same host (http://<preview-host> is accepted). Low risk because the ingress serves HTTPS only."},
+      {"endpoint": "Origin guard (by design)", "issue": "Requests with no Origin header (native app, curl, scripts) are allowed and only need a valid token. The origin allowlist only stops browser-based copycat sites, not servers. That is expected, but the user should know about it."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_iter49_security.py", "/app/backend/tests/iter49_security_probe.py", "/app/test_reports/pytest/iter49_security.xml"],
+  "action_items": [
+    "HIGH: In governance.client_ip, stop trusting the leftmost X-Forwarded-For value. Use the entry added by the trusted ingress (rightmost minus the number of trusted proxies, set by an env var like TRUSTED_PROXY_HOPS) or a header the ingress sets and overwrites. Then the per-IP rate limit, PIN lockouts and audit IPs can't be faked.",
+    "MEDIUM: In guard(), count the request against the per-IP limit before the origin check, and log security.blocked_origin at most once per (ip, origin) per minute, so the audit collection can't be flooded.",
+    "LOW: Evict old entries from IP_HITS (for example, drop windows older than 60s) instead of calling clear(), which resets everyone's counters."
+  ],
+  "critical_code_review_comments": [
+    "secure.py is fine: Fernet for the CPF, an HMAC fingerprint derived from the key, sha256 token hashes. Note that the HMAC key is derived from CPF_ENC_KEY, so rotating the Fernet key also changes every cpf_hash. Rotation will need a re-hash migration, and the key must be backed up: losing it makes the stored CPFs unrecoverable.",
+    "get_user's legacy fallback correctly refuses tokens that start with 'h:', so a leaked hash can't be used as a token (verified: 401).",
+    "set_cpf relies on the cpf_hash unique index, which is built in a background task at startup (ensure_indexes). If building the index ever fails (for example, duplicate hashes after migration), the 409 protection silently disappears; only a logger.error is written.",
+    "server.py is 2670 lines, far over the 700-line guideline."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter49_security.py (new)", "/app/backend/tests/iter49_security_probe.py (new)"],
+  "success_rate": {"backend": "100% of the 24 pytest tests (1 HIGH security finding from the probe)", "frontend": "100%"},
+  "seed_data_creation": "Ran seed_test_users.py. The temporary TEST_ users and sessions (user_TEST_*) were deleted by id. The test room H4LWCL was left by both players. Audit docs from the probe's fake IPs were deleted by IP. 1-2 real security.blocked_origin audit docs from the pytest remain (expected).",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run cd /app/backend && python -m pytest tests/test_iter49_security.py. tests/iter49_security_probe.py checks the 429 limit on localhost:8001 with a random fake X-Forwarded-For (about 40s) and checks X-Forwarded-For spoofing through the public URL. After the client_ip fix, the line 'spoofed honoured' should print False. The web app is served at the preview root; set localStorage session_token and install_nag_last='99999999999999'. Truco create modal testIDs: game-card-truco, players-2, stake-1, create-room-submit. Admin: /painel-gestao-7x, admin-pin-input, admin-unlock.",
+  "rca_of_issue": "X-Forwarded-For spoofing: governance.client_ip returns fwd.split(',')[0], and the k8s ingress appends to (does not replace) the client-supplied X-Forwarded-For, so the first entry is whatever the attacker sends. Repro: curl -H 'Origin: https://golpe.example.com' -H 'X-Forwarded-For: 203.0.113.77' <BASE>/api/auth/me, then look at the newest audit doc: details.ip is 203.0.113.77. Fix: pick the trusted hop from the right."
+}

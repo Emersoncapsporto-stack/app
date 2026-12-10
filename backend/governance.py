@@ -9,6 +9,7 @@ from datetime import datetime, timedelta, timezone
 
 import bcrypt
 import pyotp
+import secure
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -81,16 +82,23 @@ HITS: dict = {}   # user_id -> [window_start, count]
 ELEVATION_MIN = 15
 
 
+TRUSTED_HOPS = int(os.environ.get("TRUSTED_PROXY_HOPS", "2"))  # CDN + ingress append their own entries on the right
+
+
 def client_ip(request: Request):
-    fwd = request.headers.get("x-forwarded-for", "")
-    return fwd.split(",")[0].strip() or (request.client.host if request.client else "?")
+    """Real client IP: the entry just left of our trusted proxies. Entries further left are set by the client
+    and can be forged, so they are never used for limits or logs."""
+    parts = [p.strip() for p in request.headers.get("x-forwarded-for", "").split(",") if p.strip()]
+    if len(parts) > TRUSTED_HOPS:
+        return parts[-(TRUSTED_HOPS + 1)]
+    return parts[0] if parts else (request.client.host if request.client else "?")
 
 
 async def security_log(action, request: Request, user=None, details=None):
     await CTX["db"].audit.insert_one({"at": now(), "actor_id": user["user_id"] if user else None,
                                       "actor": (user.get("name") or user["email"]) if user else "anônimo",
                                       "role": role_of(user) if user else "-", "action": f"security.{action}", "target": None,
-                                      "details": {"ip": client_ip(request), "user_agent": request.headers.get("user-agent", "")[:160], **(details or {})}})
+                                      "details": {"ip": client_ip(request), "xff": request.headers.get("x-forwarded-for", "")[:200], "user_agent": request.headers.get("user-agent", "")[:160], **(details or {})}})
 
 
 def check_lock(*keys):
@@ -140,6 +148,12 @@ async def verify_pin(request, user, pin):
         await register_fail(request, user, "pin", *keys)
         raise HTTPException(403, "PIN incorreto")
     clear_fails(*keys)
+
+
+def _totp_of(user):
+    """Authenticator secrets are stored encrypted ("enc:..."); older plaintext ones still work."""
+    v = user["totp_secret"]
+    return secure.decrypt(v[4:]) if v.startswith("enc:") else v
 
 
 async def elevated(request, user):
@@ -248,7 +262,7 @@ async def elevate(body: ElevateIn, request: Request, user=Depends(_user)):
     await verify_pin(request, user, body.pin)
     if user.get("totp_secret"):
         keys = (f"ip:{client_ip(request)}", f"user:{user['user_id']}")
-        if not body.totp or not pyotp.TOTP(user["totp_secret"]).verify(body.totp, valid_window=1):
+        if not body.totp or not pyotp.TOTP(_totp_of(user)).verify(body.totp, valid_window=1):
             await register_fail(request, user, "totp", *keys)
             raise HTTPException(403, "Código do autenticador inválido")
     tok = secrets.token_urlsafe(32)
@@ -274,7 +288,7 @@ async def totp_enable(body: TotpIn, request: Request, user=Depends(need("setting
     sec = user.get("totp_pending")
     if not sec or not pyotp.TOTP(sec).verify(body.code, valid_window=1):
         raise HTTPException(400, "Código inválido")
-    await CTX["db"].users.update_one({"user_id": user["user_id"]}, {"$set": {"totp_secret": sec}, "$unset": {"totp_pending": ""}})
+    await CTX["db"].users.update_one({"user_id": user["user_id"]}, {"$set": {"totp_secret": "enc:" + secure.encrypt(sec)}, "$unset": {"totp_pending": ""}})
     await security_log("totp_enabled", request, user)
     return {"ok": True}
 
