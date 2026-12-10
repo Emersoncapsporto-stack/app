@@ -19,6 +19,7 @@ import { SeatBubbleLayer, useSeatAnchors } from "@/src/components/seat-bubbles";
 import { Icon, tap } from "@/src/components/ui";
 import { fx, soundSettings } from "@/src/sound";
 import { colors, radius, spacing } from "@/src/theme";
+import { openPromoterWhatsApp } from "@/src/whatsapp";
 
 type P = { x: number; y: number };
 // seat anchor points (fractions of the felt box), clockwise from the main player
@@ -336,6 +337,10 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
         </View>
         <View style={styles.sideRight} pointerEvents="box-none" testID="poker-side-right">
           <View style={styles.rightTools}>
+            <Pressable testID="poker-whatsapp-chips" accessibilityLabel="Adicionar fichas pelo WhatsApp" style={styles.waBtn} onPress={() => { tap(); openPromoterWhatsApp(); }}>
+              <Icon name="whatsapp" size={18} color="#FFFFFF" />
+              <Text style={styles.waText}>+ Fichas</Text>
+            </Pressable>
             <Pressable testID="poker-hand-guide-btn" accessibilityLabel="Guia de mãos" style={styles.iconBtn} onPress={() => setGuide(true)}>
               <Icon name="help-circle-outline" size={20} color={colors.gold} />
             </Pressable>
@@ -377,6 +382,10 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
           <View style={styles.result} testID="poker-bust">
             <Text style={styles.resultText}>Suas fichas acabaram</Text>
             <ArcadeButton testID="poker-topup-button" label="RECOMPRAR" sub={`${f(room.min_buy_in ?? room.stake * 20)} fichas da carteira`} tone="green" disabled={busy} onPress={onTopup} style={{ flex: 0 }} />
+            <Pressable testID="poker-bust-whatsapp" accessibilityLabel="Pedir fichas pelo WhatsApp" style={[styles.waBtn, { alignSelf: "center" }]} onPress={() => { tap(); openPromoterWhatsApp(); }}>
+              <Icon name="whatsapp" size={18} color="#FFFFFF" />
+              <Text style={styles.waText}>Fichas pelo WhatsApp</Text>
+            </Pressable>
           </View>
         ) : null}
         {refill > 0 && !myTurn && st.phase !== "hand_over" ? (
@@ -420,6 +429,10 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
       <View style={styles.topBar}>
         <View style={styles.topLeft}>
           <QuickReactions code={room.code} />
+          <Pressable testID="poker-whatsapp-chips" accessibilityLabel="Adicionar fichas pelo WhatsApp" style={styles.waBtn} onPress={() => { tap(); openPromoterWhatsApp(); }}>
+            <Icon name="whatsapp" size={18} color="#FFFFFF" />
+            <Text style={styles.waText}>+ Fichas</Text>
+          </Pressable>
           <Pressable testID="poker-hand-guide-btn" accessibilityLabel="Guia de mãos" style={styles.iconBtn} onPress={() => setGuide(true)}>
             <Icon name="help-circle-outline" size={20} color={colors.gold} />
           </Pressable>
@@ -559,6 +572,10 @@ export function PokerTable({ room, act, busy, bottomInset, onRebuy, onAddon, onB
           <View style={styles.result} testID="poker-bust">
             <Text style={styles.resultText}>Suas fichas acabaram</Text>
             <ArcadeButton testID="poker-topup-button" label="RECOMPRAR" sub={`${f(room.min_buy_in ?? room.stake * 20)} fichas da carteira`} tone="green" disabled={busy} onPress={onTopup} style={{ flex: 0 }} />
+            <Pressable testID="poker-bust-whatsapp" accessibilityLabel="Pedir fichas pelo WhatsApp" style={[styles.waBtn, { alignSelf: "center" }]} onPress={() => { tap(); openPromoterWhatsApp(); }}>
+              <Icon name="whatsapp" size={18} color="#FFFFFF" />
+              <Text style={styles.waText}>Fichas pelo WhatsApp</Text>
+            </Pressable>
           </View>
         ) : null}
         {refill > 0 && !myTurn ? (
@@ -673,6 +690,8 @@ const styles = StyleSheet.create({
   stat: { backgroundColor: colors.glass, borderRadius: radius.sm, paddingHorizontal: 6, paddingVertical: 2, alignItems: "center", borderWidth: 1, borderColor: colors.hudNavyBorder },
   statLabel: { color: colors.muted, fontSize: 8, fontWeight: "900", textTransform: "uppercase" },
   statValue: { fontSize: 13, fontWeight: "900", fontVariant: ["tabular-nums"] },
+  waBtn: { height: 44, minWidth: 44, paddingHorizontal: 10, borderRadius: 22, flexDirection: "row", gap: 4, alignItems: "center", justifyContent: "center", backgroundColor: "#25D366" },
+  waText: { color: "#FFFFFF", fontWeight: "900", fontSize: 12 },
   iconBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.glass, borderWidth: 1, borderColor: colors.hudNavyBorder, alignItems: "center", justifyContent: "center" },
   br: { alignItems: "stretch", gap: spacing.xs, paddingHorizontal: spacing.sm, paddingBottom: spacing.sm, minHeight: 60 },
   row: { flexDirection: "row", gap: spacing.sm },

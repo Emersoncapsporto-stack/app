@@ -153,3 +153,5 @@ Google login (Emergent) · only real-time multiplayer (private rooms by code) ·
 - Daily task rewards = 0.50 chips each (wallet_move centavos).
 - New chip art src/components/chip.tsx (SVG 3D casino chip) replacing poker-chip icon in balance, wallet, tables, pot, slot.
 - Audit report: /app/memory/AUDITORIA.md. Not published.
+- Tournaments: GET /api/tournaments hides finished >10 min and hidden=true (TEST_* marked hidden; history kept in DB).
+- WhatsApp "Fichas" button restored in lobby next to gift (lobby-whatsapp-chips); poker table "+ Fichas" (poker-whatsapp-chips) next to ? and sound, and in bust panel (poker-bust-whatsapp). Same EXPO_PUBLIC_PROMOTER_WHATSAPP link.

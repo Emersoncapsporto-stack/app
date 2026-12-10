@@ -124,6 +124,10 @@ export default function Lobby() {
           <Pressable testID="lobby-daily-gift" accessibilityLabel="Tarefas e bônus" hitSlop={6} style={styles.shareBtn} onPress={() => { tap(); router.push("/rewards"); }}>
             <Icon name="gift" size={22} color={colors.gold} />
           </Pressable>
+          <Pressable testID="lobby-whatsapp-chips" accessibilityLabel="Fichas pelo WhatsApp" hitSlop={6} style={styles.waBtn} onPress={() => { tap(); openPromoterWhatsApp(user?.name); }}>
+            <Icon name="whatsapp" size={20} color="#FFFFFF" />
+            <Text style={styles.waText}>Fichas</Text>
+          </Pressable>
           <Pressable testID="lobby-friends" accessibilityLabel="Amigos" hitSlop={6} style={styles.shareBtn} onPress={() => { tap(); router.push("/friends"); }}>
             <Icon name="account-group" size={22} color={colors.info} />
           </Pressable>
@@ -321,6 +325,8 @@ const styles = StyleSheet.create({
   quickTitle: { color: colors.onBrand, fontWeight: "900", fontSize: 16 },
   quickSub: { color: colors.onBrand, fontSize: 11, fontWeight: "600" },
   shareBtn: { width: 44, height: 44, borderRadius: radius.pill, alignItems: "center", justifyContent: "center", backgroundColor: colors.surfaceSecondary },
+  waBtn: { height: 44, minWidth: 44, paddingHorizontal: 12, borderRadius: radius.pill, flexDirection: "row", gap: 6, alignItems: "center", justifyContent: "center", backgroundColor: "#25D366" },
+  waText: { color: "#FFFFFF", fontWeight: "900", fontSize: 13 },
   header: {
     paddingHorizontal: spacing.lg,
     paddingBottom: spacing.md,

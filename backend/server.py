@@ -2201,7 +2201,11 @@ async def create_tournament(body: TournamentIn, request: Request, promoter=Depen
 
 @api.get("/tournaments")
 async def list_tournaments(user=Depends(get_user)):
-    ts = await db.tournaments.find({"status": {"$ne": "cancelled"}}, {"_id": 0}).sort("created_at", -1).to_list(50)
+    # finished tournaments leave the list ~10 min after the end (history stays in the database)
+    cutoff = now_utc() - timedelta(minutes=10)
+    ts = await db.tournaments.find({"hidden": {"$ne": True}, "$or": [
+        {"status": {"$nin": ["cancelled", "finished"]}}, {"status": "finished", "finished_at": {"$gte": cutoff}}]},
+        {"_id": 0}).sort("created_at", -1).to_list(50)
     return [t_public(t, user["user_id"]) for t in ts]
 
 
