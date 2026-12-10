@@ -2674,6 +2674,11 @@ async def web_app(path: str):
     if not (WEB_DIST / "index.html").exists():
         return await download_page()
     target = (WEB_DIST / path).resolve()
+    if path.startswith("assets/node_modules/") and not target.is_file():
+        # deploys strip folders named node_modules: fonts/images are also kept under assets/vendor_nm
+        target = (WEB_DIST / ("assets/vendor_nm/" + path[len("assets/node_modules/"):])).resolve()
     if path and target.is_file() and WEB_DIST in target.parents:
-        return FileResponse(target)
+        return FileResponse(target, headers={"Cache-Control": "public, max-age=31536000, immutable"} if path.startswith("assets/") else None)
+    if path.startswith("assets/"):
+        raise HTTPException(404, "Not Found")  # never answer a missing font/image with the HTML page
     return FileResponse(WEB_DIST / "index.html", headers={"Cache-Control": "no-cache"})
